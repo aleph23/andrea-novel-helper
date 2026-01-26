@@ -89,7 +89,7 @@ async function showRelationshipTable() {
         content += `| ${index + 1} | ${rel.sourceRole} | ${rel.targetRole} | ${rel.literalValue} | ${rel.type} |\n`;
     });
 
-    // 创建并显示文档
+    // Create and display documents
     const doc = await vscode.workspace.openTextDocument({
         content,
         language: 'markdown'
@@ -241,7 +241,7 @@ async function queryRelationshipsByRole() {
         content += `| ${index + 1} | ${rel.sourceRole} | ${rel.targetRole} | ${rel.literalValue} | ${rel.type} |\n`;
     });
 
-    // 创建并显示文档
+    // Create and display documents
     const doc = await vscode.workspace.openTextDocument({
         content,
         language: 'markdown'

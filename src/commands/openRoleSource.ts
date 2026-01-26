@@ -1,7 +1,7 @@
 /* src/commands/openRoleSource.ts */
 import * as vscode from 'vscode';
-import { findDefinitionInFile } from '../Provider/defProv';   // ← 路径按你的项目结构调整
-import { Role } from '../extension';                          // ← 仅用到 name / sourcePath
+import { findDefinitionInFile } from '../Provider/defProv';   // ← The path is adjusted according to your project structure
+import { Role } from '../extension';                          // ← only used name / sourcePath
 
 export const OpenRoleSourceCommandId = 'andrea.openRoleSource';
 

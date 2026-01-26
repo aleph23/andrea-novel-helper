@@ -6,21 +6,21 @@ import { addThread, addSingleThread, getDocUuidForDocument, loadComments, paragr
 import { registerCommentDefinitionProvider, CommentDefinitionProvider } from './definitionProvider';
 import { setActiveCommentPanel } from '../context/commentRedirect';
 
-// 创建诊断集合用于在问题面板显示批注信息
+// Create diagnostic collection for showing comment info in the Problems panel
 const commentDiagnosticCollection = vscode.languages.createDiagnosticCollection('AndreaNovelHelper Comments');
 
 /**
- * CommentsController: 独立批注面板 + 编辑器装饰 + 同步滚动
+ * CommentsController: Independent comment panel + editor decorations + sync scrolling
  */
 
 export function registerCommentsFeature(context: vscode.ExtensionContext) {
   const controller = new CommentsController(context);
   controller.register();
-  
-  // 注册批注定义跳转提供器
+
+  // Register comment definition jump provider
   const definitionProvider = registerCommentDefinitionProvider(context);
   controller.setDefinitionProvider(definitionProvider);
-  
+
   return controller;
 }
 
@@ -40,11 +40,11 @@ export class CommentsController {
   private definitionProvider?: CommentDefinitionProvider;
   private scrollDebounceTimeout?: NodeJS.Timeout;
   private lastScrollSent?: { docUri: string; topLine: number; timestamp: number };
-  private lastRevealedLine?: { docUri: string; line: number; timestamp: number }; // 缓存最后reveal的行
-  private editorHasFocus: boolean = true; // 默认编辑器有焦点
+  private lastRevealedLine?: { docUri: string; line: number; timestamp: number }; // Cache for last revealed line
+  private editorHasFocus: boolean = true; // Editor has focus by default
   private lastEditorInteraction: number = Date.now();
   private focusCheckInterval?: NodeJS.Timeout;
-  private suppressEditorToPanelUntil?: number; // 面板驱动reveal后，抑制编辑器->面板滚动上报的时间点（时间戳）
+  private suppressEditorToPanelUntil?: number; // Timestamp to suppress editor->panel scroll report after panel-driven reveal
 
   constructor(private readonly context: vscode.ExtensionContext) {}
 
@@ -75,15 +75,15 @@ export class CommentsController {
       vscode.window.onDidChangeActiveTextEditor(ed => {
         if (!ed?.document) return;
         if (!this.isSupportedDoc(ed.document)) return;
-        // 编辑器焦点变化时更新状态
+        // Update status when editor focus changes
         this.editorHasFocus = true;
         this.lastEditorInteraction = Date.now();
-        // 始终为当前文档确保加载装饰
+        // Ensure decorations are loaded for current document
         this.ensureCommentsLoaded(ed.document);
-        // 若面板存在，同步绑定
+        // Bind if panel exists
         if (this.hasAnyHost()) { this.bindToDoc(ed.document); }
       }),
-      // 监听编辑器选择变化（光标移动、文本选择等）
+      // Listen for editor selection changes (cursor movement, text selection, etc.)
       vscode.window.onDidChangeTextEditorSelection(e => {
         this.editorHasFocus = true;
         this.lastEditorInteraction = Date.now();
@@ -107,10 +107,10 @@ export class CommentsController {
 
     // Init deco
     this.refreshDecorations();
-    // 激活时为当前可见编辑器加载一次
+    // Load once for currently visible editor upon activation
     const ed = vscode.window.activeTextEditor; if (ed && this.isSupportedDoc(ed.document)) { this.ensureCommentsLoaded(ed.document); }
 
-    // 保底心跳：避免错过事件导致不同步（700ms）
+    // Heartbeat fallback: avoid missing events leading to desync (700ms)
     this.heartbeat = setInterval(() => this.tickActiveEditor(), 700);
     this.disposables.push({ dispose: () => { if (this.heartbeat) clearInterval(this.heartbeat); this.heartbeat = undefined; } });
   }
@@ -126,12 +126,12 @@ export class CommentsController {
 
   setDefinitionProvider(provider: CommentDefinitionProvider) {
     this.definitionProvider = provider;
-    // 立即将当前已缓存的线程推送给定义提供器，避免首次注册后无数据
+    // Immediately push currently cached threads to definition provider to avoid no data after initial registration
     try {
       for (const [key, threads] of this.threadsByDoc) {
         this.definitionProvider.updateThreads(key, threads || []);
       }
-      // 若当前活动编辑器存在，确保其也被覆盖（冗余保险）
+      // redundant safety: ensure current active editor is covered
       const ed = vscode.window.activeTextEditor;
       if (ed) {
         const key = ed.document.uri.toString();
@@ -143,22 +143,22 @@ export class CommentsController {
 
   private updateDiagnostics(doc: vscode.TextDocument, threads: CommentThreadData[]) {
     const diagnostics: vscode.Diagnostic[] = [];
-    
+
     for (const thread of threads) {
-      // 跳过已软删除的批注
+      // Skip soft-deleted comments
       if ((thread as any).deleted) {
         continue;
       }
-      
+
       if (thread.status === 'open' && thread.anchor.ranges.length > 0) {
         const range = rangeToVSCodeRange(thread.anchor.ranges[0]);
         const messageCount = thread.messages ? thread.messages.length : 0;
-        const firstMessage = thread.messages && thread.messages.length > 0 ? thread.messages[0].body : '无内容';
+        const firstMessage = thread.messages && thread.messages.length > 0 ? thread.messages[0].body : vscode.l10n.t('No content');
         const preview = firstMessage.length > 50 ? firstMessage.slice(0, 47) + '...' : firstMessage;
-        
+
         const diagnostic = new vscode.Diagnostic(
           range,
-          `批注: ${preview} (${messageCount} 条消息)`,
+          vscode.l10n.t('Comment: {0} ({1} messages)', preview, messageCount),
           vscode.DiagnosticSeverity.Information
         );
         diagnostic.source = 'AndreaNovelHelper';
@@ -166,7 +166,7 @@ export class CommentsController {
         diagnostics.push(diagnostic);
       }
     }
-    
+
     commentDiagnosticCollection.set(doc.uri, diagnostics);
   }
 
@@ -201,7 +201,7 @@ export class CommentsController {
     }
     const panel = vscode.window.createWebviewPanel(
       'andreaComments',
-      '批注',
+      vscode.l10n.t('Comments'),
       { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true },
       {
         enableScripts: true,
@@ -360,18 +360,27 @@ export class CommentsController {
       .card.collapsed .messages-container,.card.collapsed .actions,.card.collapsed .reply{display:none}
       .card.collapsed{padding:6px 8px}
     `;
+    const l10n = {
+      searchPlaceholder: vscode.l10n.t('Search comments...'),
+      filterAll: vscode.l10n.t('All'),
+      filterOpen: vscode.l10n.t('Open'),
+      filterResolved: vscode.l10n.t('Resolved'),
+      cleanupTitle: vscode.l10n.t('Clean up deleted comments'),
+      cleanupBtn: vscode.l10n.t('🗑️ Clean up'),
+    };
+
     return `<!doctype html><html><head>
       <meta charset="UTF-8"/><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline' ${webview.cspSource}; script-src 'nonce-${nonce}';">
       <style>${style}</style></head>
       <body style="display:flex;flex-direction:column">
         <div class="toolbar">
-          <input id="search" type="text" placeholder="搜索批注..."/>
+          <input id="search" type="text" placeholder="${l10n.searchPlaceholder}"/>
           <select id="filter">
-            <option value="all">全部</option>
-            <option value="open">未解决</option>
-            <option value="resolved">已解决</option>
+            <option value="all">${l10n.filterAll}</option>
+            <option value="open">${l10n.filterOpen}</option>
+            <option value="resolved">${l10n.filterResolved}</option>
           </select>
-          <button id="garbageCollectBtn" class="toolbar-btn" title="清理已删除的批注">🗑️ 清理</button>
+          <button id="garbageCollectBtn" class="toolbar-btn" title="${l10n.cleanupTitle}">${l10n.cleanupBtn}</button>
         </div>
         <div class="root" id="root"><div id="track" class="track"></div></div>
       <script nonce="${nonce}" src="${scriptUri}"></script>
@@ -380,7 +389,7 @@ export class CommentsController {
 
   private async openForActiveEditor() {
     const ed = vscode.window.activeTextEditor;
-    if (!ed || !this.isSupportedDoc(ed.document)) { vscode.window.showInformationMessage('请选择 Markdown/纯文本文件'); return; }
+    if (!ed || !this.isSupportedDoc(ed.document)) { vscode.window.showInformationMessage(vscode.l10n.t('Please select a Markdown/plain text file')); return; }
     const panel = this.ensurePanel();
     await this.bindToDoc(ed.document);
     panel.reveal(undefined, true);
@@ -394,13 +403,13 @@ export class CommentsController {
   private async bindToDoc(doc: vscode.TextDocument) {
     if (!this.isSupportedDoc(doc)) return;
     this.activeDocUri = doc.uri.toString();
-    // 设置活跃批注面板状态（无论面板是否当前活跃）
+    // Set active comment panel status (regardless of whether panel is currently active)
     setActiveCommentPanel(this.activeDocUri);
     try { await this.context.workspaceState.update(CommentsController.STATE_KEY, this.activeDocUri); } catch {}
-    
+
     const docUuid = getDocUuidForDocument(doc);
     const data = docUuid ? await loadComments(docUuid) : [];
-    
+
     this.threadsByDoc.set(doc.uri.toString(), data);
     this.postInit(doc, data);
     this.applyDecorations(doc);
@@ -430,38 +439,38 @@ export class CommentsController {
   }
 
   private async addForSelection() {
-    const ed = vscode.window.activeTextEditor; 
+    const ed = vscode.window.activeTextEditor;
     if (!ed || !this.isSupportedDoc(ed.document)) return;
-    
-    // 支持多选择范围
+
+    // Support multiple selection ranges
     const selections = ed.selections.filter(sel => !sel.isEmpty);
-    if (selections.length === 0) { 
-      vscode.window.showWarningMessage('请先选择要批注的文本'); 
-      return; 
+    if (selections.length === 0) {
+      vscode.window.showWarningMessage(vscode.l10n.t('Please select text to comment on first'));
+      return;
     }
-    
+
     const author = this.getAuthorName();
-    const body = await vscode.window.showInputBox({ 
-      prompt: `输入批注内容（将应用到 ${selections.length} 个选择范围）` 
+    const body = await vscode.window.showInputBox({
+      prompt: vscode.l10n.t('Enter comment content (will be applied to {0} selection ranges)', selections.length)
     });
     if (body === undefined) return;
-    
-    // 获取文档UUID并使用addThread函数支持多选择
+
+    // Get document UUID and use addThread function to support multi-selection
     const docUuid = getDocUuidForDocument(ed.document);
     if (!docUuid) return;
     const thread = await addThread(ed.document, selections, body, author);
     if (!thread) return;
-    
+
     const key = ed.document.uri.toString();
     const arr = this.threadsByDoc.get(key) || [];
-    arr.push(thread); 
+    arr.push(thread);
     this.threadsByDoc.set(key, arr);
-    
-    // 更新定义跳转提供器的线程数据
+
+    // Update threads in definition provider
     if (this.definitionProvider) {
       this.definitionProvider.updateThreads(key, arr);
     }
-    
+
     this.applyDecorations(ed.document);
     this.postThreads(ed.document, arr);
   }
@@ -550,11 +559,11 @@ export class CommentsController {
     if (!ed) return;
     const list = this.threadsByDoc.get(doc.uri.toString()) || [];
     const hoverOn = vscode.workspace.getConfiguration('AndreaNovelHelper.comments').get<boolean>('hoverEnabled', true);
-    
-    // 支持多范围装饰，过滤掉已软删除的批注
+
+    // Support multi-range decorations, filter out soft-deleted comments
     const decoOpts: vscode.DecorationOptions[] = [];
     for (const t of list.filter(t => t.status === 'open' && !(t as any).deleted)) {
-      // 为每个范围创建装饰选项
+      // Create decoration options for each range
       for (const range of t.anchor.ranges) {
         decoOpts.push({
           range: rangeToVSCodeRange(range),
@@ -562,7 +571,7 @@ export class CommentsController {
         });
       }
     }
-    
+
     const cfg = vscode.workspace.getConfiguration('AndreaNovelHelper.comments');
     const mode = cfg.get<'underline' | 'highlight'>('style.mode', 'underline');
     if (mode === 'underline' && this.decorationUnderline) {
@@ -573,7 +582,7 @@ export class CommentsController {
       if (this.decorationUnderline) ed.setDecorations(this.decorationUnderline, []);
     }
 
-    // Gutter info markers，过滤掉已软删除的批注
+    // Gutter info markers, filter out soft-deleted comments
     const showGutter = cfg.get<boolean>('showGutterInfo', true);
     if (this.decorationGutter) {
       if (showGutter) {
@@ -591,49 +600,49 @@ export class CommentsController {
   }
 
   private makeHoverMarkdown(t: CommentThreadData): vscode.MarkdownString {
-    const status = t.status === 'open' ? '未解决' : '已解决';
+    const status = t.status === 'open' ? vscode.l10n.t('Open') : vscode.l10n.t('Resolved');
     const messages = t.messages || [];
-    
+
     const md = new vscode.MarkdownString('', true);
     md.isTrusted = true;
     md.supportThemeIcons = true;
-    
-    md.appendMarkdown(`$(comment) 批注 · ${status}`);
-    
+
+    md.appendMarkdown(vscode.l10n.t('$(comment) Comment · {0}', status));
+
     if (messages.length === 0) {
-      md.appendMarkdown('\n\n*暂无消息*');
+      md.appendMarkdown(vscode.l10n.t('\n\n*No messages*'));
       return md;
     }
-    
-    // 显示完整对话记录
-    md.appendMarkdown('\n\n**完整对话记录：**\n');
-    
+
+    // Show full conversation record
+    md.appendMarkdown(vscode.l10n.t('\n\n**Full conversation record:**\n'));
+
     messages.forEach((message, index) => {
-      const author = message.author || '未知用户';
-      const timestamp = message.createdAt ? new Date(message.createdAt).toLocaleString('zh-CN', {
+      const author = message.author || vscode.l10n.t('Unknown User');
+      const timestamp = message.createdAt ? new Date(message.createdAt).toLocaleString(vscode.env.language, {
         month: '2-digit',
-        day: '2-digit', 
+        day: '2-digit',
         hour: '2-digit',
         minute: '2-digit'
       }) : '';
       const body = message.body || '';
-      
-      // 限制每条消息的长度以避免hover过长
+
+      // Limit length of each message to avoid hover being too long
       const displayBody = body.length > 100 ? body.slice(0, 97) + '…' : body;
-      
+
       md.appendMarkdown(`\n**${index + 1}.** ${author}`);
       if (timestamp) md.appendMarkdown(` *(${timestamp})*`);
       md.appendMarkdown(`\n\n${displayBody}`);
-      
+
       if (index < messages.length - 1) {
         md.appendMarkdown('\n\n---\n');
       }
     });
-    
+
     if (messages.length > 3) {
-      md.appendMarkdown(`\n\n$(info) 共 ${messages.length} 条消息`);
+      md.appendMarkdown(vscode.l10n.t('\n\n$(info) Total {0} messages', messages.length));
     }
-    
+
     return md;
   }
 
@@ -664,27 +673,27 @@ export class CommentsController {
   private debouncedPostEditorScroll(doc: vscode.TextDocument, topLine: number) {
     const docUri = doc.uri.toString();
     const now = Date.now();
-    
-    // 优化防抖逻辑：减少延迟，提高响应性
-    const shouldDebounce = this.lastScrollSent && 
-      this.lastScrollSent.docUri === docUri && 
-      Math.abs(this.lastScrollSent.topLine - topLine) < 2 && // 减少阈值，更精确的滚动
-      (now - this.lastScrollSent.timestamp) < 100; // 减少到100ms内的连续滚动
-    
+
+    // Optimize debounce logic: reduce delay, improve responsiveness
+    const shouldDebounce = this.lastScrollSent &&
+      this.lastScrollSent.docUri === docUri &&
+      Math.abs(this.lastScrollSent.topLine - topLine) < 2 && // Reduced threshold, more precise scrolling
+      (now - this.lastScrollSent.timestamp) < 100; // Continuous scrolling within 100ms
+
     if (this.scrollDebounceTimeout) {
       clearTimeout(this.scrollDebounceTimeout);
     }
-    
+
     const doScroll = () => {
       this.postEditorScroll(doc);
       this.lastScrollSent = { docUri, topLine, timestamp: Date.now() };
     };
-    
+
     if (shouldDebounce) {
-      // 防抖：减少延迟（从100ms减少到30ms）
+      // Debounce: reduce delay (from 100ms to 30ms)
       this.scrollDebounceTimeout = setTimeout(doScroll, 0);
     } else {
-      // 立即发送
+      // Post immediately
       doScroll();
     }
   }
@@ -692,20 +701,20 @@ export class CommentsController {
   private postEditorScroll(doc: vscode.TextDocument) {
     if (!this.hasAnyHost()) return;
 
-    // 在面板驱动的 reveal 窗口内，抑制编辑器 -> 面板的滚动上报，避免回环导致“抽搐”
+    // Within panel-driven reveal window, suppress editor -> panel scroll reporting to avoid feedback loops causing "shaking"
     if (this.suppressEditorToPanelUntil && Date.now() < this.suppressEditorToPanelUntil) {
       console.log('Skipping editor->panel scroll: suppressed until', this.suppressEditorToPanelUntil);
       return;
     }
-    
-    // 焦点感知：仅在编辑器有焦点或最近交互时上报；
-    // 同时允许在极短时间（<150ms）内的 reveal 后补一次上报用于对齐
-    const hasRecentInteraction = Date.now() - this.lastEditorInteraction < 3000; // 放宽到3秒
+
+    // Focus awareness: only report when editor has focus or was recently interacted with;
+    // Also allow reporting shortly after a reveal (<150ms) to align state.
+    const hasRecentInteraction = Date.now() - this.lastEditorInteraction < 3000; // Relaxed to 3s
     const revealRecent = !!(this.lastRevealedLine && (Date.now() - this.lastRevealedLine.timestamp) < 150);
     const shouldSync = this.editorHasFocus || hasRecentInteraction || revealRecent;
-    
+
     if (!shouldSync) return;
-    
+
     const ed = vscode.window.visibleTextEditors.find(e => e.document.uri.toString() === doc.uri.toString());
     if (!ed) return;
     const vr = ed.visibleRanges[0];
@@ -740,7 +749,7 @@ export class CommentsController {
     return beyond ? Math.max(0, lineCount - 1) : Math.max(0, lineCount - Math.max(1, visibleApprox));
   }
 
-  /** 确保为指定文档加载批注并应用装饰，即使面板未打开 */
+  /** Ensure comments are loaded and decorations applied for specified document, even if panel is not open */
   private async ensureCommentsLoaded(doc: vscode.TextDocument) {
     const key = doc.uri.toString();
     if (this.threadsByDoc.has(key)) { this.applyDecorations(doc); return; }
@@ -748,26 +757,26 @@ export class CommentsController {
     if (!uuid) { this.threadsByDoc.set(key, []); this.applyDecorations(doc); return; }
     const threads = await loadComments(uuid);
     this.threadsByDoc.set(key, threads || []);
-    
-    // 更新定义跳转提供器的线程数据
+
+    // Update definition provider thread data
     if (this.definitionProvider) {
       this.definitionProvider.updateThreads(key, threads || []);
     }
-    
+
     this.applyDecorations(doc);
   }
 
-  /** 心跳检测：兜底同步当前活动编辑器与面板/滚动 */
+  /** Heartbeat check: Fallback synchronization of current active editor with panel/scroll */
   private tickActiveEditor() {
     const ed = vscode.window.activeTextEditor;
     if (!ed || !this.isSupportedDoc(ed.document)) { this.lastTick = undefined; return; }
     const doc = ed.document;
     const docUri = doc.uri.toString();
-    // 确保装饰
+    // Ensure decorations
     if (!this.threadsByDoc.has(docUri)) { this.ensureCommentsLoaded(doc); }
-    // 面板绑定
+    // Panel binding
     if (this.hasAnyHost() && this.activeDocUri !== docUri) { this.bindToDoc(doc); }
-    // 滚动同步（若面板已开且顶行变化）
+    // Scroll synchronization (if panel open and top line changed)
     const vr = ed.visibleRanges[0];
     const top = vr ? vr.start.line : 0;
     if (this.hasAnyHost()) {
@@ -787,14 +796,14 @@ export class CommentsController {
     const strictRelink = cfg.get<boolean>('relink.strict', true);
     const cleanupMode = cfg.get<'delete-thread'|'delete-range'|'mark-resolved'|'none'>('cleanup.mode', 'delete-thread');
     const DIST_LIMIT = 2000;
-    
+
     for (const t of list) {
       const newRanges: { start: { line: number; ch: number }; end: { line: number; ch: number } }[] = [];
       const newSelTexts: string[] = [];
       const newContexts: { before: string; after: string }[] = [];
       const newParas: { startIndex: number; endIndex: number }[] = [];
-      
-      // 处理每个范围的重定位
+
+      // Handle relinking for each range
       for (let i = 0; i < t.anchor.ranges.length; i++) {
         const range = t.anchor.ranges[i];
         const selText = t.anchor.selTexts[i];
@@ -855,7 +864,7 @@ export class CommentsController {
           newParas.push(paragraphIndexOfRange(doc, new vscode.Selection(startPos, endPos)));
         }
       }
-      
+
       if (newRanges.length === 0) {
         if (cleanupMode === 'delete-thread') {
           deletions.push(t.id);
@@ -921,7 +930,7 @@ export class CommentsController {
   private rebindByContext(text: string, t: CommentThreadData, prevStart: number): number | undefined {
     const beforeRaw = (t.anchor.contexts[0]?.before || '').slice(-24);
     const afterRaw = (t.anchor.contexts[0]?.after || '').slice(0, 24);
-    const WINDOW = 8000; // 限定搜索窗口，提升速度与稳定性
+    const WINDOW = 8000; // Limit search window to improve speed and stability
     const from = Math.max(0, prevStart - WINDOW);
     const to = Math.min(text.length, prevStart + WINDOW);
     const windowText = text.slice(from, to);
@@ -937,7 +946,7 @@ export class CommentsController {
     if (beforeIdx >= 0) { return from + beforeIdx + beforeRaw.length; }
     if (afterIdx >= 0) { return Math.max(from, from + afterIdx - Math.floor((t.anchor.selTexts[0] || '').length / 2)); }
 
-    // 简易关键词回钩：取最长 token 搜索
+    // Simple keyword hook: search for the longest token
     const tokens = String(t.anchor.selTexts[0] || '').split(/\s+/).filter(s => s.length >= 2).sort((a,b)=>b.length-a.length);
     if (tokens.length) {
       const tok = tokens[0];
@@ -950,7 +959,7 @@ export class CommentsController {
   private rebindByContextMulti(text: string, selText: string, context: any, prevStart: number): number | undefined {
     const beforeRaw = (context?.before || '').slice(-24);
     const afterRaw = (context?.after || '').slice(0, 24);
-    const WINDOW = 8000; // 限定搜索窗口，提升速度与稳定性
+    const WINDOW = 8000; // Limit the search window to improve speed and stability
     const from = Math.max(0, prevStart - WINDOW);
     const to = Math.min(text.length, prevStart + WINDOW);
     const windowText = text.slice(from, to);
@@ -966,7 +975,7 @@ export class CommentsController {
     if (beforeIdx >= 0) { return from + beforeIdx + beforeRaw.length; }
     if (afterIdx >= 0) { return Math.max(from, from + afterIdx - Math.floor((selText || '').length / 2)); }
 
-    // 简易关键词回钩：取最长 token 搜索
+    // Simple keyword hook: search with the longest token
     const tokens = String(selText || '').split(/\s+/).filter(s => s.length >= 2).sort((a,b)=>b.length-a.length);
     if (tokens.length) {
       const tok = tokens[0];
@@ -977,7 +986,7 @@ export class CommentsController {
   }
 
   private approxStartOfParagraph(doc: vscode.TextDocument, paraIndex: number): vscode.Position {
-    // 遍历到指定段落编号的第一行
+    // Iterate to the first line of the specified paragraph index
     let idx = 0;
     for (let ln = 0; ln < doc.lineCount; ln++) {
       if (ln === 0) { if (idx === paraIndex) return new vscode.Position(0, 0); continue; }
@@ -1004,20 +1013,20 @@ export class CommentsController {
     if (msg.type === 'reveal' && typeof msg.id === 'string') {
       const ed = vscode.window.activeTextEditor; if (!ed) return; const list = this.threadsByDoc.get(ed.document.uri.toString()) || [];
       const t = list.find(x => x.id === msg.id); if (!t || !t.anchor.ranges || t.anchor.ranges.length === 0) return;
-      const r = rangeToVSCodeRange(t.anchor.ranges[0]); // 使用第一个范围进行reveal
+      const r = rangeToVSCodeRange(t.anchor.ranges[0]); // Use the first range for reveal
       ed.revealRange(r, vscode.TextEditorRevealType.InCenter);
       ed.selection = new vscode.Selection(r.start, r.end);
       return;
     }
     if (msg.type === 'reply' && typeof msg.id === 'string' && typeof msg.body === 'string') {
       console.log('[Controller] Processing reply:', { id: msg.id, body: msg.body });
-      
-      // 使用绑定的文档而不是activeTextEditor，因为焦点可能在批注面板上
+
+      // Use bound document instead of activeTextEditor, as focus might be on the comment panel
       if (!this.activeDocUri) {
         console.log('[Controller] No active document URI for reply');
         return;
       }
-      
+
       let targetDoc: vscode.TextDocument | undefined;
       try {
         const uri = vscode.Uri.parse(this.activeDocUri);
@@ -1026,8 +1035,8 @@ export class CommentsController {
         console.log('[Controller] Failed to open document for reply:', err);
         return;
       }
-      
-      const docUuid = getDocUuidForDocument(targetDoc); 
+
+      const docUuid = getDocUuidForDocument(targetDoc);
       if (!docUuid) {
         console.log('[Controller] No docUuid for document in reply');
         return;
@@ -1036,37 +1045,37 @@ export class CommentsController {
       console.log('[Controller] Adding reply with author:', author);
       const updated = await updateThreadsByDoc(docUuid, (threads) => {
         const it = threads.find(t => t.id === msg.id);
-        if (it) { 
+        if (it) {
           console.log('[Controller] Found thread for reply, adding message');
-          it.messages.push({ id: `${Date.now()}`, author, body: msg.body, createdAt: Date.now() }); 
-          it.updatedAt = Date.now(); 
+          it.messages.push({ id: `${Date.now()}`, author, body: msg.body, createdAt: Date.now() });
+          it.updatedAt = Date.now();
         } else {
           console.log('[Controller] Thread not found for reply:', msg.id);
         }
       });
-      const key = targetDoc.uri.toString(); 
+      const key = targetDoc.uri.toString();
       this.threadsByDoc.set(key, updated);
       console.log('[Controller] Updated threadsByDoc for reply, key:', key);
-      
-      // 更新定义跳转提供器的线程数据
+
+        // Update thread data in definition provider
       if (this.definitionProvider) {
         this.definitionProvider.updateThreads(key, updated);
       }
-      
-      this.applyDecorations(targetDoc); 
+
+      this.applyDecorations(targetDoc);
       this.postThreads(targetDoc, updated);
       console.log('[Controller] reply processing completed');
       return;
     }
     if (msg.type === 'editThread' && typeof msg.id === 'string' && typeof msg.body === 'string') {
       console.log('[Controller] Processing editThread:', { id: msg.id, body: msg.body });
-      
-      // 使用绑定的文档而不是activeTextEditor，因为焦点可能在批注面板上
+
+      // Use bound document instead of activeTextEditor, as focus might be on the comment panel
       if (!this.activeDocUri) {
         console.log('[Controller] No active document URI');
         return;
       }
-      
+
       let targetDoc: vscode.TextDocument | undefined;
       try {
         const uri = vscode.Uri.parse(this.activeDocUri);
@@ -1075,8 +1084,8 @@ export class CommentsController {
         console.log('[Controller] Failed to open document:', err);
         return;
       }
-      
-      const docUuid = getDocUuidForDocument(targetDoc); 
+
+      const docUuid = getDocUuidForDocument(targetDoc);
       if (!docUuid) {
         console.log('[Controller] No docUuid for document');
         return;
@@ -1084,37 +1093,37 @@ export class CommentsController {
       console.log('[Controller] Updating thread with docUuid:', docUuid);
       const updated = await updateThreadsByDoc(docUuid, (threads) => {
         const it = threads.find(t => t.id === msg.id);
-        if (it && it.messages && it.messages[0]) { 
+        if (it && it.messages && it.messages[0]) {
           console.log('[Controller] Found thread, updating body from:', it.messages[0].body, 'to:', msg.body);
-          it.messages[0].body = msg.body; 
-          it.updatedAt = Date.now(); 
+          it.messages[0].body = msg.body;
+          it.updatedAt = Date.now();
         } else {
           console.log('[Controller] Thread not found or no messages:', it);
         }
       });
-      const key = targetDoc.uri.toString(); 
+      const key = targetDoc.uri.toString();
       this.threadsByDoc.set(key, updated);
       console.log('[Controller] Updated threadsByDoc for key:', key);
-      
-      // 更新定义跳转提供器的线程数据
+
+        // Update thread data in definition provider
       if (this.definitionProvider) {
         this.definitionProvider.updateThreads(key, updated);
       }
-      
-      this.applyDecorations(targetDoc); 
+
+      this.applyDecorations(targetDoc);
       this.postThreads(targetDoc, updated);
       console.log('[Controller] editThread processing completed');
       return;
     }
     if (msg.type === 'editMessage' && typeof msg.threadId === 'string' && typeof msg.messageId === 'string' && typeof msg.body === 'string') {
       console.log('[Controller] Processing editMessage:', { threadId: msg.threadId, messageId: msg.messageId, body: msg.body });
-      
-      // 使用绑定的文档而不是activeTextEditor，因为焦点可能在批注面板上
+
+      // Use bound document instead of activeTextEditor, as focus might be on the comment panel
       if (!this.activeDocUri) {
         console.log('[Controller] No active document URI');
         return;
       }
-      
+
       let targetDoc: vscode.TextDocument | undefined;
       try {
         const uri = vscode.Uri.parse(this.activeDocUri);
@@ -1123,8 +1132,8 @@ export class CommentsController {
         console.log('[Controller] Failed to open document:', err);
         return;
       }
-      
-      const docUuid = getDocUuidForDocument(targetDoc); 
+
+      const docUuid = getDocUuidForDocument(targetDoc);
       if (!docUuid) {
         console.log('[Controller] No docUuid for document');
         return;
@@ -1145,29 +1154,29 @@ export class CommentsController {
           console.log('[Controller] Thread not found or no messages:', thread);
         }
       });
-      const key = targetDoc.uri.toString(); 
+      const key = targetDoc.uri.toString();
       this.threadsByDoc.set(key, updated);
       console.log('[Controller] Updated threadsByDoc for key:', key);
-      
-      // 更新定义跳转提供器的线程数据
+
+        // Update thread data in definition provider
       if (this.definitionProvider) {
         this.definitionProvider.updateThreads(key, updated);
       }
-      
-      this.applyDecorations(targetDoc); 
+
+      this.applyDecorations(targetDoc);
       this.postThreads(targetDoc, updated);
       console.log('[Controller] editMessage processing completed');
       return;
     }
     if (msg.type === 'delete' && typeof msg.id === 'string') {
       console.log('[Controller] Processing delete:', { threadId: msg.id });
-      
-      // 使用绑定的文档而不是activeTextEditor，因为焦点可能在批注面板上
+
+      // Use bound document instead of activeTextEditor, as focus might be on the comment panel
       if (!this.activeDocUri) {
         console.log('[Controller] No active document URI');
         return;
       }
-      
+
       let targetDoc: vscode.TextDocument | undefined;
       try {
         const uri = vscode.Uri.parse(this.activeDocUri);
@@ -1176,30 +1185,30 @@ export class CommentsController {
         console.log('[Controller] Failed to open document:', err);
         return;
       }
-      
+
       const docUuid = getDocUuidForDocument(targetDoc);
       if (!docUuid) {
         console.log('[Controller] No docUuid for document');
         return;
       }
-      
+
       console.log('[Controller] Deleting thread with docUuid:', docUuid);
-      
-      // 执行软删除操作
+
+      // Perform soft delete operation
       await deleteThread(msg.id);
-      
-      // 重新加载批注列表以反映软删除状态
+
+      // Reload comment list to reflect soft-deleted status
       const updated = await loadComments(docUuid);
-      
+
       const key = targetDoc.uri.toString();
       this.threadsByDoc.set(key, updated);
       console.log('[Controller] Updated threadsByDoc for key:', key);
-      
-      // 更新定义跳转提供器的线程数据
+
+        // Update thread data in definition provider
       if (this.definitionProvider) {
         this.definitionProvider.updateThreads(key, updated);
       }
-      
+
       this.applyDecorations(targetDoc);
       this.postThreads(targetDoc, updated);
       console.log('[Controller] delete processing completed');
@@ -1207,13 +1216,13 @@ export class CommentsController {
     }
     if (msg.type === 'toggleStatus' && typeof msg.id === 'string') {
       console.log('[Controller] Processing toggleStatus:', { threadId: msg.id });
-      
-      // 使用绑定的文档而不是activeTextEditor，因为焦点可能在批注面板上
+
+      // Use bound document instead of activeTextEditor, as focus might be on the comment panel
       if (!this.activeDocUri) {
         console.log('[Controller] No active document URI');
         return;
       }
-      
+
       let targetDoc: vscode.TextDocument | undefined;
       try {
         const uri = vscode.Uri.parse(this.activeDocUri);
@@ -1222,13 +1231,13 @@ export class CommentsController {
         console.log('[Controller] Failed to open document:', err);
         return;
       }
-      
+
       const docUuid = getDocUuidForDocument(targetDoc);
       if (!docUuid) {
         console.log('[Controller] No docUuid for document');
         return;
       }
-      
+
       console.log('[Controller] Toggling status for thread with docUuid:', docUuid);
       const updated = await updateThreadsByDoc(docUuid, (threads) => {
         const it = threads.find(t => t.id === msg.id);
@@ -1241,24 +1250,24 @@ export class CommentsController {
           console.log('[Controller] Thread not found for status toggle:', msg.id);
         }
       });
-      
+
       const key = targetDoc.uri.toString();
       this.threadsByDoc.set(key, updated);
       console.log('[Controller] Updated threadsByDoc for key:', key);
-      
-      // 更新定义跳转提供器的线程数据
+
+        // Update thread data in definition provider
       if (this.definitionProvider) {
         this.definitionProvider.updateThreads(key, updated);
       }
-      
+
       this.applyDecorations(targetDoc);
       this.postThreads(targetDoc, updated);
       console.log('[Controller] toggleStatus processing completed');
       return;
     }
-    // Webview 主动滚动：按比例 reveal 到对应顶部行
+    // Webview active scroll: reveal to corresponding top line by ratio
     if (msg.type === 'panelScroll') {
-      // 优先使用绑定的文档（当焦点在面板上时，activeTextEditor 可能为 undefined）
+      // Use bound document preferentially (activeTextEditor might be undefined when focus is on panel)
       let ed = vscode.window.activeTextEditor as vscode.TextEditor | undefined;
       let doc: vscode.TextDocument | undefined;
 
@@ -1278,13 +1287,13 @@ export class CommentsController {
       }
       if (!this.isSupportedDoc(doc)) return;
 
-      // 如果当前活动编辑器不匹配目标文档，尝试在可见编辑器中查找
+      // If current active editor doesn't match target document, try to find it among visible editors
       if (!ed || ed.document.uri.toString() !== doc.uri.toString()) {
         const visible = vscode.window.visibleTextEditors.find(e => e.document.uri.toString() === doc!.uri.toString());
         if (visible) {
           ed = visible;
         } else {
-          // 打开但不抢占焦点
+          // Open without grabbing focus
           try {
             ed = await vscode.window.showTextDocument(doc, { preserveFocus: true, preview: true });
           } catch (err) {
@@ -1293,16 +1302,16 @@ export class CommentsController {
           }
         }
       }
-      
-      // 焦点感知：检查面板焦点状态和编辑器焦点状态
+
+      // Focus awareness: check panel and editor focus status
       const panelHasFocus = msg.panelHasFocus || false;
-      const panelRecentInteraction = msg.lastInteraction && (Date.now() - msg.lastInteraction < 3000); // 放宽到3秒
-      const editorRecentInteraction = Date.now() - this.lastEditorInteraction < 3000; // 放宽到3秒
-      
-      // 优先级判断：面板有焦点或最近交互 > 编辑器最近交互
+      const panelRecentInteraction = msg.lastInteraction && (Date.now() - msg.lastInteraction < 3000); // Relaxed to 3s
+      const editorRecentInteraction = Date.now() - this.lastEditorInteraction < 3000; // Relaxed to 3s
+
+      // Priority judgment: Panel focus or recent interaction > Editor recent interaction
       const panelShouldControl = panelHasFocus || panelRecentInteraction;
       const editorShouldControl = this.editorHasFocus || editorRecentInteraction;
-      
+
       console.log('Panel scroll priority check:', {
         panelHasFocus,
         panelRecentInteraction,
@@ -1311,19 +1320,19 @@ export class CommentsController {
         editorShouldControl,
         editorHasFocus: this.editorHasFocus
       });
-      
-      // 若面板近期有交互，则允许面板主导；仅在编辑器显式聚焦且面板完全无交互时才跳过
+
+      // Allow panel to lead if it has recent interaction; skip only if editor has explicit focus and panel has zero interaction
       if (this.editorHasFocus && !panelShouldControl && !panelRecentInteraction) {
         console.log('Skipping panel scroll - editor has explicit focus and panel has no recent interaction');
         return;
       }
-      
-      // 清除任何待处理的编辑器滚动防抖
+
+      // Clear any pending editor scroll debounce
       if (this.scrollDebounceTimeout) {
         clearTimeout(this.scrollDebounceTimeout);
         this.scrollDebounceTimeout = undefined;
       }
-      
+
       const vr = ed.visibleRanges[0];
       const vis = vr ? Math.max(1, vr.end.line - vr.start.line) : 1;
       const total = doc.lineCount;
@@ -1332,52 +1341,52 @@ export class CommentsController {
       const clamped = Math.max(0, Math.min(1, Number(msg.ratio) || 0));
       const targetTop = Math.round(clamped * maxTop);
       const line = Math.min(Math.max(0, targetTop), Math.max(0, total - 1));
-      
+
       console.log('Panel scroll received:', { ratio: msg.ratio, targetLine: line, currentTop: vr?.start.line });
-      
-      // 检查是否需要滚动（避免不必要的操作）
+
+      // Check if scroll is necessary (avoid unnecessary operations)
       const currentTop = vr?.start.line || 0;
-      const scrollThreshold = 1; // 缩小阈值到1行，提升连续性，减少跳变
+      const scrollThreshold = 1; // Scaled down to 1 line for better continuity
       const docUri = doc.uri.toString();
       const now = Date.now();
-      
-      // 检查是否刚刚reveal过相同的行（避免重复操作）
-      const recentlyRevealed = this.lastRevealedLine && 
-        this.lastRevealedLine.docUri === docUri && 
-        Math.abs(this.lastRevealedLine.line - line) <= 1 && 
+
+      // Check if the same line was just revealed (avoid repeat operations)
+      const recentlyRevealed = this.lastRevealedLine &&
+        this.lastRevealedLine.docUri === docUri &&
+        Math.abs(this.lastRevealedLine.line - line) <= 1 &&
         (now - this.lastRevealedLine.timestamp) < 100;
-      
+
       if (recentlyRevealed) {
         console.log('Skipping scroll - recently revealed similar line:', { line, lastRevealed: this.lastRevealedLine?.line });
         return;
       }
-      
+
       if (Math.abs(currentTop - line) > scrollThreshold) {
-        // 暂时禁用心跳检测，避免立即触发反向同步
+        // Temporarily disable heartbeat check to avoid immediate reverse synchronization
         const originalLastTick = this.lastTick;
         this.lastTick = { docUri, topLine: line };
-        
-        // 使用更智能的reveal策略
+
+        // Use a smarter reveal strategy
         const lineDiff = Math.abs(currentTop - line);
         let revealType: vscode.TextEditorRevealType;
-        
+
         if (lineDiff > vis * 2) {
-          // 仅在非常大的跨越时使用 AtTop，避免顶部“吸附感”
+          // Use AtTop only for very large jumps to avoid "suction" feeling at the top
           revealType = vscode.TextEditorRevealType.AtTop;
         } else {
-          // 其他情况尽量使用 InCenterIfOutsideViewport，减少来回小幅修正
+          // Otherwise try using InCenterIfOutsideViewport to reduce back-and-forth micro-corrections
           revealType = vscode.TextEditorRevealType.InCenterIfOutsideViewport;
         }
-        
+
         ed.revealRange(new vscode.Range(line, 0, line, 0), revealType);
-        
-        // 记录reveal操作
+
+        // Log reveal operation
         this.lastRevealedLine = { docUri, line, timestamp: now };
-        
-        // 移除延迟，立即恢复心跳检测
+
+        // Remove delay, restore heartbeat check immediately
         setTimeout(() => {
           if (this.lastTick && this.lastTick.topLine === line) {
-            // 如果位置没有再次改变，保持当前状态
+            // Keep current status if position hasn't changed again
           } else {
             this.lastTick = originalLastTick;
           }
@@ -1385,19 +1394,19 @@ export class CommentsController {
       } else {
         console.log('Skipping scroll - target line within threshold:', { currentTop, targetLine: line, threshold: scrollThreshold });
       }
-      
+
       return;
     }
-    
-    // 垃圾回收命令：清理已删除的批注
+
+    // Garbage collect command: clean up deleted comments
     if (msg.type === 'garbageCollect') {
       console.log('[Controller] Processing garbageCollect');
-      
+
       if (!this.activeDocUri) {
         console.log('[Controller] No active document URI for garbage collection');
         return;
       }
-      
+
       let targetDoc: vscode.TextDocument | undefined;
       try {
         const uri = vscode.Uri.parse(this.activeDocUri);
@@ -1406,30 +1415,30 @@ export class CommentsController {
         console.log('[Controller] Failed to open document for garbage collection:', err);
         return;
       }
-      
+
       const docUuid = getDocUuidForDocument(targetDoc);
       if (!docUuid) {
         console.log('[Controller] No docUuid for document in garbage collection');
         return;
       }
-      
+
       try {
         const result = await garbageCollectDeletedComments(docUuid);
         console.log('[Controller] Garbage collection completed:', result);
-        
-        // 刷新批注列表
+
+        // Refresh comment list
         const updated = await loadComments(docUuid);
         const key = targetDoc.uri.toString();
         this.threadsByDoc.set(key, updated);
-        
+
         if (this.definitionProvider) {
           this.definitionProvider.updateThreads(key, updated);
         }
-        
+
         this.applyDecorations(targetDoc);
         this.postThreads(targetDoc, updated);
-        
-        // 向面板发送垃圾回收结果
+
+        // Send garbage collection results to the panel
         this.postMessage({
           type: 'garbageCollectResult',
           deletedCount: result.deletedCount,
@@ -1438,39 +1447,39 @@ export class CommentsController {
       } catch (err) {
         console.error('[Controller] Garbage collection failed:', err);
       }
-      
+
       return;
     }
-    
-    // 恢复已删除的批注
+
+    // Restore deleted comment
     if (msg.type === 'restoreComment' && typeof msg.id === 'string') {
       console.log('[Controller] Processing restoreComment:', { id: msg.id });
-      
+
       try {
         const success = await restoreDeletedThread(msg.id);
         console.log('[Controller] Restore comment result:', success);
-        
+
         if (success && this.activeDocUri) {
-          // 刷新批注列表
+          // Refresh comment list
           const uri = vscode.Uri.parse(this.activeDocUri);
           const targetDoc = await vscode.workspace.openTextDocument(uri);
           const docUuid = getDocUuidForDocument(targetDoc);
-          
+
           if (docUuid) {
             const updated = await loadComments(docUuid);
             const key = targetDoc.uri.toString();
             this.threadsByDoc.set(key, updated);
-            
+
             if (this.definitionProvider) {
               this.definitionProvider.updateThreads(key, updated);
             }
-            
+
             this.applyDecorations(targetDoc);
             this.postThreads(targetDoc, updated);
           }
         }
-        
-        // 向面板发送恢复结果
+
+        // Send restore result to panel
         this.postMessage({
           type: 'restoreCommentResult',
           success,
@@ -1479,7 +1488,7 @@ export class CommentsController {
       } catch (err) {
         console.error('[Controller] Restore comment failed:', err);
       }
-      
+
       return;
     }
   }

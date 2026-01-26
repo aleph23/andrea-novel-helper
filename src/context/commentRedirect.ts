@@ -4,14 +4,14 @@ const _emitter = new vscode.EventEmitter<string | undefined>();
 let activeCommentPanelSourceUri: string | undefined;
 
 /**
- * 同步 getter：检测是否有活跃的批注面板
+ * Sync getter: detection if any comment panel is active
  */
 export function isAnyCommentPanelActive(): boolean {
   return !!activeCommentPanelSourceUri;
 }
 
 /**
- * 获取当前活跃批注面板对应的文档
+ * Get the document corresponding to the currently active comment panel
  */
 export function getEffectiveCommentDocumentSync(): vscode.TextDocument | undefined {
   if (activeCommentPanelSourceUri) {
@@ -22,7 +22,7 @@ export function getEffectiveCommentDocumentSync(): vscode.TextDocument | undefin
 }
 
 /**
- * 异步 getter：若源文档未打开则尝试打开并返回
+ * Async getter: try to open and return the source document if it's not open
  */
 export async function getEffectiveCommentDocument(): Promise<vscode.TextDocument | undefined> {
   if (activeCommentPanelSourceUri) {
@@ -37,7 +37,7 @@ export async function getEffectiveCommentDocument(): Promise<vscode.TextDocument
 }
 
 /**
- * 设置当前活跃批注面板的源文档（传 undefined 表示清除）
+ * Set the source document for the currently active comment panel (pass undefined to clear)
  */
 export function setActiveCommentPanel(sourceUri?: string) {
   const prev = activeCommentPanelSourceUri;
@@ -48,7 +48,7 @@ export function setActiveCommentPanel(sourceUri?: string) {
 }
 
 /**
- * 事件订阅：当活跃批注面板改变时触发 listener(uri?)
+ * Event subscription: triggered when the active comment panel changes
  */
 export function onDidChangeActiveCommentPanel(listener: (uri?: string) => void): vscode.Disposable {
   return _emitter.event(listener);

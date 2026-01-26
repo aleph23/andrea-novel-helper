@@ -9,14 +9,14 @@ import { hoverRangesMap } from '../Provider/hoverProvider';
 import { getFileUuid } from '../utils/tracker/globalFileTracking';
 
 /**
- * 批注定义跳转提供器
- * 在批注内容中识别角色名，提供跳转到角色定义的功能
+ * Comment Definition Jump Provider
+ * Identifies character names in comment content and provides jump functionality to character definitions.
  */
 export class CommentDefinitionProvider implements vscode.DefinitionProvider {
   private threadsByDoc = new Map<string, CommentThreadData[]>();
 
   constructor() {
-    // 监听角色数据变化
+    // Listen for character data changes
     vscode.workspace.onDidChangeTextDocument(this.onDocumentChange, this);
   }
 
@@ -25,8 +25,8 @@ export class CommentDefinitionProvider implements vscode.DefinitionProvider {
   }
 
   private onDocumentChange(event: vscode.TextDocumentChangeEvent) {
-    // 当文档内容变化时，可以考虑更新缓存
-    // 这里暂时不做处理，因为批注内容是独立存储的
+    // When document content changes, consider updating cache
+    // Currently no processing needed as comment content is stored independently
   }
 
   async provideDefinition(
@@ -38,18 +38,18 @@ export class CommentDefinitionProvider implements vscode.DefinitionProvider {
       uri: document.uri.toString(),
       position: { line: position.line, character: position.character }
     });
-    
+
     const docUri = document.uri.toString();
     const threads = this.threadsByDoc.get(docUri);
-    
+
     console.log('CommentDefinitionProvider: threads found', threads?.length || 0);
-    
+
     if (!threads || threads.length === 0) {
       console.log('CommentDefinitionProvider: no threads found');
       return undefined;
     }
 
-    // 查找当前位置的线程
+    // Find thread at current position
     const currentThread = this.findThreadAtPosition(threads, position);
     console.log('CommentDefinitionProvider: thread at position', currentThread?.id || 'none');
     if (!currentThread) {
@@ -57,21 +57,21 @@ export class CommentDefinitionProvider implements vscode.DefinitionProvider {
       return undefined;
     }
 
-    // 若当前位置命中了角色名（由 hoverRangesMap 提供），交给角色的 DefinitionProvider 处理
-    // 这样可以在批注文本中对角色名使用与正文一致的跳转逻辑
+    // If current position hits a character name (provided by hoverRangesMap), let character DefinitionProvider handle it
+    // This allows using the same jump logic for character names in comments as in main text
     {
       try {
         const hits = hoverRangesMap.get(docUri) || [];
         const roleHit = hits.find(h => h.range.contains(position));
         if (roleHit) {
-          return undefined; // 让角色 defProv 接管
+          return undefined; // Let character defProv take over
         }
       } catch {
-        // 忽略任何异常，继续处理批注跳转
+        // Ignore any exceptions and continue processing comment jump
       }
     }
 
-    // 获取文档UUID
+    // Get document UUID
     const docUuid = this.getDocUuidFromUri(docUri);
     console.log('CommentDefinitionProvider: docUuid', docUuid);
     if (!docUuid) {
@@ -79,7 +79,7 @@ export class CommentDefinitionProvider implements vscode.DefinitionProvider {
       return undefined;
     }
 
-    // 构建MD文件路径
+    // Build MD file path
     const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
     if (!root) {
       console.log('CommentDefinitionProvider: no workspace root');
@@ -88,8 +88,8 @@ export class CommentDefinitionProvider implements vscode.DefinitionProvider {
 
     const mdFilePath = path.join(root, 'novel-helper', 'comments', 'content', `${docUuid}.md`);
     console.log('CommentDefinitionProvider: mdFilePath', mdFilePath);
-    
-    // 检查MD文件是否存在
+
+    // Check if MD file exists
     try {
       if (!fs.existsSync(mdFilePath)) {
         console.log('CommentDefinitionProvider: MD file does not exist');
@@ -100,13 +100,13 @@ export class CommentDefinitionProvider implements vscode.DefinitionProvider {
       return undefined;
     }
 
-    // 读取MD文件内容并查找对应线程的位置
+    // Read MD file content and find position of corresponding thread
     try {
       const mdContent = fs.readFileSync(mdFilePath, 'utf8');
       console.log('CommentDefinitionProvider: MD content length', mdContent.length);
       const threadPosition = this.findThreadPositionInMd(mdContent, currentThread.id);
       console.log('CommentDefinitionProvider: thread position in MD', threadPosition);
-      
+
       if (threadPosition !== undefined) {
         const mdUri = vscode.Uri.file(mdFilePath);
         const targetPosition = new vscode.Position(threadPosition, 0);
@@ -125,7 +125,7 @@ export class CommentDefinitionProvider implements vscode.DefinitionProvider {
 
   private findThreadAtPosition(threads: CommentThreadData[], position: vscode.Position): CommentThreadData | undefined {
     for (const thread of threads) {
-      // 检查位置是否在任何一个范围内
+      // Check if position is within any range
       for (const range of thread.anchor.ranges) {
         const vscodeRange = new vscode.Range(
           new vscode.Position(range.start.line, range.start.ch),
@@ -150,44 +150,45 @@ export class CommentDefinitionProvider implements vscode.DefinitionProvider {
 
   private findThreadPositionInMd(mdContent: string, threadId: string): number | undefined {
     const lines = mdContent.split('\n');
-    
+
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i].trim();
-      
-      // 查找线程标题行，格式为 "## 注解线程 {threadId}" 或 "## {threadId}"
+
+      // Look for thread title line, format: "## Comment Thread {threadId}" or "## {threadId}"
       if (line.startsWith('## ')) {
         const titleContent = line.substring(3).trim();
-        
-        // 检查是否匹配当前线程ID
-        if (titleContent === `注解线程 ${threadId}` || titleContent === threadId) {
+
+        // Check if matching current thread ID
+        if (titleContent === `注解线程 ${threadId}` || titleContent === `Comment Thread ${threadId}` || titleContent === threadId) {
           return i;
         }
-        
-        // 处理可能包含"注解线程"前缀的情况
-        if (titleContent.startsWith('注解线程 ')) {
-          const extractedId = titleContent.substring('注解线程 '.length).trim();
+
+        // Handle cases potentially containing "Comment Thread" or "注解线程" prefix
+        if (titleContent.startsWith('注解线程 ') || titleContent.startsWith('Comment Thread ')) {
+          const prefix = titleContent.startsWith('注解线程 ') ? '注解线程 ' : 'Comment Thread ';
+          const extractedId = titleContent.substring(prefix.length).trim();
           if (extractedId === threadId) {
             return i;
           }
         }
       }
     }
-    
+
     return undefined;
   }
 }
 
 /**
- * 注册批注定义跳转提供器
+ * Register Comment Definition Jump Provider
  */
 export function registerCommentDefinitionProvider(context: vscode.ExtensionContext): CommentDefinitionProvider {
   const provider = new CommentDefinitionProvider();
-  
+
   const disposable = vscode.languages.registerDefinitionProvider(
     { scheme: 'file' },
     provider
   );
-  
+
   context.subscriptions.push(disposable);
   return provider;
 }

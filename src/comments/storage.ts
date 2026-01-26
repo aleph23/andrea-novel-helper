@@ -6,7 +6,7 @@ import { CommentDocumentIndex, CommentThreadData, CommentMetadata, vscodeRangeTo
 import { getFileUuid } from '../utils/tracker/globalFileTracking';
 import { MdCommentStorage } from './mdStorage';
 
-const VERSION = '2.0'; // 升级版本号
+const VERSION = '2.0'; // Upgrade version number
 
 type SaveState = { timer?: NodeJS.Timeout; last?: string };
 const saveStateByDoc = new Map<string, SaveState>();
@@ -54,35 +54,35 @@ export function getDocUuidForDocument(doc: vscode.TextDocument): string | undefi
   }
 }
 
-// 文档索引文件路径
+// Document index file path
 function indexFilePathForUuid(docUuid: string): string | undefined {
   const dir = commentsDir();
   if (!dir) return undefined;
   return path.join(dir, `${docUuid}.json`);
 }
 
-// 批注元数据文件路径
+// Comment metadata file path
 function metadataFilePathForComment(commentId: string): string | undefined {
   const dir = commentsDataDir();
   if (!dir) return undefined;
   return path.join(dir, `${commentId}.json`);
 }
 
-// 批注内容文件路径
+// Comment content file path
 function contentFilePathForComment(commentId: string): string | undefined {
   const dir = commentsContentDir();
   if (!dir) return undefined;
   return path.join(dir, `${commentId}.md`);
 }
 
-// 获取文档对应的md文件路径
+// Get the corresponding md file path for the document
 function mdFilePathForDocument(docUuid: string): string | undefined {
   const dir = commentsContentDir();
   if (!dir) return undefined;
   return path.join(dir, `${docUuid}.md`);
 }
 
-// 加载文档的批注索引
+// Load comment index for document
 export async function loadCommentIndex(docUuid: string): Promise<CommentDocumentIndex> {
   const fp = indexFilePathForUuid(docUuid);
   if (!fp) { throw new Error('No workspace'); }
@@ -100,7 +100,7 @@ export async function loadCommentIndex(docUuid: string): Promise<CommentDocument
   }
 }
 
-// 加载单个批注的元数据
+// Load metadata for a single comment
 export async function loadCommentMetadata(commentId: string): Promise<CommentMetadata | null> {
   const fp = metadataFilePathForComment(commentId);
   if (!fp || !fs.existsSync(fp)) return null;
@@ -114,7 +114,7 @@ export async function loadCommentMetadata(commentId: string): Promise<CommentMet
   }
 }
 
-// 加载批注内容
+// Load comment content
 export async function loadCommentContent(commentId: string): Promise<string> {
   const fp = contentFilePathForComment(commentId);
   if (!fp || !fs.existsSync(fp)) return '';
@@ -125,21 +125,21 @@ export async function loadCommentContent(commentId: string): Promise<string> {
   }
 }
 
-// 加载文档的所有批注数据（兼容旧接口）
+// Load all comment data for a document (compatibility interface)
 export async function loadComments(docUuid: string): Promise<CommentThreadData[]> {
-  // 优先从md文件加载
+  // Try loading from md file first
   const mdFilePath = mdFilePathForDocument(docUuid);
   if (mdFilePath && fs.existsSync(mdFilePath)) {
     return loadCommentsFromMd(docUuid);
   }
-  
-  // 回退到原有的JSON格式加载
+
+  // Fallback to original JSON format loading
   const index = await loadCommentIndex(docUuid);
   const threads: CommentThreadData[] = [];
-  
+
   for (const threadId of index.threadIds) {
     const metadata = await loadCommentMetadata(threadId);
-    if (metadata && !metadata.deleted) { // 过滤掉已删除的批注
+    if (metadata && !metadata.deleted) { // Filter out deleted comments
       const thread: CommentThreadData = {
         id: metadata.id,
         status: metadata.status,
@@ -153,20 +153,20 @@ export async function loadComments(docUuid: string): Promise<CommentThreadData[]
       threads.push(thread);
     }
   }
-  
+
   return threads;
 }
 
-// 从md文件加载批注
+// Load comments from md file
 export async function loadCommentsFromMd(docUuid: string): Promise<CommentThreadData[]> {
   const mdFilePath = mdFilePathForDocument(docUuid);
   if (!mdFilePath) return [];
-  
+
   const parsed = MdCommentStorage.readMdFile(mdFilePath);
   const threads: CommentThreadData[] = [];
-  
+
   for (const mdThread of parsed.threads) {
-    // 尝试从JSON元数据文件加载完整信息
+    // Try to load full information from JSON metadata file
     const metadata = await loadCommentMetadata(mdThread.threadId);
     if (metadata) {
       const thread: CommentThreadData = {
@@ -182,11 +182,11 @@ export async function loadCommentsFromMd(docUuid: string): Promise<CommentThread
       threads.push(thread);
     }
   }
-  
+
   return threads;
 }
 
-// 保存文档索引
+// Save document index
 export async function saveCommentIndex(index: CommentDocumentIndex): Promise<void> {
   const fp = indexFilePathForUuid(index.docUuid);
   if (!fp) return;
@@ -197,16 +197,16 @@ export async function saveCommentIndex(index: CommentDocumentIndex): Promise<voi
   if (st.last === text) return; // skip identical writes
   st.last = text;
   if (st.timer) clearTimeout(st.timer);
-  
-  // 立即保存，不使用延迟
-  try { 
-    fs.writeFileSync(fp, text, 'utf8'); 
-  } catch (err) { 
+
+  // Save immediately without delay
+  try {
+    fs.writeFileSync(fp, text, 'utf8');
+  } catch (err) {
     console.error('Failed to save comment index:', err);
   }
 }
 
-// 保存批注元数据
+// Save comment metadata
 export async function saveCommentMetadata(metadata: CommentMetadata): Promise<void> {
   const fp = metadataFilePathForComment(metadata.id);
   if (!fp) return;
@@ -217,16 +217,16 @@ export async function saveCommentMetadata(metadata: CommentMetadata): Promise<vo
   if (st.last === text) return; // skip identical writes
   st.last = text;
   if (st.timer) clearTimeout(st.timer);
-  
-  // 立即保存，不使用延迟
-  try { 
-    fs.writeFileSync(fp, text, 'utf8'); 
-  } catch (err) { 
+
+  // Save immediately without delay
+  try {
+    fs.writeFileSync(fp, text, 'utf8');
+  } catch (err) {
     console.error('Failed to save comment metadata:', err);
   }
 }
 
-// 保存批注内容
+// Save comment content
 export async function saveCommentContent(commentId: string, content: string): Promise<void> {
   const fp = contentFilePathForComment(commentId);
   if (!fp) return;
@@ -235,11 +235,11 @@ export async function saveCommentContent(commentId: string, content: string): Pr
   } catch { /* ignore */ }
 }
 
-// 保存注解到md文件
+// Save annotation to md file
 export async function saveCommentToMd(docUuid: string, threadId: string, message: { id: string; author: string; createdAt: number; content: string }): Promise<void> {
   const mdFilePath = mdFilePathForDocument(docUuid);
   if (!mdFilePath) return;
-  
+
   try {
     MdCommentStorage.addOrUpdateMessage(mdFilePath, threadId, message);
   } catch (error) {
@@ -247,11 +247,11 @@ export async function saveCommentToMd(docUuid: string, threadId: string, message
   }
 }
 
-// 从md文件删除注解消息
+// Remove annotation message from md file
 export async function removeCommentFromMd(docUuid: string, threadId: string, messageId: string): Promise<void> {
   const mdFilePath = mdFilePathForDocument(docUuid);
   if (!mdFilePath) return;
-  
+
   try {
     MdCommentStorage.removeMessage(mdFilePath, threadId, messageId);
   } catch (error) {
@@ -259,11 +259,11 @@ export async function removeCommentFromMd(docUuid: string, threadId: string, mes
   }
 }
 
-// 从md文件删除线程的所有条目
+// Remove all entries of a thread from md file
 export async function removeThreadFromMd(docUuid: string, threadId: string): Promise<void> {
   const mdFilePath = mdFilePathForDocument(docUuid);
   if (!mdFilePath) return;
-  
+
   try {
     MdCommentStorage.removeThread(mdFilePath, threadId);
   } catch (error) {
@@ -272,11 +272,11 @@ export async function removeThreadFromMd(docUuid: string, threadId: string): Pro
 }
 
 /**
- * 将指定批注线程绑定到新的文档（通过重写 docUuid）
- * - 从旧文档索引移除该线程
- * - 将线程添加到新文档索引
- * - 更新线程元数据中的 docUuid
- * - 将 Markdown 内容从旧文档文件迁移到新文档文件
+ * Bind the specified comment thread to a new document (by overwriting docUuid)
+ * - Remove the thread from the old document index
+ * - Add the thread to the new document index
+ * - Update docUuid in the thread metadata
+ * - Migrate Markdown content from the old document file to the new document file
  */
 export async function rebindThreadToDocument(threadId: string, newDocUuid: string): Promise<{ success: boolean; oldDocUuid?: string }>
 {
@@ -291,14 +291,14 @@ export async function rebindThreadToDocument(threadId: string, newDocUuid: strin
   }
 
   try {
-    // 1) 从旧索引移除
+    // 1) Remove from old index
     try {
       const oldIndex = await loadCommentIndex(oldDocUuid);
       oldIndex.threadIds = (oldIndex.threadIds || []).filter(id => id !== threadId);
       await saveCommentIndex(oldIndex);
     } catch {/* ignore */}
 
-    // 2) 添加到新索引
+    // 2) Add to new index
     try {
       const newIndex = await loadCommentIndex(newDocUuid);
       const set = new Set(newIndex.threadIds || []);
@@ -308,12 +308,12 @@ export async function rebindThreadToDocument(threadId: string, newDocUuid: strin
       await saveCommentIndex(newIndex);
     } catch {/* ignore */}
 
-    // 3) 迁移 MD 内容：先把旧文档中的该线程移除，再把所有消息写入新文档
+    // 3) Migrate MD content: remove the thread from the old document first, then write all messages to the new document
     try {
-      // 移除旧文档中的线程
+      // Remove thread from old document
       await removeThreadFromMd(oldDocUuid, threadId);
 
-      // 写入新文档中的线程所有消息
+      // Write all messages of the thread to the new document
       const msgs = metadata.messages || [];
       for (const m of msgs) {
         await saveCommentToMd(newDocUuid, threadId, {
@@ -325,7 +325,7 @@ export async function rebindThreadToDocument(threadId: string, newDocUuid: strin
       }
     } catch {/* ignore */}
 
-    // 4) 更新元数据中的 docUuid
+    // 4) Update docUuid in metadata
     metadata.docUuid = newDocUuid;
     metadata.updatedAt = Date.now();
     await saveCommentMetadata(metadata);
@@ -338,10 +338,10 @@ export async function rebindThreadToDocument(threadId: string, newDocUuid: strin
 }
 
 /**
- * 将某个文档下的全部批注迁移到另一个文档（重写所有线程的 docUuid）
- * - 合并索引：old -> new
- * - 更新所有线程元数据中的 docUuid
- * - 合并/重命名 MD 内容文件
+ * Migrate all comments under a document to another document (overwriting docUuid for all threads)
+ * - Merge indices: old -> new
+ * - Update docUuid in all thread metadata
+ * - Merge/rename MD content files
  */
 export async function rebindAllThreadsToDocument(oldDocUuid: string, newDocUuid: string): Promise<{ success: boolean; moved: number }>
 {
@@ -356,7 +356,7 @@ export async function rebindAllThreadsToDocument(oldDocUuid: string, newDocUuid:
     const oldIds = Array.isArray(oldIndex.threadIds) ? oldIndex.threadIds.slice() : [];
     const newSet = new Set<string>(Array.isArray(newIndex.threadIds) ? newIndex.threadIds : []);
 
-    // 1) 更新每个线程的元数据 docUuid 并保存
+    // 1) Update metadata docUuid and save for each thread
     for (const tid of oldIds) {
       const meta = await loadCommentMetadata(tid);
       if (!meta) continue;
@@ -366,14 +366,14 @@ export async function rebindAllThreadsToDocument(oldDocUuid: string, newDocUuid:
       newSet.add(tid);
     }
 
-    // 2) 保存新/旧索引
+    // 2) Save new/old index
     newIndex.docUuid = newDocUuid;
     newIndex.threadIds = Array.from(newSet);
     await saveCommentIndex(newIndex);
 
     oldIndex.threadIds = [];
     await saveCommentIndex(oldIndex);
-    // 如果旧文档已无任何线程，清理其索引文件以避免“残留空文件”
+    // If the old document has no more threads, clean up its index file to avoid "residual empty files"
     try {
       const oldIdxPath = indexFilePathForUuid(oldDocUuid);
       if (oldIdxPath && fs.existsSync(oldIdxPath)) {
@@ -381,7 +381,7 @@ export async function rebindAllThreadsToDocument(oldDocUuid: string, newDocUuid:
       }
     } catch { /* ignore */ }
 
-    // 3) 合并/转移 MD 文件
+    // 3) Merge/transfer MD files
     try {
       const oldMd = mdFilePathForDocument(oldDocUuid);
       const newMd = mdFilePathForDocument(newDocUuid);
@@ -390,10 +390,10 @@ export async function rebindAllThreadsToDocument(oldDocUuid: string, newDocUuid:
         if (oldExists) {
           const newExists = fs.existsSync(newMd);
           if (!newExists) {
-            // 直接重命名迁移（更快）
+            // Faster migration by direct renaming
             try { fs.renameSync(oldMd, newMd); }
             catch {
-              // 回退：读写复制
+              // Fallback: read/write copy
               try {
                 const parsed = MdCommentStorage.readMdFile(oldMd);
                 MdCommentStorage.writeMdFile(newMd, parsed.preamble, parsed.threads, parsed.otherSections);
@@ -401,7 +401,7 @@ export async function rebindAllThreadsToDocument(oldDocUuid: string, newDocUuid:
               } catch {/* ignore */}
             }
           } else {
-            // 合并两个文件的线程
+            // Merge threads from both files
             try {
               const oldParsed = MdCommentStorage.readMdFile(oldMd);
               const newParsed = MdCommentStorage.readMdFile(newMd);
@@ -426,26 +426,26 @@ export async function rebindAllThreadsToDocument(oldDocUuid: string, newDocUuid:
   }
 }
 
-// 支持多个选择范围的addThread函数
+// addThread function supporting multiple selection ranges
 export async function addThread(
-  doc: vscode.TextDocument, 
-  selections: vscode.Selection[], 
-  initialBody: string, 
+  doc: vscode.TextDocument,
+  selections: vscode.Selection[],
+  initialBody: string,
   author: string
 ): Promise<CommentThreadData | undefined> {
   const docUuid = getDocUuidForDocument(doc);
-  if (!docUuid) { 
-    vscode.window.showWarningMessage('当前文件尚无 UUID（可能未被追踪）。'); 
-    return undefined; 
+  if (!docUuid) {
+    vscode.window.showWarningMessage(vscode.l10n.t('Current file has no UUID (may not be tracked).'));
+    return undefined;
   }
-  
+
   const fullText = doc.getText();
   const ranges = [];
   const selTexts = [];
   const contexts = [];
   const paras = [];
-  
-  // 处理多个选择范围
+
+  // Handle multiple selection ranges
   for (const selection of selections) {
     const beforeCtx = (() => {
       const startOffset = doc.offsetAt(selection.start);
@@ -456,18 +456,18 @@ export async function addThread(
       return fullText.slice(endOffset, Math.min(fullText.length, endOffset + 64));
     })();
     const selText = doc.getText(selection);
-    
+
     ranges.push(vscodeRangeToAnchorRange(new vscode.Range(selection.start, selection.end)));
     selTexts.push(selText);
     contexts.push({ before: beforeCtx, after: afterCtx });
     paras.push(paragraphIndexOfRange(doc, selection));
   }
-  
+
   const now = Date.now();
   const commentId = uuidv4();
   const contentFile = `${commentId}.md`;
-  
-  // 创建批注元数据
+
+  // Create comment metadata
   const metadata: CommentMetadata = {
     version: VERSION,
     id: commentId,
@@ -484,8 +484,8 @@ export async function addThread(
     contentFile,
     messages: [{ id: uuidv4(), author, body: initialBody, createdAt: now }]
   };
-  
-  // 创建批注线程数据
+
+  // Create comment thread data
   const thread: CommentThreadData = {
     id: commentId,
     status: 'open',
@@ -496,48 +496,48 @@ export async function addThread(
     contentFile,
     messages: metadata.messages
   };
-  
-  // 保存批注元数据和内容
+
+  // Save comment metadata and content
   await saveCommentMetadata(metadata);
   await saveCommentContent(commentId, initialBody);
-  
-  // 同时保存到md文件
+
+  // Also save to md file
   await saveCommentToMd(docUuid, commentId, {
     id: commentId,
     author: author,
     createdAt: now,
     content: initialBody
   });
-  
-  // 更新文档索引
+
+  // Update document index
   const index = await loadCommentIndex(docUuid);
   index.threadIds.push(commentId);
   await saveCommentIndex(index);
-  
+
   return thread;
 }
 
-// 兼容单选择的addThread函数
+// addThread function compatible with single selection
 export async function addSingleThread(
-  doc: vscode.TextDocument, 
-  selection: vscode.Selection, 
-  initialBody: string, 
+  doc: vscode.TextDocument,
+  selection: vscode.Selection,
+  initialBody: string,
   author: string
 ): Promise<CommentThreadData | undefined> {
   return addThread(doc, [selection], initialBody, author);
 }
 
-// 更新批注线程
+// Update comment thread
 export async function updateThread(commentId: string, updater: (metadata: CommentMetadata) => void): Promise<CommentMetadata | null> {
   const metadata = await loadCommentMetadata(commentId);
   if (!metadata) return null;
-  
+
   const oldMessages = [...(metadata.messages || [])];
   updater(metadata);
   metadata.updatedAt = Date.now();
   await saveCommentMetadata(metadata);
-  
-  // 如果消息内容有变化，同时更新md文件
+
+  // If message content changes, update md file as well
   const newMessages = metadata.messages || [];
   if (newMessages.length > 0 && JSON.stringify(oldMessages) !== JSON.stringify(newMessages)) {
     const latestMessage = newMessages[newMessages.length - 1];
@@ -548,38 +548,38 @@ export async function updateThread(commentId: string, updater: (metadata: Commen
       content: latestMessage.body || ''
     });
   }
-  
+
   return metadata;
 }
 
-// 删除批注
+// Delete comment
 export async function deleteThread(commentId: string): Promise<void> {
   const metadata = await loadCommentMetadata(commentId);
   if (!metadata) return;
-  
-  // 软删除：标记为已删除而不是物理删除
+
+  // Soft delete: mark as deleted instead of physical deletion
   metadata.deleted = true;
   metadata.updatedAt = Date.now();
   await saveCommentMetadata(metadata);
-  
-  // 从md文件中删除注解（保持原有行为）
+
+  // Remove annotation from md file (maintains original behavior)
   await removeThreadFromMd(metadata.docUuid, commentId);
 }
 
-// 物理删除已标记删除的批注（垃圾回收）
+// Physically delete comments marked as deleted (garbage collection)
 export async function permanentlyDeleteThread(commentId: string): Promise<void> {
   const metadata = await loadCommentMetadata(commentId);
   if (!metadata || !metadata.deleted) return;
-  
-  // 从文档索引中移除
+
+  // Remove from document index
   const index = await loadCommentIndex(metadata.docUuid);
   index.threadIds = index.threadIds.filter(id => id !== commentId);
   await saveCommentIndex(index);
-  
-  // 删除元数据和内容文件
+
+  // Delete metadata and content files
   const metadataPath = metadataFilePathForComment(commentId);
   const contentPath = contentFilePathForComment(commentId);
-  
+
   try {
     if (metadataPath && fs.existsSync(metadataPath)) {
       fs.unlinkSync(metadataPath);
@@ -590,12 +590,12 @@ export async function permanentlyDeleteThread(commentId: string): Promise<void> 
   } catch { /* ignore */ }
 }
 
-// 垃圾回收：清理所有已标记删除的批注
+// Garbage collection: clean up all comments marked as deleted
 export async function garbageCollectDeletedComments(docUuid?: string): Promise<{ deletedCount: number; commentIds: string[] }> {
   const deletedComments: string[] = [];
-  
+
   if (docUuid) {
-    // 清理指定文档的已删除批注
+    // Clean up deleted comments for specified document
     const index = await loadCommentIndex(docUuid);
     for (const threadId of index.threadIds) {
       const metadata = await loadCommentMetadata(threadId);
@@ -605,12 +605,12 @@ export async function garbageCollectDeletedComments(docUuid?: string): Promise<{
       }
     }
   } else {
-    // 清理所有文档的已删除批注
+    // Clean up deleted comments for all documents
     const dataDir = commentsDataDir();
     if (!dataDir || !fs.existsSync(dataDir)) {
       return { deletedCount: 0, commentIds: [] };
     }
-    
+
     const files = fs.readdirSync(dataDir);
     for (const file of files) {
       if (file.endsWith('.json')) {
@@ -623,30 +623,30 @@ export async function garbageCollectDeletedComments(docUuid?: string): Promise<{
       }
     }
   }
-  
+
   return { deletedCount: deletedComments.length, commentIds: deletedComments };
 }
 
-// 恢复已删除的批注
+// Restore deleted comment
 export async function restoreDeletedThread(commentId: string): Promise<boolean> {
   const metadata = await loadCommentMetadata(commentId);
   if (!metadata || !metadata.deleted) return false;
-  
-  // 移除删除标记
+
+  // Remove delete flag
   metadata.deleted = false;
   metadata.updatedAt = Date.now();
   await saveCommentMetadata(metadata);
-  
+
   return true;
 }
 
-// 兼容旧接口的updateThread函数
+// updateThread function compatible with old interface
 export async function updateThreadsByDoc(docUuid: string, updater: (threads: CommentThreadData[]) => void): Promise<CommentThreadData[]> {
   const threads = await loadComments(docUuid);
-  const oldThreads = JSON.parse(JSON.stringify(threads)); // 深拷贝保存原始状态
+  const oldThreads = JSON.parse(JSON.stringify(threads)); // deep copy to save original state
   updater(threads);
-  
-  // 保存所有更新的线程
+
+  // Save all updated threads
   for (const thread of threads) {
     const metadata = await loadCommentMetadata(thread.id);
     if (metadata) {
@@ -656,14 +656,14 @@ export async function updateThreadsByDoc(docUuid: string, updater: (threads: Com
       metadata.messages = thread.messages || [];
       metadata.anchor = thread.anchor;
       await saveCommentMetadata(metadata);
-      
-      // 如果消息内容有变化，同时更新md文件
+
+      // If message content changes, update md file as well
       if (oldThread && JSON.stringify(oldThread.messages) !== JSON.stringify(thread.messages)) {
-        // 先删除该线程的所有旧条目
+        // First delete all old entries of the thread
         await removeThreadFromMd(docUuid, thread.id);
-        
+
         const messages = thread.messages || [];
-        // 保存所有消息到md文件
+        // Save all messages to md file
         for (const message of messages) {
           await saveCommentToMd(docUuid, thread.id, {
             id: message.id || thread.id,
@@ -675,17 +675,17 @@ export async function updateThreadsByDoc(docUuid: string, updater: (threads: Com
       }
     }
   }
-  
-  // 更新文档索引
+
+  // Update document index
   const index = await loadCommentIndex(docUuid);
   index.threadIds = threads.map(t => t.id);
   await saveCommentIndex(index);
-  
+
   return threads;
 }
 
 export function paragraphIndexOfRange(doc: vscode.TextDocument, sel: vscode.Selection): { startIndex: number; endIndex: number } {
-  // 简易段落切分：按空行分段
+  // Simple paragraph splitting: split by empty lines
   const lines = new Array<number>();
   for (let i = 0; i < doc.lineCount; i++) lines.push(i);
   const paraBreak = (ln: number) => /^[\s\t]*$/.test(doc.lineAt(ln).text);
@@ -701,4 +701,3 @@ export function paragraphIndexOfRange(doc: vscode.TextDocument, sel: vscode.Sele
   const e = toParaIdx(sel.end.line);
   return { startIndex: s, endIndex: e };
 }
-

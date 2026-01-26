@@ -1,6 +1,6 @@
 /**
- * 文件内容缓存管理器
- * 提供文件内容缓存、变化检测和增量更新功能
+ * File content cache manager
+ * Provides file content caching, change detection, and incremental update functions
  */
 
 import * as fs from 'fs';
@@ -16,9 +16,9 @@ export class FileCache {
     private cache = new Map<string, FileCacheEntry>();
 
     /**
-     * 获取文件内容，优先从缓存读取
-     * @param filePath 文件绝对路径
-     * @returns 文件内容，如果文件不存在或读取失败返回 null
+     * Get file content, prioritizing reading from cache
+     * @param filePath Absolute file path
+     * @returns File content, returns null if file doesn't exist or read fails
      */
     getFileContent(filePath: string): string | null {
         try {
@@ -26,16 +26,16 @@ export class FileCache {
             const mtime = stat.mtimeMs;
             const cached = this.cache.get(filePath);
 
-            // 如果缓存存在且文件未修改，直接返回缓存内容
+            // If cache exists and file hasn't been modified, return cached content directly
             if (cached && cached.mtime === mtime) {
                 return cached.content;
             }
 
-            // 读取文件内容
+            // Read file content
             const content = fs.readFileSync(filePath, 'utf8');
             const hash = this.calculateHash(content);
 
-            // 更新缓存
+            // Update cache
             this.cache.set(filePath, {
                 content,
                 mtime,
@@ -44,68 +44,68 @@ export class FileCache {
 
             return content;
         } catch (error) {
-            // 文件不存在或读取失败，从缓存中移除
+            // File doesn't exist or read failed, remove from cache
             this.cache.delete(filePath);
             return null;
         }
     }
 
     /**
-     * 检查文件是否已变化
-     * @param filePath 文件绝对路径
-     * @returns true 如果文件已变化或不存在缓存
+     * Check if the file has changed
+     * @param filePath Absolute file path
+     * @returns true if the file has changed or no cache exists
      */
     hasFileChanged(filePath: string): boolean {
         try {
             const stat = fs.statSync(filePath);
             const cached = this.cache.get(filePath);
-            
+
             if (!cached) {
-                return true; // 没有缓存，认为已变化
+                return true; // No cache, consider changed
             }
 
             return cached.mtime !== stat.mtimeMs;
         } catch (error) {
-            // 文件不存在，如果有缓存则认为已变化
+            // File doesn't exist, if there's a cache, consider it changed
             return this.cache.has(filePath);
         }
     }
 
     /**
-     * 获取已变化的文件列表
-     * @param filePaths 要检查的文件路径列表
-     * @returns 已变化的文件路径数组
+     * Get the list of changed files
+     * @param filePaths List of file paths to check
+     * @returns Array of changed file paths
      */
     getChangedFiles(filePaths: string[]): string[] {
         return filePaths.filter(filePath => this.hasFileChanged(filePath));
     }
 
     /**
-     * 强制刷新指定文件的缓存
-     * @param filePath 文件绝对路径
+     * Force refresh the cache of a specific file
+     * @param filePath Absolute file path
      */
     refreshFile(filePath: string): void {
         this.cache.delete(filePath);
-        this.getFileContent(filePath); // 重新读取并缓存
+        this.getFileContent(filePath); // Re-read and cache
     }
 
     /**
-     * 移除文件缓存
-     * @param filePath 文件绝对路径
+     * Remove file cache
+     * @param filePath Absolute file path
      */
     removeFile(filePath: string): void {
         this.cache.delete(filePath);
     }
 
     /**
-     * 清空所有缓存
+     * Clear all caches
      */
     clear(): void {
         this.cache.clear();
     }
 
     /**
-     * 获取缓存统计信息
+     * Get cache statistics
      */
     getStats(): { cachedFiles: number; totalSize: number } {
         let totalSize = 0;
@@ -119,19 +119,19 @@ export class FileCache {
     }
 
     /**
-     * 计算内容哈希值
+     * Calculate content hash
      */
     private calculateHash(content: string): string {
         return crypto.createHash('md5').update(content, 'utf8').digest('hex');
     }
 
     /**
-     * 获取所有缓存的文件路径
+     * Get all cached file paths
      */
     getCachedFilePaths(): string[] {
         return Array.from(this.cache.keys());
     }
 }
 
-// 全局文件缓存实例
+// Global file cache instance
 export const globalFileCache = new FileCache();

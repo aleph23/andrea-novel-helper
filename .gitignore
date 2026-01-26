@@ -12,3 +12,4 @@ novel-helper# pixi environments
 .pixi/*
 !.pixi/config.toml
 novel-helper
+/Agent-MasterDirectives.md

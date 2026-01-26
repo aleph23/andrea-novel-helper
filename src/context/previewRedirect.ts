@@ -4,7 +4,8 @@ const _emitter = new vscode.EventEmitter<string | undefined>();
 let activePreviewSourceUri: string | undefined;
 
 /**
- * 同步 getter：仅在源文档已在内存中打开时返回 TextDocument，避免把调用方变为 async
+ * Sync getter: returns TextDocument only if the source document is already open in memory,
+ * avoiding making the caller async.
  */
 export function getEffectiveDocumentSync(): vscode.TextDocument | undefined {
   if (activePreviewSourceUri) {
@@ -15,7 +16,7 @@ export function getEffectiveDocumentSync(): vscode.TextDocument | undefined {
 }
 
 /**
- * 异步 getter：若源文档未打开则尝试打开并返回
+ * Async getter: if the source document is not open, try to open it and return.
  */
 export async function getEffectiveDocument(): Promise<vscode.TextDocument | undefined> {
   if (activePreviewSourceUri) {
@@ -30,7 +31,7 @@ export async function getEffectiveDocument(): Promise<vscode.TextDocument | unde
 }
 
 /**
- * 设置当前 active preview 的源文档（传 undefined 表示清除）
+ * Set the source document for the current active preview (pass undefined to clear).
  */
 export function setActivePreview(sourceUri?: string) {
   const prev = activePreviewSourceUri;
@@ -41,7 +42,7 @@ export function setActivePreview(sourceUri?: string) {
 }
 
 /**
- * 事件订阅：当 effective document 改变时触发 listener(uri?)
+ * Event subscription: triggered when the effective document changes.
  */
 export function onDidChangeEffectiveDocument(listener: (uri?: string) => void): vscode.Disposable {
   return _emitter.event(listener);

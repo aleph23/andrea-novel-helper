@@ -1,52 +1,52 @@
 /* eslint-disable curly */
 /**
- * Role <-> RoleCardModel 转换器
- * 规则摘要：
- * - 保存回后端：extended → custom 顺序展平合入 Role（同键后者覆盖先者），空值忽略。
- * - 后端专用字段：wordSegmentFilter/packagePath/sourcePath 仅保留 existing，不外发且不接受覆盖。
- * - 发到前端：动态键按扩展字段白名单分类 -> extended；其余 -> custom。
- * - 基础字段同义词（name/type/description/color/affiliation/aliases/priority/fixes 等）：
- *   若出现在动态键：
- *     - base 未设置：回填 base；
- *     - base 已存在：不再进入 extended/custom，避免重复展示。
+ * Role <-> RoleCardModel Converter
+ * Rule Summary:
+ * - Save back to backend: extended → custom order flattened into Role (later overwrites earlier for same key), empty values ignored.
+ * - Backend specific fields: wordSegmentFilter/packagePath/sourcePath only keep existing, not sent out and not accepting overwrite.
+ * - Send to frontend: dynamic keys categorized by extension field whitelist -> extended; rest -> custom.
+ * - Basic field synonyms (name/type/description/color/affiliation/aliases/priority/fixes etc.):
+ *   If appearing in dynamic keys:
+ *     - base not set: backfill base;
+ *     - base exists: no longer enter extended/custom, avoids duplicate display.
  */
 
 export type BuiltinType = '主角' | '配角' | '联动角色' | '敏感词' | '词汇' | '正则表达式';
 export type RoleType = BuiltinType | string;
 export type JsonValue = string | number | boolean | null | string[] | TextStyleOptions | Record<string, any>;
 
-/** 文本样式配置 */
+/** Text style configuration */
 export interface TextStyleOptions {
-    /** 前景色 */
+    /** Foreground color */
     color?: string;
-    /** 背景色 */
+    /** Background color */
     backgroundColor?: string;
-    /** 是否粗体 */
+    /** Whether it is bold */
     bold?: boolean;
-    /** 是否斜体 */
+    /** Whether it is italic */
     italic?: boolean;
-    /** 是否删除线 */
+    /** Whether it is strikethrough */
     strikethrough?: boolean;
-    /** 是否下划线 */
+    /** Whether it is underline */
     underline?: boolean;
 }
 
-/** ==== 前端模型 ==== */
+/** ==== Frontend Model ==== */
 export interface BaseFieldsCommon {
     name: string;
     type: RoleType;
-    uuid?: string; // 角色唯一标识符 (UUID v7)
-    /** 前景色（旧字段，保持兼容） */
+    uuid?: string; // Role unique identifier (UUID v7)
+    /** Foreground color (old field, kept for compatibility) */
     color?: string;
-    /** 文本样式（新字段，支持多种样式） */
+    /** Text style (new field, supports multiple styles) */
     style?: TextStyleOptions;
     priority?: number;
     description?: string;
     affiliation?: string;
-    aliases?: string[] | undefined; // 基础字段
-    fixes?: string[] | undefined;   // 基础字段（仅敏感词可编辑）
-    regex?: string | undefined;     // 正则专用
-    regexFlags?: string | undefined;// 正则专用
+    aliases?: string[] | undefined; // Basic field
+    fixes?: string[] | undefined;   // Basic field (editable for sensitive words only)
+    regex?: string | undefined;     // Regex specific
+    regexFlags?: string | undefined;// Regex specific
 }
 
 export type ExtendedFields = Record<string, JsonValue>;
@@ -60,52 +60,52 @@ export interface RoleCardModel {
 
 export type RoleCardModelWithId = RoleCardModel & { id?: string };
 
-/** ==== 后端模型（可含动态键） ==== */
+/** ==== Backend Model (can contain dynamic keys) ==== */
 export interface Role {
     name: string;
     type: BuiltinType | string;
-    uuid?: string;               // 角色唯一标识符 (UUID v7)
+    uuid?: string;               // Role unique identifier (UUID v7)
     affiliation?: string;
     aliases?: string[];
     description?: string;
     color?: string;
-    /** 文本样式（新字段） */
+    /** Text style (new field) */
     style?: TextStyleOptions;
-    /** 背景色（兼容旧格式） */
+    /** Background color (compatible with old format) */
     backgroundColor?: string;
-    /** 是否粗体（兼容旧格式） */
+    /** Whether it is bold (compatible with old format) */
     bold?: boolean;
-    /** 是否斜体（兼容旧格式） */
+    /** Whether it is italic (compatible with old format) */
     italic?: boolean;
-    /** 是否删除线（兼容旧格式） */
+    /** Whether it is strikethrough (compatible with old format) */
     strikethrough?: boolean;
-    /** 是否下划线（兼容旧格式） */
+    /** Whether it is underline (compatible with old format) */
     underline?: boolean;
-    wordSegmentFilter?: boolean; // 后端专用（不外发）
-    packagePath?: string;        // 后端专用（不外发）
-    sourcePath?: string;         // 后端专用（不外发）
+    wordSegmentFilter?: boolean; // Backend specific (not sent out)
+    packagePath?: string;        // Backend specific (not sent out)
+    sourcePath?: string;         // Backend specific (not sent out)
     regex?: string;
     regexFlags?: string;
     priority?: number;
-    fixes?: string[];            // 兼容旧字段 fixs -> fixes
+    fixes?: string[];            // Compatible with old field fixs -> fixes
 }
 export type RoleWithId = Role & { id?: string };
 
-// 允许动态键：展平后塞入（例如 age/性格/标签等）
+// Allow dynamic keys: flattened and inserted (e.g. age/personality/tags etc.)
 export type RoleFlat = RoleWithId & Record<string, JsonValue>;
 
-/* ---------------- 约束与同义词表 ---------------- */
+/* ---------------- Constraints and Synonyms Table ---------------- */
 
-// 后端专用/基础键：不能被动态键覆盖，也不应出现在 extended/custom
+// Backend only/basic keys: cannot be overwritten by dynamic keys, and should not appear in extended/custom
 const BACKEND_ONLY_KEYS = new Set(['wordSegmentFilter', 'packagePath', 'sourcePath']);
 const BASE_KEYS = new Set([
     'id', 'name', 'type', 'uuid', 'description', 'color', 'affiliation', 'aliases',
     'regex', 'regexFlags', 'priority', 'fixes', 'fixs',
-    'style', 'backgroundColor', 'bold', 'italic', 'strikethrough', 'underline', // 样式字段
+    'style', 'backgroundColor', 'bold', 'italic', 'strikethrough', 'underline', // Style fields
     ...BACKEND_ONLY_KEYS,
 ]);
 
-// 基础字段同义词（用于"从动态键回填 base"与"发前端时避免重复"）
+// Basic field synonyms (used for "backfill base from dynamic keys" and "avoid duplicate when sending to frontend")
 const BASE_SYNONYMS: Record<string, keyof BaseFieldsCommon | 'priority' | 'fixes' | 'style'> = {
     // name
     'name': 'name', '名称': 'name', '名字': 'name',
@@ -119,20 +119,20 @@ const BASE_SYNONYMS: Record<string, keyof BaseFieldsCommon | 'priority' | 'fixes
     'affiliation': 'affiliation', '从属': 'affiliation',
     // aliases
     'alias': 'aliases', 'aliases': 'aliases', '别名': 'aliases',
-    // priority（虽是基础字段，这里当作同义词回填）
+    // priority (though it's a basic field, treated as synonym here for backfilling)
     'priority': 'priority', '优先级': 'priority',
-    // fixes（敏感词专用）
+    // fixes (sensitive words only)
     'fixes': 'fixes', 'fixs': 'fixes',
-    // style（文本样式）
+    // style (text style)
     'style': 'style', '样式': 'style',
 };
 
-// 扩展字段白名单（中英/单复数/中文同义词）
+// Extension field whitelist (Eng/Chn, singular/plural, Chinese synonyms)
 const EXTENDED_WHITELIST = new Set([
-    // 已在 base 的也加入白名单用于分类（实际不会进入 extended）
+    // Those already in base are also added to whitelist for categorization (actually won't enter extended)
     'name', '描述', 'description', 'type', '类型', 'color', '颜色', 'affiliation', '从属', 'alias', 'aliases', '别名',
 
-    // 约定扩展字段
+    // Agreed extension fields
     'age', '年龄',
     'gender', '性别',
     'occupation', '职业',
@@ -161,7 +161,7 @@ const EXTENDED_WHITELIST = new Set([
 
 const norm = (k: string) => k.trim().toLowerCase();
 
-/* ---------------- 工具 ---------------- */
+/* ---------------- Utilities ---------------- */
 
 function isEmptyish(v: unknown): boolean {
     if (v === undefined || v === null) {return true;}
@@ -185,7 +185,7 @@ function toStringArray(v: unknown): string[] | undefined {
     return s ? [s] : undefined;
 }
 
-// 收敛到 JsonValue；数组一律为 string[]
+// Converge to JsonValue; arrays are always string[]
 function toJsonValue(v: unknown): JsonValue {
     if (v === null || typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') {
         return v as JsonValue;
@@ -194,7 +194,7 @@ function toJsonValue(v: unknown): JsonValue {
         const arr = v.map(x => String(x ?? '').trim()).filter(Boolean);
         return arr as JsonValue;
     }
-    // 对象/函数等兜底：转字符串
+    // Object/Function etc. fallback: stringify
     try {
         return JSON.stringify(v);
     } catch {
@@ -202,7 +202,7 @@ function toJsonValue(v: unknown): JsonValue {
     }
 }
 
-/* ---------------- 发给前端：RoleFlat -> RoleCardModelWithId ---------------- */
+/* ---------------- Send to Frontend: RoleFlat -> RoleCardModelWithId ---------------- */
 
 export function roleToRoleCardModel(role: RoleFlat): RoleCardModelWithId {
     const base: BaseFieldsCommon = {
@@ -219,12 +219,12 @@ export function roleToRoleCardModel(role: RoleFlat): RoleCardModelWithId {
         regexFlags: role.regexFlags,
     };
 
-    // 处理 style 字段（优先使用 style 对象，否则从单独字段构建）
+    // Handle style field (prioritize style object, otherwise build from individual fields)
     const styleObj: TextStyleOptions = {};
     if (role.style && typeof role.style === 'object') {
         Object.assign(styleObj, role.style);
     } else {
-        // 兼容旧格式：从单独字段构建 style
+        // Compatibility with old format: build style from individual fields
         if (role.color) styleObj.color = role.color;
         if (role.backgroundColor) styleObj.backgroundColor = role.backgroundColor;
         if (role.bold) styleObj.bold = true;
@@ -240,12 +240,12 @@ export function roleToRoleCardModel(role: RoleFlat): RoleCardModelWithId {
     const custom: CustomFields = {};
 
     for (const [k, rawV] of Object.entries(role)) {
-        if (BASE_KEYS.has(k)) {continue;} // 基础/后端专用跳过
+        if (BASE_KEYS.has(k)) {continue;} // Skip basic/backend only
         const nk = norm(k);
         const v = toJsonValue(rawV);
         if (isEmptyish(v)) {continue;}
 
-        // 如果是"基础字段同义词"，且 base 未设置 -> 回填 base；否则忽略（避免重复）
+        // If it's a "basic field synonym", and base not set -> backfill base; otherwise ignore (avoid duplicate)
         const baseKey = BASE_SYNONYMS[nk as keyof typeof BASE_SYNONYMS];
         if (baseKey) {
             if (baseKey === 'aliases') {
@@ -256,7 +256,7 @@ export function roleToRoleCardModel(role: RoleFlat): RoleCardModelWithId {
                     if (!Number.isNaN(n)) {base.priority = n;}
                 }
             } else if (baseKey === 'style') {
-                // style 是特殊字段，需要解析 JSON
+                // style is special field, needs JSON parsing
                 if (!base.style) {
                     try {
                         base.style = typeof v === 'string' ? JSON.parse(v) : v;
@@ -268,7 +268,7 @@ export function roleToRoleCardModel(role: RoleFlat): RoleCardModelWithId {
             continue;
         }
 
-        // 分类：命中扩展白名单 -> extended；否则 -> custom
+        // Categorize: hit extension whitelist -> extended; else -> custom
         if (EXTENDED_WHITELIST.has(nk)) {extended[k] = v;}
         else {custom[k] = v;}
     }
@@ -281,12 +281,12 @@ export function roleToRoleCardModel(role: RoleFlat): RoleCardModelWithId {
     };
 }
 
-/* ---------------- 回传到后端：RoleCardModelWithId -> RoleFlat ---------------- */
+/* ---------------- Return to Backend: RoleCardModelWithId -> RoleFlat ---------------- */
 
 export function roleCardModelToRoleFlat(model: RoleCardModelWithId, existing?: RoleFlat): RoleFlat {
     const base = model.base;
 
-    // 从 existing 起步，保留后端专用
+    // Start from existing, keep backend specific
     const out: RoleFlat = {
         ...(existing ?? ({} as RoleFlat)),
         ...(model.id ?? existing?.id ? { id: model.id ?? existing?.id } : {}),
@@ -302,7 +302,7 @@ export function roleCardModelToRoleFlat(model: RoleCardModelWithId, existing?: R
     setIf('aliases', toStringArray(base.aliases));
     setIf('description', base.description);
 
-    // color 字段处理：如果 style.color 存在，则不单独保存 color（避免重复）
+    // color field handling: if style.color exists, do not save color separately (avoid duplicate)
     const hasStyleColor = base.style && typeof base.style === 'object' && (base.style as TextStyleOptions).color;
     if (!hasStyleColor) {
         setIf('color', base.color);
@@ -313,16 +313,16 @@ export function roleCardModelToRoleFlat(model: RoleCardModelWithId, existing?: R
     if (typeof base.priority === 'number' && !Number.isNaN(base.priority)) {out.priority = base.priority;}
     setIf('fixes', toStringArray(base.fixes));
 
-    // 处理 style 字段：仅保存 style 对象，不展开到单独字段
+    // Handle style field: only save style object, do not flatten to individual fields
     if (base.style && typeof base.style === 'object') {
         const style = base.style as TextStyleOptions;
-        // 只有当 style 对象包含实际内容时才保存
+        // Only save when style object contains actual content
         if (style.color || style.backgroundColor || style.bold || style.italic || style.strikethrough || style.underline) {
             setIf('style', style);
         }
     }
 
-    // 后端专用只保留 existing（无视前端）
+    // Backend specific only keeps existing (ignores frontend)
     if (existing) {
         out.wordSegmentFilter = existing.wordSegmentFilter;
         out.packagePath = existing.packagePath;
@@ -333,26 +333,26 @@ export function roleCardModelToRoleFlat(model: RoleCardModelWithId, existing?: R
         delete out.sourcePath;
     }
 
-    // 展平：extended -> custom（custom 覆盖 extended）
+    // Flatten: extended -> custom (custom overwrites extended)
     const flatten = (bag?: Record<string, unknown>) => {
         if (!bag || typeof bag !== 'object') {return;}
         for (const [k, val] of Object.entries(bag)) {
             const nk = norm(k);
-            // 禁止用动态键覆盖基础/后端字段或其同义词
+            // Prohibit overwriting basic/backend fields or their synonyms with dynamic keys
             if (BASE_KEYS.has(k) || BASE_SYNONYMS[nk as keyof typeof BASE_SYNONYMS]) {continue;}
 
             const v = toJsonValue(val);
-            if (isEmptyish(v)) {continue;} // 空值当作没看到
-            out[k] = v;                  // 动态键直接并入 Role
+            if (isEmptyish(v)) {continue;} // Empty value ignored
+            out[k] = v;                  // Dynamic keys merged directly into Role
         }
     };
-    flatten(model.extended); // extended 先写
-    flatten(model.custom);   // custom 覆盖 extended
+    flatten(model.extended); // extended writes first
+    flatten(model.custom);   // custom overwrites extended
 
     return out;
 }
 
-/* ---------------- 批量 API ---------------- */
+/* ---------------- Batch API ---------------- */
 
 export function rolesToCardModels(list: RoleFlat[]): RoleCardModelWithId[] {
     return list.map(roleToRoleCardModel);

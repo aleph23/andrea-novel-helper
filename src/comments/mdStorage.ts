@@ -1,13 +1,13 @@
 /*
- * MD格式注解存储器
- * 实现将注解内容存储到md文档中，多条内容存储在不同的二级标题下面
+ * Markdown format comment storage
+ * Implements storing comment content into md documents, with multiple entries stored under different H2 titles.
  */
 
 import * as fs from 'fs';
 import * as path from 'path';
 import { CommentMessage } from './types';
 
-// MD文件中的注解条目
+// Comment entry in MD file
 export interface MdCommentEntry {
   id: string;
   author: string;
@@ -15,32 +15,32 @@ export interface MdCommentEntry {
   content: string;
 }
 
-// MD文件中的注解线程（包含多个消息）
+// Comment thread in MD file (contains multiple messages)
 export interface MdCommentThread {
   threadId: string;
   messages: MdCommentEntry[];
 }
 
-// MD文件解析结果
+// MD file parsing result
 export interface MdParseResult {
-  // 文档前言部分（第一个二级标题之前的内容）
+  // Document preamble part (content before the first H2 title)
   preamble: string;
-  // 各个注解线程，按二级标题组织
+  // Individual comment threads, organized by H2 titles
   threads: MdCommentThread[];
-  // 其他未识别的二级标题内容（保留原样）
+  // Other unrecognized H2 title content (kept as is)
   otherSections: { title: string; content: string }[];
 }
 
 /**
- * MD注解存储器
- * 负责解析和写入md格式的注解文件
+ * MD Comment Storage
+ * Responsible for parsing and writing md format comment files
  */
 export class MdCommentStorage {
-  
+
   /**
-   * 解析md文件内容
-   * @param content md文件内容
-   * @returns 解析结果
+   * Parse md file content
+   * @param content md file content
+   * @returns parsing result
    */
   static parseMdContent(content: string): MdParseResult {
     const lines = content.split('\n');
@@ -49,7 +49,7 @@ export class MdCommentStorage {
       threads: [],
       otherSections: []
     };
-    
+
     let currentSection: 'preamble' | 'thread' | 'other' = 'preamble';
     let currentTitle = '';
     let currentContent: string[] = [];
@@ -59,14 +59,14 @@ export class MdCommentStorage {
     let currentMessageAuthor = '';
     let currentMessageCreatedAt = 0;
     let currentMessageContent: string[] = [];
-    
+
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
-      
-      // 检测二级标题
+
+      // Detect H2 title
       const h2Match = line.match(/^## (.+)$/);
       if (h2Match) {
-        // 保存之前的消息内容
+        // Save previous message content
         if (currentSection === 'thread' && currentThread && currentMessageId) {
           currentThread.messages.push({
             id: currentMessageId,
@@ -75,32 +75,32 @@ export class MdCommentStorage {
             content: currentMessageContent.join('\n').trim()
           });
         }
-        
-        // 保存之前的线程
+
+        // Save previous thread
         if (currentSection === 'thread' && currentThread) {
           result.threads.push(currentThread);
         }
-        
-        // 保存之前的内容
+
+        // Save previous content
         if (currentSection === 'preamble') {
           result.preamble = currentContent.join('\n').trim();
         }
-        
-        // 开始新的section
+
+        // Start new section
         currentTitle = h2Match[1];
         currentContent = [];
-        
-        // 检查是否是注解线程标题格式: "注解线程 {threadId}" 或直接使用标题作为threadId
-        const threadMatch = currentTitle.match(/^注解线程\s+(.+)$/);
+
+        // Check if it's a comment thread title format: "Comment Thread {threadId}" or use title directly as threadId
+        const threadMatch = currentTitle.match(/^(?:注解线程|Comment Thread)\s+(.+)$/);
         if (threadMatch) {
           currentSection = 'thread';
           currentThreadId = threadMatch[1].trim();
         } else {
-          // 将任何二级标题都视为线程，使用标题作为threadId
+          // Treat any H2 title as a thread, use title as threadId
           currentSection = 'thread';
           currentThreadId = currentTitle;
         }
-        
+
         currentThread = {
           threadId: currentThreadId,
           messages: []
@@ -110,10 +110,10 @@ export class MdCommentStorage {
         currentMessageCreatedAt = 0;
         currentMessageContent = [];
       } else {
-        // 检测三级标题（在线程内部）
+        // Detect H3 title (inside a thread)
         const h3Match = line.match(/^### (.+)$/);
         if (h3Match && currentSection === 'thread' && currentThread) {
-          // 保存之前的消息
+          // Save previous message
           if (currentMessageId) {
             currentThread.messages.push({
               id: currentMessageId,
@@ -122,40 +122,40 @@ export class MdCommentStorage {
               content: currentMessageContent.join('\n').trim()
             });
           }
-          
-          // 开始新的消息
+
+          // Start new message
           const messageTitle = h3Match[1];
-          // 检查消息标题格式: "消息 {id} - {author} ({timestamp})" 或直接使用标题作为messageId
-          const messageMatch = messageTitle.match(/^消息 ([\w-]+) - (.+) \((\d+)\)$/);
+          // Check message title format: "Message {id} - {author} ({timestamp})" or use title directly as messageId
+          const messageMatch = messageTitle.match(/^(?:消息|Message) ([\w-]+) - (.+) \((\d+)\)$/);
           if (messageMatch) {
             currentMessageId = messageMatch[1];
             currentMessageAuthor = messageMatch[2];
             currentMessageCreatedAt = parseInt(messageMatch[3]);
           } else {
-            // 使用标题作为messageId，从后续内容中解析作者和时间
+            // Use title as messageId, parse author and time from subsequent content
             currentMessageId = messageTitle;
             currentMessageAuthor = 'Unknown';
             currentMessageCreatedAt = Date.now();
           }
           currentMessageContent = [];
         } else {
-          // 普通内容行
+          // Generic content line
           if (currentSection === 'thread' && currentMessageId) {
-            // 检查是否是作者或时间信息行
-            const authorMatch = line.match(/^\*\*作者\*\*:\s*(.+)$/);
-            const timeMatch = line.match(/^\*\*时间\*\*:\s*(.+)$/);
-            
+            // Check if it's an author or time info line
+            const authorMatch = line.match(/^\*\*(?:作者|Author)\*\*:\s*(.+)$/);
+            const timeMatch = line.match(/^\*\*(?:时间|Time)\*\*:\s*(.+)$/);
+
             if (authorMatch) {
                currentMessageAuthor = authorMatch[1].trim();
             } else if (timeMatch) {
-              // 尝试解析时间格式
+              // Try to parse time format
               const timeStr = timeMatch[1];
               const timestamp = new Date(timeStr).getTime();
               if (!isNaN(timestamp)) {
                 currentMessageCreatedAt = timestamp;
               }
             } else if (line.trim() !== '') {
-              // 只添加非空行到内容中
+              // Only add non-empty lines to content
               currentMessageContent.push(line);
             }
           } else {
@@ -164,8 +164,8 @@ export class MdCommentStorage {
         }
       }
     }
-    
-    // 处理最后的内容
+
+    // Handle final content
     if (currentSection === 'thread' && currentThread) {
       if (currentMessageId) {
         currentThread.messages.push({
@@ -179,16 +179,16 @@ export class MdCommentStorage {
     } else if (currentSection === 'preamble') {
       result.preamble = currentContent.join('\n').trim();
     }
-    
+
     return result;
   }
-  
+
   /**
-   * 生成md文件内容
-   * @param preamble 前言部分
-   * @param entries 注解条目
-   * @param otherSections 其他section
-   * @returns md文件内容
+   * Generate md file content
+   * @param preamble preamble part
+   * @param threads comment threads
+   * @param otherSections other sections
+   * @returns md file content
    */
   static generateMdContent(
     preamble: string,
@@ -196,25 +196,25 @@ export class MdCommentStorage {
     otherSections: { title: string; content: string }[] = []
   ): string {
     const parts: string[] = [];
-    
-    // 添加前言
+
+    // Add preamble
     if (preamble.trim()) {
       parts.push(preamble.trim());
-      parts.push(''); // 空行分隔
+      parts.push(''); // Empty line separator
     }
-    
-    // 添加注解线程
+
+    // Add comment threads
     for (const thread of threads) {
-      // 检查threadId是否已经包含"注解线程"前缀，避免重复
-      const threadTitle = thread.threadId.startsWith('注解线程') 
-        ? `## ${thread.threadId}` 
-        : `## 注解线程 ${thread.threadId}`;
+      // Check if threadId already contains "Comment Thread" or "注解线程" prefix to avoid duplication
+      const threadTitle = (thread.threadId.startsWith('注解线程') || thread.threadId.startsWith('Comment Thread'))
+        ? `## ${thread.threadId}`
+        : `## Comment Thread ${thread.threadId}`;
       parts.push(threadTitle);
       parts.push('');
-      
-      // 添加线程中的消息
+
+      // Add messages in thread
       for (const message of thread.messages) {
-        const messageTitle = `### 消息 ${message.id} - ${message.author} (${message.createdAt})`;
+        const messageTitle = `### Message ${message.id} - ${message.author} (${message.createdAt})`;
         parts.push(messageTitle);
         parts.push('');
         if (message.content.trim()) {
@@ -223,8 +223,8 @@ export class MdCommentStorage {
         }
       }
     }
-    
-    // 添加其他sections
+
+    // Add other sections
     for (const section of otherSections) {
       parts.push(`## ${section.title}`);
       parts.push('');
@@ -233,14 +233,14 @@ export class MdCommentStorage {
         parts.push('');
       }
     }
-    
+
     return parts.join('\n');
   }
-  
+
   /**
-   * 从文件读取并解析md内容
-   * @param filePath md文件路径
-   * @returns 解析结果，如果文件不存在返回空结果
+   * Read and parse md content from file
+   * @param filePath md file path
+   * @returns parsing result, empty result if file doesn't exist
    */
   static readMdFile(filePath: string): MdParseResult {
     if (!fs.existsSync(filePath)) {
@@ -250,7 +250,7 @@ export class MdCommentStorage {
         otherSections: []
       };
     }
-    
+
     try {
       const content = fs.readFileSync(filePath, 'utf8');
       return this.parseMdContent(content);
@@ -263,13 +263,13 @@ export class MdCommentStorage {
       };
     }
   }
-  
+
   /**
-   * 写入md文件
-   * @param filePath md文件路径
-   * @param preamble 前言部分
-   * @param entries 注解条目
-   * @param otherSections 其他sections
+   * Write to md file
+   * @param filePath md file path
+   * @param preamble preamble part
+   * @param threads comment threads
+   * @param otherSections other sections
    */
   static writeMdFile(
     filePath: string,
@@ -278,12 +278,12 @@ export class MdCommentStorage {
     otherSections: { title: string; content: string }[] = []
   ): void {
     try {
-      // 确保目录存在
+      // Ensure directory exists
       const dir = path.dirname(filePath);
       if (!fs.existsSync(dir)) {
         fs.mkdirSync(dir, { recursive: true });
       }
-      
+
       const content = this.generateMdContent(preamble, threads, otherSections);
       fs.writeFileSync(filePath, content, 'utf8');
     } catch (error) {
@@ -291,22 +291,22 @@ export class MdCommentStorage {
       throw error;
     }
   }
-  
+
   /**
-   * 添加或更新注解线程中的消息
-   * @param filePath md文件路径
-   * @param threadId 线程ID
-   * @param message 要添加或更新的消息
+   * Add or update message in a comment thread
+   * @param filePath md file path
+   * @param threadId thread ID
+   * @param message message to add or update
    */
   static addOrUpdateMessage(filePath: string, threadId: string, message: MdCommentEntry): void {
     const parsed = this.readMdFile(filePath);
-    
-    // 如果是新文件且没有preamble，设置默认的一级标题
+
+    // If it's a new file and has no preamble, set default H1 title
     if (!parsed.preamble.trim() && parsed.threads.length === 0) {
-      parsed.preamble = '# 注解';
+      parsed.preamble = '# Comments';
     }
-    
-    // 查找或创建线程
+
+    // Find or create thread
     let thread = parsed.threads.find(t => t.threadId === threadId);
     if (!thread) {
       thread = {
@@ -315,59 +315,58 @@ export class MdCommentStorage {
       };
       parsed.threads.push(thread);
     }
-    
-    // 查找是否已存在相同id的消息
+
+    // Check if message with same ID already exists
     const existingIndex = thread.messages.findIndex(m => m.id === message.id);
-    
-    if (existingIndex >= 0) {
-      // 更新现有消息
+
+      // Update existing message
       thread.messages[existingIndex] = message;
     } else {
-      // 添加新消息
+      // Add new message
       thread.messages.push(message);
     }
-    
-    // 写回文件
+
+    // Write back to file
     this.writeMdFile(filePath, parsed.preamble, parsed.threads, parsed.otherSections);
   }
-  
+
   /**
-   * 删除注解消息
-   * @param filePath md文件路径
-   * @param threadId 线程ID
-   * @param messageId 要删除的消息ID
+   * Delete comment message
+   * @param filePath md file path
+   * @param threadId thread ID
+   * @param messageId ID of the message to delete
    */
   static removeMessage(filePath: string, threadId: string, messageId: string): void {
     const parsed = this.readMdFile(filePath);
-    
-    // 查找线程
+
+    // Find thread
     const thread = parsed.threads.find(t => t.threadId === threadId);
     if (thread) {
-      // 删除指定ID的消息
+      // Delete message with specified ID
       thread.messages = thread.messages.filter(m => m.id !== messageId);
     }
-    
+
     this.writeMdFile(filePath, parsed.preamble, parsed.threads, parsed.otherSections);
   }
-  
+
   /**
-   * 删除特定线程
-   * @param filePath md文件路径
-   * @param threadId 线程ID
+   * Delete specific thread
+   * @param filePath md file path
+   * @param threadId thread ID
    */
   static removeThread(filePath: string, threadId: string): void {
     const parsed = this.readMdFile(filePath);
-    
-    // 删除指定的线程
+
+    // Delete specified thread
     parsed.threads = parsed.threads.filter(t => t.threadId !== threadId);
-    
+
     this.writeMdFile(filePath, parsed.preamble, parsed.threads, parsed.otherSections);
   }
-  
+
   /**
-   * 从CommentMessage数组转换为MdCommentThread
-   * @param threadId 线程ID
-   * @param messages CommentMessage数组
+   * Convert from CommentMessage array to MdCommentThread
+   * @param threadId thread ID
+   * @param messages CommentMessage array
    * @returns MdCommentThread
    */
   static fromCommentMessages(threadId: string, messages: CommentMessage[]): MdCommentThread {
@@ -381,11 +380,11 @@ export class MdCommentStorage {
       }))
     };
   }
-  
+
   /**
-   * 从MdCommentThread转换为CommentMessage数组
+   * Convert from MdCommentThread to CommentMessage array
    * @param thread MdCommentThread
-   * @returns CommentMessage数组
+   * @returns CommentMessage array
    */
   static toCommentMessages(thread: MdCommentThread): CommentMessage[] {
     return thread.messages.map(message => ({
@@ -395,27 +394,27 @@ export class MdCommentStorage {
       createdAt: message.createdAt
     }));
   }
-  
+
   /**
-   * 添加或更新整个线程
-   * @param filePath md文件路径
-   * @param thread 要添加或更新的线程
+   * Add or update entire thread
+   * @param filePath md file path
+   * @param thread thread to add or update
    */
   static addOrUpdateThread(filePath: string, thread: MdCommentThread): void {
     const parsed = this.readMdFile(filePath);
-    
-    // 查找是否已存在相同threadId的线程
+
+    // Check if thread with same threadId already exists
     const existingIndex = parsed.threads.findIndex(t => t.threadId === thread.threadId);
-    
+
     if (existingIndex >= 0) {
-      // 更新现有线程
+      // Update existing thread
       parsed.threads[existingIndex] = thread;
     } else {
-      // 添加新线程
+      // Add new thread
       parsed.threads.push(thread);
     }
-    
-    // 写回文件
+
+    // Write back to file
     this.writeMdFile(filePath, parsed.preamble, parsed.threads, parsed.otherSections);
   }
 }

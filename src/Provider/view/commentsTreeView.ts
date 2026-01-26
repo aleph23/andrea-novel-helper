@@ -29,11 +29,11 @@ interface CommentResponse {
 }
 
 /**
- * 批注树项数据结构
+ * Comment Tree Item Data Structure
  */
 export class CommentTreeItem extends vscode.TreeItem {
     public docUuid?: string;
-    
+
     constructor(
         public readonly label: string,
         public readonly collapsibleState: vscode.TreeItemCollapsibleState,
@@ -44,37 +44,36 @@ export class CommentTreeItem extends vscode.TreeItem {
         public readonly commentText?: string
     ) {
         super(label, collapsibleState);
-        
-        // 设置图标
+
+        // Set icon
         if (fileUri && lineNumber !== undefined) {
-            // 批注项
+            // Comment item
             this.iconPath = new vscode.ThemeIcon(
                 isResolved ? 'check' : 'comment',
-                isResolved ? new vscode.ThemeColor('charts.green') : new vscode.ThemeColor('charts.orange')
             );
-            this.tooltip = `${commentText || '批注'} (${isResolved ? '已解决' : '未解决'})`;
+            this.tooltip = `${commentText || vscode.l10n.t('Comment')} (${isResolved ? vscode.l10n.t('Resolved') : vscode.l10n.t('Active')})`;
             this.command = {
                 command: 'andrea.commentsExplorer.openComment',
-                title: '跳转到批注',
+                title: vscode.l10n.t('Jump to Comment'),
                 arguments: [fileUri, lineNumber, commentId]
             };
         } else {
-            // 文件夹项
+            // Folder item
             this.iconPath = new vscode.ThemeIcon('file');
-            this.tooltip = `文件: ${label}`;
+            this.tooltip = `${vscode.l10n.t('File')}: ${label}`;
         }
-        
+
         this.contextValue = fileUri && lineNumber !== undefined ? 'comment' : 'file';
     }
 }
 
 /**
- * 批注TreeView数据提供器
+ * Comments TreeView Data Provider
  */
 export class CommentsTreeDataProvider implements vscode.TreeDataProvider<CommentTreeItem> {
     private _onDidChangeTreeData: vscode.EventEmitter<CommentTreeItem | undefined | null | void> = new vscode.EventEmitter<CommentTreeItem | undefined | null | void>();
     readonly onDidChangeTreeData: vscode.Event<CommentTreeItem | undefined | null | void> = this._onDidChangeTreeData.event;
-    
+
     private worker?: Worker;
     private pendingMessages = new Map<string, { resolve: (data: any) => void; reject: (error: Error) => void }>();
     private messageId = 0;
@@ -83,24 +82,24 @@ export class CommentsTreeDataProvider implements vscode.TreeDataProvider<Comment
     private refreshTimer: NodeJS.Timeout | null = null;
     private registeredGlobalCb = false;
     private mapRetryAttempts = 0;
-    
-    // 搜索和过滤状态
+
+    // Search and filter status
     private searchQuery: string = '';
     private statusFilter: 'all' | 'active' | 'resolved' = 'all';
     private isFiltered: boolean = false;
-    // 已发现的v2批注目录缓存（用于构造正确的索引路径）
+    // Cache for discovered v2 comment directories (used to construct correct index paths)
     private commentsDirs: string[] = [];
 
     constructor() {
         this.initWorker();
         this.watchCommentChanges();
         this.registerGlobalTrackerListener();
-        // 初始化时自动扫描批注
+        // Automatically scan comments on initialization
         this.refresh();
     }
 
     /**
-     * 注册全局文件追踪回调：当 novel-helper/comments 目录下的文件变化时刷新树
+     * Register global file tracking callback: refresh tree when files in novel-helper/comments directory change
      */
     private registerGlobalTrackerListener() {
         if (this.registeredGlobalCb) {return;}
@@ -108,19 +107,19 @@ export class CommentsTreeDataProvider implements vscode.TreeDataProvider<Comment
             registerFileChangeCallback('commentsExplorer', (event: FileChangeEvent) => {
                 const p = event.filePath;
                 if (!p) {return;}
-                // 只关注 JSON/MD 的变化（索引/线程/内容）
+                // Only focus on changes in JSON/MD (index/thread/content)
                 const lower = p.toLowerCase();
                 const isCommentFile = lower.endsWith('.json') || lower.endsWith('.md');
                 if (!isCommentFile) {return;}
 
-                // 判断是否位于 comments 目录（优先用已发现目录，其次用通配判断）
+                // Determine if it is in the comments directory (prioritize using discovered directory, then heuristic check)
                 const inKnownDir = (this.commentsDirs || []).some(dir => {
                     try { return lower.startsWith(path.resolve(dir).toLowerCase() + path.sep); } catch { return false; }
                 });
                 const inHeuristicDir = lower.includes(`${path.sep}novel-helper${path.sep}comments${path.sep}`) || lower.endsWith(`${path.sep}novel-helper${path.sep}comments`);
                 if (!inKnownDir && !inHeuristicDir) {return;}
 
-                // 去抖刷新，合并连续事件
+                // Debounce refresh, merge consecutive events
                 if (this.refreshTimer) {clearTimeout(this.refreshTimer);}
                 this.refreshTimer = setTimeout(() => {
                     this.refreshTimer = null;
@@ -129,7 +128,7 @@ export class CommentsTreeDataProvider implements vscode.TreeDataProvider<Comment
             });
             this.registeredGlobalCb = true;
         } catch (e) {
-            console.warn('[comments] 注册全局文件追踪监听失败:', e);
+            console.warn('[comments] Failed to register global file tracking listener:', e);
         }
     }
 
@@ -141,7 +140,7 @@ export class CommentsTreeDataProvider implements vscode.TreeDataProvider<Comment
             }
         } catch { /* ignore */ }
 
-        // 清理未决消息以防内存泄漏
+        // Cleanup pending messages to prevent memory leaks
         try { this.pendingMessages.clear(); } catch { /* ignore */ }
 
         if (this.registeredGlobalCb) {
@@ -151,9 +150,9 @@ export class CommentsTreeDataProvider implements vscode.TreeDataProvider<Comment
         if (this.refreshTimer) { clearTimeout(this.refreshTimer); this.refreshTimer = null; }
     }
 
-    // 计算指定文档的索引文件路径（使用v2 comments目录）
+    // Calculate index file path for specified document (using v2 comments directory)
     public getIndexPathForDoc(docUuid: string, fileInfo: CommentFileInfo): string {
-        // 规范化大小写（Windows不区分大小写），优先匹配与文件同一工作区下的comments目录
+        // Normalize case (Windows is case-insensitive), prioritizes comments directory in the same workspace as the file
         const filePathLower = path.resolve(fileInfo.filePath).toLowerCase();
         let pickedDir: string | undefined;
 
@@ -167,7 +166,7 @@ export class CommentsTreeDataProvider implements vscode.TreeDataProvider<Comment
             }
         }
 
-        // 若未匹配到同工作区目录，但存在扫描到的目录，则选第一个
+        // If no matching workspace directory, but a scanned directory exists, pick the first one
         if (!pickedDir && this.commentsDirs && this.commentsDirs.length > 0) {
             pickedDir = path.resolve(this.commentsDirs[0]);
         }
@@ -176,21 +175,21 @@ export class CommentsTreeDataProvider implements vscode.TreeDataProvider<Comment
             return path.join(pickedDir, `${docUuid}.json`);
         }
 
-        // 如果没有找到comments目录，抛出错误
-        throw new Error(`未找到批注目录，请确保项目中存在comments目录`);
+        // If no comments directory found, throw error
+        throw new Error(vscode.l10n.t('No comments directory found, please ensure a comments directory exists in the project'));
     }
 
     /**
-     * 初始化worker
+     * Initialize worker
      */
     private initWorker() {
         try {
             const workerPath = path.join(__dirname, '../../workers/commentsWorker.js');
             this.worker = new Worker(workerPath);
-            
-            // 初始化后立即发送路径映射表
+
+            // Send path mapping immediately after initialization
             this.updateWorkerPathMapping();
-            
+
             this.worker.on('message', (message: CommentMessage) => {
                 if (message.type === 'response') {
                     const pending = this.pendingMessages.get(message.id);
@@ -203,10 +202,10 @@ export class CommentsTreeDataProvider implements vscode.TreeDataProvider<Comment
                         this.pendingMessages.delete(message.id);
                     }
                 } else if (message.type === 'file-changed') {
-                    // 处理文件变化事件
+                    // Handle file changed event
                     this.handleFileChanged(message.data);
                 } else if (message.type === 'resolve-path-request') {
-                    // Worker 请求解析单个 uuid -> path（通过追踪器/后端）
+                    // Worker requests single uuid -> path resolution (via tracker/backend)
                     (async () => {
                         const reqId = (message as any).id;
                         const docUuid = (message as any).data?.docUuid as string | undefined;
@@ -236,12 +235,12 @@ export class CommentsTreeDataProvider implements vscode.TreeDataProvider<Comment
                     })();
                 }
             });
-            
+
             this.worker.on('error', (error) => {
                 console.error('[comments] Comments worker error:', error);
-                vscode.window.showErrorMessage(`批注加载器错误: ${error.message}`);
+                vscode.window.showErrorMessage(`${vscode.l10n.t('Comments loader error')}: ${error.message}`);
             });
-            
+
             this.worker.on('exit', (code) => {
                 if (code !== 0) {
                     console.error(`[comments] Comments worker exited with code ${code}`);
@@ -249,19 +248,19 @@ export class CommentsTreeDataProvider implements vscode.TreeDataProvider<Comment
             });
         } catch (error) {
             console.error('[comments] Failed to initialize comments worker:', error);
-            vscode.window.showErrorMessage('无法初始化批注加载器');
+            vscode.window.showErrorMessage(vscode.l10n.t('Failed to initialize comments loader'));
         }
     }
 
     /**
-     * 更新 Worker 的路径映射表（从文件追踪数据库获取）
+     * Update Worker's path mapping table (from file tracking database)
      */
     private async updateWorkerPathMapping(): Promise<void> {
         try {
-            // 使用静态导入的 fileTrackingDatabase（项目已禁止动态 import）
+            // Use statically imported fileTrackingDatabase (dynamic import prohibited in the project)
             if (!fileTrackingDatabase) {
-                console.warn('[comments] 文件追踪数据库未初始化，稍后重试');
-                // 延迟重试
+                console.warn('[comments] File tracking database not initialized, retrying later');
+                // Delayed retry
                 if (this.mapRetryAttempts < 15) {
                     this.mapRetryAttempts++;
                     setTimeout(() => this.updateWorkerPathMapping(), 1000);
@@ -270,18 +269,18 @@ export class CommentsTreeDataProvider implements vscode.TreeDataProvider<Comment
             }
             this.mapRetryAttempts = 0;
 
-            // 不再一次性发送完整映射表（可能很大且会阻塞或超时）
-            // 改为让 worker 在需要时向主线程请求单个 uuid->path 映射（resolve-path-request）
-            console.log('[comments] 文件追踪数据库已就绪，worker 将按需请求 uuid->path 映射以减少一次性数据传输');
-            // 路径映射更新后，重新扫描一次以用真实路径/相对路径替换占位的 docUuid 标签
-            // 避免并发引起 UI 抖动：若当前正在加载，稍后再触发
+            // Do not send complete mapping at once (could be large and block or timeout)
+            // Instead, let worker request individual uuid->path mapping on demand from main thread (resolve-path-request)
+            console.log('[comments] File tracking database ready, worker will request uuid->path mapping on demand to reduce one-time data transfer');
+            // After path mapping update, re-scan once to replace placeholder docUuid labels with real/relative paths
+            // Avoid UI jitter due to concurrency: if currently loading, trigger later
             if (this.isLoading) {
                 setTimeout(() => this.refresh(), 300);
             } else {
                 this.refresh();
             }
         } catch (error) {
-            console.error('[comments] 更新 Worker 路径映射失败:', error);
+            console.error('[comments] Failed to update Worker path mapping:', error);
             if (this.mapRetryAttempts < 10) {
                 this.mapRetryAttempts++;
                 setTimeout(() => this.updateWorkerPathMapping(), 1000);
@@ -290,7 +289,7 @@ export class CommentsTreeDataProvider implements vscode.TreeDataProvider<Comment
     }
 
     /**
-     * 向worker发送消息
+     * Send message to worker
      */
     private sendWorkerMessage(type: string, data: any): Promise<any> {
         return new Promise((resolve, reject) => {
@@ -298,19 +297,19 @@ export class CommentsTreeDataProvider implements vscode.TreeDataProvider<Comment
                 reject(new Error('Worker not initialized'));
                 return;
             }
-            
+
             const id = (++this.messageId).toString();
             this.pendingMessages.set(id, { resolve, reject });
-            
+
             this.worker.postMessage({
                 id,
                 type,
                 data
             });
-            
-            // 根据操作类型设置不同的超时时间
-            const timeoutMs = type === 'scan-comments' ? 30000 : 15000; // 扫描操作30秒，其他15秒
-            
+
+            // Set different timeouts based on operation type
+            const timeoutMs = type === 'scan-comments' ? 30000 : 15000; // 30s for scanning, 15s for others
+
             setTimeout(() => {
                 if (this.pendingMessages.has(id)) {
                     this.pendingMessages.delete(id);
@@ -323,30 +322,30 @@ export class CommentsTreeDataProvider implements vscode.TreeDataProvider<Comment
     }
 
     /**
-     * 异步扫描批注文件
+     * Asynchronously scan comment files
      */
     private async scanComments() {
         if (this.isLoading) {
             return;
         }
-        
+
         this.isLoading = true;
-        
+
         try {
             const commentsDirs = await this.findCommentDirectories();
-            
+
             console.log(`[comments] Found ${commentsDirs.length} comment directories:`, commentsDirs);
-            
-            // 缓存目录，供后续构造索引路径使用
+
+            // Cache directories for subsequent index path construction
             this.commentsDirs = commentsDirs;
-            
+
             if (commentsDirs.length === 0) {
                 this.commentFiles = [];
                 this._onDidChangeTreeData.fire();
                 return;
             }
-            
-            // 检查每个目录的文件数量
+
+            // Check file count in each directory
             for (const dir of commentsDirs) {
                 try {
                     const files = await vscode.workspace.fs.readDirectory(vscode.Uri.file(dir));
@@ -356,62 +355,62 @@ export class CommentsTreeDataProvider implements vscode.TreeDataProvider<Comment
                     console.warn(`[comments] Cannot read directory ${dir}:`, error);
                 }
             }
-            
+
             console.log('[comments] Sending scan request to worker...');
-            // 在 worker 扫描前，等待追踪器可用（避免早期解析阻塞）。
+            // Wait for tracker to be ready before worker scan (avoid early resolution blocking).
             await this.ensureTrackerReady(3000);
-            
-            // 扫描批注文件
+
+            // Scan comment files
             const result = await this.sendWorkerMessage('scan-comments', { commentsDirs });
             this.commentFiles = result.commentFiles || [];
-            
+
             console.log(`[comments] Worker scan completed, found ${this.commentFiles.length} files`);
-            
-            // 开始监听文件变化
+
+            // Start watching for file changes
             await this.sendWorkerMessage('watch-comments', { commentsDirs });
-            
-            // 刷新树视图
+
+            // Refresh tree view
             this._onDidChangeTreeData.fire();
         } catch (error) {
             console.error('[comments] Error scanning comments:', error);
-            vscode.window.showErrorMessage(`扫描批注失败: ${error instanceof Error ? error.message : String(error)}`);
+            vscode.window.showErrorMessage(`${vscode.l10n.t('Scan comments failed')}: ${error instanceof Error ? error.message : String(error)}`);
         } finally {
             this.isLoading = false;
         }
     }
-    
+
     /**
-     * 处理文件变化事件
+     * Handle file changed event
      */
     private async handleFileChanged(data: { eventType: string; filePath: string; docUuid: string }) {
         console.log('[comments] Comment file changed:', data);
-        
+
         try {
             if (data.eventType === 'rename' || data.eventType === 'change') {
-                // 找到对应的文件信息
+                // Find corresponding file info
                 const fileInfo = this.commentFiles.find(f => f.docUuid === data.docUuid);
                 if (!fileInfo) {
                     console.warn('[comments] File info not found for docUuid:', data.docUuid);
                     return;
                 }
-                
-                // 使用正确的路径计算方法
+
+                // Use correct path calculation method
                 const correctFilePath = this.getIndexPathForDoc(data.docUuid, fileInfo);
-                
-                // 文件被修改或重命名，重新加载该文件
+
+                // File modified or renamed, reload the file
                 const result = await this.sendWorkerMessage('load-comment-file', { filePath: correctFilePath });
                 if (result && result.commentData) {
-                    // 更新或添加文件信息
+                    // Update or add file info
                     const existingIndex = this.commentFiles.findIndex(f => f.docUuid === data.docUuid);
                     if (existingIndex >= 0) {
-                        // 更新现有文件信息
+                        // Update existing file info
                         const commentData = result.commentData;
                         const commentThreads = commentData.commentThreads || [];
                         const commentCount = commentThreads.reduce((count: number, thread: any) => {
                             return count + (thread.messages ? thread.messages.length : 0);
                         }, 0);
                         const resolvedCount = commentThreads.filter((thread: any) => thread.status === 'resolved').length;
-                        
+
                         this.commentFiles[existingIndex] = {
                             docUuid: data.docUuid,
                             filePath: commentData.docPath || correctFilePath,
@@ -421,14 +420,14 @@ export class CommentsTreeDataProvider implements vscode.TreeDataProvider<Comment
                             lastModified: Date.now()
                         };
                     } else {
-                        // 添加新文件
+                        // Add new file
                         const commentData = result.commentData;
                         const commentThreads = commentData.commentThreads || [];
                         const commentCount = commentThreads.reduce((count: number, thread: any) => {
                             return count + (thread.messages ? thread.messages.length : 0);
                         }, 0);
                         const resolvedCount = commentThreads.filter((thread: any) => thread.status === 'resolved').length;
-                        
+
                         this.commentFiles.push({
                             docUuid: data.docUuid,
                             filePath: commentData.docPath || correctFilePath,
@@ -439,15 +438,15 @@ export class CommentsTreeDataProvider implements vscode.TreeDataProvider<Comment
                         });
                     }
                 } else {
-                    // 加载失败，可能文件已被删除
+                    // Load failed, file may have been deleted
                     this.commentFiles = this.commentFiles.filter(f => f.docUuid !== data.docUuid);
                 }
             } else if (data.eventType === 'unlink') {
-                // 文件被删除，从列表中移除
+                // File deleted, remove from list
                 this.commentFiles = this.commentFiles.filter(f => f.docUuid !== data.docUuid);
             }
-            
-            // 刷新树视图
+
+            // Refresh tree view
             this._onDidChangeTreeData.fire();
         } catch (error) {
             console.error('[comments] Error handling file change:', error);
@@ -455,14 +454,14 @@ export class CommentsTreeDataProvider implements vscode.TreeDataProvider<Comment
     }
 
     /**
-     * 监听批注文件变化
+     * Watch for comment file changes
      */
     private watchCommentChanges() {
-        // Worker会自动监听文件变化并通知
-        // 这里保留方法以保持兼容性
+        // Worker will automatically watch for file changes and notify
+        // This method is kept for compatibility
     }
 
-    /** 等待全局文件追踪器就绪（getFileTracker 返回非空），超时则直接返回 */
+    /** Wait for global file tracker to be ready (getFileTracker returns non-null), return immediately on timeout */
     private async ensureTrackerReady(maxWaitMs = 5000): Promise<void> {
         const start = Date.now();
         while (Date.now() - start < maxWaitMs) {
@@ -471,10 +470,10 @@ export class CommentsTreeDataProvider implements vscode.TreeDataProvider<Comment
         }
     }
 
-    // 与追踪器一致的相对键规范：
-    // - 工作区内：返回 POSIX 分隔符的相对路径；
-    // - 工作区外：返回绝对路径（POSIX）；
-    // - Windows 下统一小写，匹配内部映射的规范化键。
+    // Relative key specification consistent with tracker:
+    // - Inside workspace: return relative path with POSIX separators;
+    // - Outside workspace: return absolute path (POSIX);
+    // - Unified lowercase under Windows, matching the normalized keys of internal mapping.
     private toRelKeyForWs(workspaceRoot: string | undefined, absPath: string): string {
         try {
             const root = workspaceRoot ? path.resolve(workspaceRoot) : (vscode.workspace.workspaceFolders?.[0]?.uri.fsPath || '');
@@ -497,17 +496,16 @@ export class CommentsTreeDataProvider implements vscode.TreeDataProvider<Comment
     }
 
     /**
-     * 根据 docUuid 解析真实文档 URI
+     * Resolve real document URI based on docUuid
      */
     public async resolveDocUri(docUuid: string): Promise<vscode.Uri | undefined> {
         if (!docUuid) {return undefined;}
         try {
-            // 优先使用异步接口（内部可能触发惰性加载分片）
             const meta = await getFileByUuidAsync(docUuid);
             if (meta?.filePath && fs.existsSync(meta.filePath) && fs.statSync(meta.filePath).isFile()) {
                 return vscode.Uri.file(meta.filePath);
             }
-            // 回退：同步（若异步接口不可用时）
+            // Fallback: synchronous (if asynchronous interface is unavailable)
             const tracker = getFileTracker();
             const dm: any = tracker?.getDataManager();
             const meta2 = dm?.getFileByUuid?.(docUuid);
@@ -519,32 +517,32 @@ export class CommentsTreeDataProvider implements vscode.TreeDataProvider<Comment
     }
 
     /**
-     * 刷新树视图
+     * Refresh tree view
      */
     refresh(): void {
         this.scanComments();
     }
-    
+
     /**
-     * 设置搜索查询
+     * Set search query
      */
     setSearchQuery(query: string): void {
         this.searchQuery = query.toLowerCase();
         this.isFiltered = this.searchQuery !== '' || this.statusFilter !== 'all';
         this._onDidChangeTreeData.fire();
     }
-    
+
     /**
-     * 设置状态过滤器
+     * Set status filter
      */
     setStatusFilter(filter: 'all' | 'active' | 'resolved'): void {
         this.statusFilter = filter;
         this.isFiltered = this.searchQuery !== '' || this.statusFilter !== 'all';
         this._onDidChangeTreeData.fire();
     }
-    
+
     /**
-     * 清除所有过滤器
+     * Clear all filters
      */
     clearFilters(): void {
         this.searchQuery = '';
@@ -552,9 +550,9 @@ export class CommentsTreeDataProvider implements vscode.TreeDataProvider<Comment
         this.isFiltered = false;
         this._onDidChangeTreeData.fire();
     }
-    
+
     /**
-     * 获取当前过滤状态
+     * Get current filter status
      */
     getFilterStatus(): { searchQuery: string; statusFilter: string; isFiltered: boolean } {
         return {
@@ -563,99 +561,99 @@ export class CommentsTreeDataProvider implements vscode.TreeDataProvider<Comment
             isFiltered: this.isFiltered
         };
     }
-    
+
     /**
-     * 切换批注状态
+     * Toggle comment status
      */
     async toggleCommentStatus(docUuid: string, threadId: string): Promise<void> {
         try {
-            // 查找对应的文件信息
+            // Find corresponding file info
             const fileInfo = this.commentFiles.find(f => f.docUuid === docUuid);
             if (!fileInfo) {
-                vscode.window.showErrorMessage('未找到对应的批注文件');
+                vscode.window.showErrorMessage(vscode.l10n.t('Corresponding comment file not found'));
                 return;
             }
-            
+
             const commentFilePath = this.getIndexPathForDoc(docUuid, fileInfo);
-            
-            // 加载批注文件
+
+            // Load comment file
             const result = await this.sendWorkerMessage('load-comment-file', { filePath: commentFilePath });
-            
+
             if (result && result.commentData) {
                 const commentData = result.commentData;
                 const commentThreads = commentData.commentThreads || [];
                 const thread = commentThreads.find((t: any) => t.id === threadId);
-                
+
                 if (thread) {
-                    // 切换状态
+                    // Toggle status
                     thread.status = thread.status === 'resolved' ? 'active' : 'resolved';
-                    
-                    // 保存文件
+
+                    // Save file
                     const commentFileUri = vscode.Uri.file(commentFilePath);
                     const updatedContent = JSON.stringify(commentData, null, 2);
                     await vscode.workspace.fs.writeFile(commentFileUri, Buffer.from(updatedContent, 'utf8'));
-                    
-                    // 更新本地缓存
+
+                    // Update local cache
                     const resolvedCount = commentThreads.filter((t: any) => t.status === 'resolved').length;
                     const fileIndex = this.commentFiles.findIndex(f => f.docUuid === docUuid);
                     if (fileIndex >= 0) {
                         this.commentFiles[fileIndex].resolvedCount = resolvedCount;
                         this.commentFiles[fileIndex].lastModified = Date.now();
                     }
-                    
-                    // 刷新树视图
+
+                    // Refresh tree view
                     this._onDidChangeTreeData.fire();
-                    
-                    vscode.window.showInformationMessage(`批注状态已更新为: ${thread.status === 'resolved' ? '已解决' : '活跃'}`);
+
+                    vscode.window.showInformationMessage(vscode.l10n.t('Comment status updated to: {0}', thread.status === 'resolved' ? vscode.l10n.t('Resolved') : vscode.l10n.t('Active')));
                 } else {
-                    vscode.window.showErrorMessage('未找到指定的批注线程');
+                    vscode.window.showErrorMessage(vscode.l10n.t('Specified comment thread not found'));
                 }
             } else {
-                vscode.window.showErrorMessage('无法加载批注文件');
+                vscode.window.showErrorMessage(vscode.l10n.t('Unable to load comment file'));
             }
         } catch (error) {
             console.error('[comments] Error toggling comment status:', error);
-            vscode.window.showErrorMessage(`切换批注状态失败: ${error instanceof Error ? error.message : String(error)}`);
+            vscode.window.showErrorMessage(`${vscode.l10n.t('Failed to toggle comment status')}: ${error instanceof Error ? error.message : String(error)}`);
         }
     }
-    
+
     /**
-     * 获取相对时间显示
+     * Get relative time display
      */
     private getTimeAgo(timestamp: number): string {
-        if (!timestamp) {return '未知时间';}
-        
+        if (!timestamp) {return vscode.l10n.t('Unknown time');}
+
         const now = Date.now();
         const diff = now - timestamp;
         const seconds = Math.floor(diff / 1000);
         const minutes = Math.floor(seconds / 60);
         const hours = Math.floor(minutes / 60);
         const days = Math.floor(hours / 24);
-        
+
         if (days > 0) {
-            return `${days}天前`;
+            return vscode.l10n.t('{0} days ago', days);
         } else if (hours > 0) {
-            return `${hours}小时前`;
+            return vscode.l10n.t('{0} hours ago', hours);
         } else if (minutes > 0) {
-            return `${minutes}分钟前`;
+            return vscode.l10n.t('{0} minutes ago', minutes);
         } else {
-            return '刚刚';
+            return vscode.l10n.t('Just now');
         }
     }
-    
+
     /**
-     * 清理资源
+     * Cleanup resources
      */
     /**
-     * 导出批注数据
+     * Export comment data
      */
     async exportComments(format: 'markdown' | 'json' | 'txt'): Promise<void> {
         try {
-            // 获取所有批注数据
+            // Get all comment data
             const allComments = await this.getAllCommentsData();
-            
+
             if (allComments.length === 0) {
-                vscode.window.showWarningMessage('没有找到批注数据');
+                vscode.window.showWarningMessage(vscode.l10n.t('No comment data found'));
                 return;
             }
 
@@ -668,20 +666,20 @@ export class CommentsTreeDataProvider implements vscode.TreeDataProvider<Comment
                 case 'markdown':
                     content = this.generateMarkdownContent(allComments);
                     fileExtension = 'md';
-                    defaultFileName = `批注导出_${new Date().toISOString().split('T')[0]}.md`;
+                    defaultFileName = `${vscode.l10n.t('Comment Export')}_${new Date().toISOString().split('T')[0]}.md`;
                     break;
                 case 'json':
                     content = this.generateJsonContent(allComments);
                     fileExtension = 'json';
-                    defaultFileName = `批注导出_${new Date().toISOString().split('T')[0]}.json`;
+                    defaultFileName = `${vscode.l10n.t('Comment Export')}_${new Date().toISOString().split('T')[0]}.json`;
                     break;
                 case 'txt':
                     content = this.generateTextContent(allComments);
                     fileExtension = 'txt';
-                    defaultFileName = `批注导出_${new Date().toISOString().split('T')[0]}.txt`;
+                    defaultFileName = `${vscode.l10n.t('Comment Export')}_${new Date().toISOString().split('T')[0]}.txt`;
                     break;
                 default:
-                    throw new Error('不支持的导出格式');
+                    throw new Error(vscode.l10n.t('Unsupported export format'));
             }
 
             // 选择保存位置
@@ -695,28 +693,28 @@ export class CommentsTreeDataProvider implements vscode.TreeDataProvider<Comment
             if (saveUri) {
                 await vscode.workspace.fs.writeFile(saveUri, Buffer.from(content, 'utf8'));
                 const action = await vscode.window.showInformationMessage(
-                    `批注已成功导出到 ${saveUri.fsPath}`,
-                    '打开文件',
-                    '显示在文件夹中'
+                    vscode.l10n.t('Comments successfully exported to {0}', saveUri.fsPath),
+                    vscode.l10n.t('Open File'),
+                    vscode.l10n.t('Reveal in Folder')
                 );
 
-                if (action === '打开文件') {
+                if (action === vscode.l10n.t('Open File')) {
                     await vscode.window.showTextDocument(saveUri);
-                } else if (action === '显示在文件夹中') {
+                } else if (action === vscode.l10n.t('Reveal in Folder')) {
                     await vscode.commands.executeCommand('revealFileInOS', saveUri);
                 }
             }
         } catch (error) {
-            vscode.window.showErrorMessage(`导出失败: ${error}`);
+            vscode.window.showErrorMessage(`${vscode.l10n.t('Export failed')}: ${error}`);
         }
     }
 
     /**
-     * 获取所有批注数据
+     * Get all comment data
      */
     private async getAllCommentsData(): Promise<any[]> {
         const allComments: any[] = [];
-        
+
         for (const fileInfo of this.commentFiles) {
             try {
                 const comments = await loadComments(fileInfo.docUuid);
@@ -732,20 +730,20 @@ export class CommentsTreeDataProvider implements vscode.TreeDataProvider<Comment
                     }
                 }
             } catch (error) {
-                console.warn(`[comments] 无法加载文件 ${fileInfo.relativePath} 的批注:`, error);
+                console.warn(`[comments] Unable to load comments for file ${fileInfo.relativePath}:`, error);
             }
         }
-        
+
         return allComments;
     }
 
     /**
-     * 生成Markdown格式内容
+     * Generate content in Markdown format
      */
     private generateMarkdownContent(comments: any[]): string {
-        const now = new Date().toLocaleString('zh-CN');
-        let content = `# 批注导出报告\n\n**导出时间:** ${now}\n**总批注数:** ${comments.length}\n\n---\n\n`;
-        
+        const now = new Date().toLocaleString();
+        let content = `# ${vscode.l10n.t('Comment Export Report')}\n\n**${vscode.l10n.t('Export Time')}:** ${now}\n**${vscode.l10n.t('Total Comments')}:** ${comments.length}\n\n---\n\n`;
+
         // 按文件分组
         const fileGroups = new Map<string, any[]>();
         comments.forEach(comment => {
@@ -758,35 +756,35 @@ export class CommentsTreeDataProvider implements vscode.TreeDataProvider<Comment
 
         fileGroups.forEach((fileComments, filePath) => {
             content += `## 📁 ${filePath}\n\n`;
-            
+
             fileComments.forEach((comment, index) => {
                 const thread = comment.thread;
                 const isResolved = thread.isResolved || false;
                 const statusIcon = isResolved ? '✅' : '🔴';
-                const statusText = isResolved ? '已解决' : '待处理';
-                
-                content += `### ${statusIcon} 批注 #${index + 1} - ${statusText}\n\n`;
-                content += `**位置:** 第 ${thread.range?.start?.line + 1 || '未知'} 行\n`;
-                content += `**创建时间:** ${new Date(thread.createdAt).toLocaleString('zh-CN')}\n`;
-                
+                const statusText = isResolved ? vscode.l10n.t('Resolved') : vscode.l10n.t('Active');
+
+                content += `### ${statusIcon} ${vscode.l10n.t('Comment')} #${index + 1} - ${statusText}\n\n`;
+                content += `**${vscode.l10n.t('Position')}:** ${vscode.l10n.t('Line')} ${thread.range?.start?.line + 1 || vscode.l10n.t('Unknown')}\n`;
+                content += `**${vscode.l10n.t('Created Time')}:** ${new Date(thread.createdAt).toLocaleString()}\n`;
+
                 if (thread.messages && thread.messages.length > 0) {
-                    content += `\n**批注内容:**\n\n`;
+                    content += `\n**${vscode.l10n.t('Comment Content')}:**\n\n`;
                     thread.messages.forEach((message: any, msgIndex: number) => {
-                        const messageTime = new Date(message.createdAt).toLocaleString('zh-CN');
+                        const messageTime = new Date(message.createdAt).toLocaleString();
                         content += `${msgIndex + 1}. **${messageTime}**\n`;
                         content += `   ${message.body}\n\n`;
                     });
                 }
-                
+
                 content += `---\n\n`;
             });
         });
-        
+
         return content;
     }
 
     /**
-     * 生成JSON格式内容
+     * Generate content in JSON format
      */
     private generateJsonContent(comments: any[]): string {
         const exportData = {
@@ -810,19 +808,19 @@ export class CommentsTreeDataProvider implements vscode.TreeDataProvider<Comment
                 }
             }))
         };
-        
+
         return JSON.stringify(exportData, null, 2);
     }
 
     /**
-     * 生成纯文本格式内容
+     * Generate content in plain text format
      */
     private generateTextContent(comments: any[]): string {
-        const now = new Date().toLocaleString('zh-CN');
-        let content = `批注导出报告\n${'='.repeat(50)}\n\n`;
-        content += `导出时间: ${now}\n`;
-        content += `总批注数: ${comments.length}\n\n`;
-        
+        const now = new Date().toLocaleString();
+        let content = `${vscode.l10n.t('Comment Export Report')}\n${'='.repeat(50)}\n\n`;
+        content += `${vscode.l10n.t('Export Time')}: ${now}\n`;
+        content += `${vscode.l10n.t('Total Comments')}: ${comments.length}\n\n`;
+
         // 按文件分组
         const fileGroups = new Map<string, any[]>();
         comments.forEach(comment => {
@@ -834,43 +832,43 @@ export class CommentsTreeDataProvider implements vscode.TreeDataProvider<Comment
         });
 
         fileGroups.forEach((fileComments, filePath) => {
-            content += `\n文件: ${filePath}\n${'-'.repeat(filePath.length + 4)}\n\n`;
-            
+            content += `\n${vscode.l10n.t('File')}: ${filePath}\n${'-'.repeat(filePath.length + 4)}\n\n`;
+
             fileComments.forEach((comment, index) => {
                 const thread = comment.thread;
                 const isResolved = thread.isResolved || false;
-                const statusText = isResolved ? '[已解决]' : '[待处理]';
-                
-                content += `批注 #${index + 1} ${statusText}\n`;
-                content += `位置: 第 ${thread.range?.start?.line + 1 || '未知'} 行\n`;
-                content += `创建时间: ${new Date(thread.createdAt).toLocaleString('zh-CN')}\n`;
-                
+                const statusText = isResolved ? `[${vscode.l10n.t('Resolved')}]` : `[${vscode.l10n.t('Active')}]`;
+
+                content += `${vscode.l10n.t('Comment')} #${index + 1} ${statusText}\n`;
+                content += `${vscode.l10n.t('Position')}: ${vscode.l10n.t('Line')} ${thread.range?.start?.line + 1 || vscode.l10n.t('Unknown')}\n`;
+                content += `${vscode.l10n.t('Created Time')}: ${new Date(thread.createdAt).toLocaleString()}\n`;
+
                 if (thread.messages && thread.messages.length > 0) {
-                    content += `内容:\n`;
+                    content += `${vscode.l10n.t('Content')}:\n`;
                     thread.messages.forEach((message: any, msgIndex: number) => {
-                        const messageTime = new Date(message.createdAt).toLocaleString('zh-CN');
+                        const messageTime = new Date(message.createdAt).toLocaleString();
                         content += `  ${msgIndex + 1}. [${messageTime}] ${message.body}\n`;
                     });
                 }
-                
+
                 content += `\n`;
             });
         });
-        
+
         return content;
     }
 
-    
+
 
     /**
-     * 获取树项
+     * Get tree item
      */
     getTreeItem(element: CommentTreeItem): vscode.TreeItem {
         return element;
     }
 
     /**
-     * 创建进度条
+     * Create progress bar
      */
     private createProgressBar(percentage: number): string {
         const barLength = 20;
@@ -881,7 +879,7 @@ export class CommentsTreeDataProvider implements vscode.TreeDataProvider<Comment
     }
 
     /**
-     * 创建迷你进度条
+     * Create mini progress bar
      */
     private createMiniProgressBar(percentage: number): string {
         const barLength = 8;
@@ -892,7 +890,7 @@ export class CommentsTreeDataProvider implements vscode.TreeDataProvider<Comment
     }
 
     /**
-     * 根据文件名获取合适的图标
+     * Get appropriate icon based on file name
      */
     private getFileIcon(fileName: string): string {
         const ext = path.extname(fileName).toLowerCase();
@@ -930,66 +928,66 @@ export class CommentsTreeDataProvider implements vscode.TreeDataProvider<Comment
     }
 
     /**
-     * 获取子项
+     * Get children
      */
     getChildren(element?: CommentTreeItem): Thenable<CommentTreeItem[]> {
         if (!element) {
-            // 返回根级别的项目（文件列表）
+            // Return root-level items (file list)
             return this.getFilesWithComments();
         } else if (element.contextValue === 'statistics') {
-            // 返回统计详情子项
+            // Return statistics details sub-items
             return this.getStatisticsDetails();
         } else if (element.contextValue === 'commentFile') {
-            // 返回文件的批注线程（分层显示）
+            // Return comment threads for file (hierarchical display)
             return this.getCommentThreadsForFile(element.docUuid!);
         } else if (element.contextValue === 'commentThread') {
-            // 返回线程的消息
+            // Return messages for thread
             return this.getMessagesForThread(element.docUuid!, element.commentId!);
         } else {
-            // 批注消息没有子项
+            // Comment messages do not have sub-items
             return Promise.resolve([]);
         }
     }
 
     /**
-     * 获取统计详情子项
+     * Get statistics details sub-items
      */
     private async getStatisticsDetails(): Promise<CommentTreeItem[]> {
         const items: CommentTreeItem[] = [];
-        
+
         if (this.commentFiles.length > 0) {
             const totalComments = this.commentFiles.reduce((sum, file) => sum + file.commentCount, 0);
             const totalResolved = this.commentFiles.reduce((sum, file) => sum + file.resolvedCount, 0);
             const totalUnresolved = totalComments - totalResolved;
             const totalFiles = this.commentFiles.length;
-            
+
             const detailItems = [
                 {
-                    label: `✅ 已解决: ${totalResolved} 条`,
+                    label: `${vscode.l10n.t('✅ Resolved')}: ${totalResolved} ${vscode.l10n.t('items')}`,
                     icon: 'check',
                     color: 'charts.green',
-                    tooltip: `已解决的批注数量: ${totalResolved}`
+                    tooltip: vscode.l10n.t('Number of resolved comments: {0}', totalResolved)
                 },
                 {
-                    label: `🟡 待处理: ${totalUnresolved} 条`,
+                    label: `🟡 ${vscode.l10n.t('Pending')}: ${totalUnresolved} ${vscode.l10n.t('items')}`,
                     icon: 'clock',
                     color: 'charts.orange',
-                    tooltip: `待处理的批注数量: ${totalUnresolved}`
+                    tooltip: vscode.l10n.t('Number of pending comments: {0}', totalUnresolved)
                 },
                 {
-                    label: `📁 涉及文件: ${totalFiles} 个`,
+                    label: `${vscode.l10n.t('📁 Files involved')}: ${totalFiles} ${vscode.l10n.t('files')}`,
                     icon: 'file',
                     color: 'charts.blue',
-                    tooltip: `包含批注的文件数量: ${totalFiles}`
+                    tooltip: vscode.l10n.t('Number of files with comments: {0}', totalFiles)
                 },
                 {
-                    label: `📊 总计: ${totalComments} 条批注`,
+                    label: `📊 ${vscode.l10n.t('Total')}: ${totalComments} ${vscode.l10n.t('comments')}`,
                     icon: 'list-unordered',
                     color: 'charts.purple',
-                    tooltip: `所有批注的总数量: ${totalComments}`
+                    tooltip: vscode.l10n.t('Total number of comments: {0}', totalComments)
                 }
             ];
-            
+
             for (const detail of detailItems) {
                 const item = new CommentTreeItem(
                     detail.label,
@@ -1001,51 +999,51 @@ export class CommentsTreeDataProvider implements vscode.TreeDataProvider<Comment
                 items.push(item);
             }
         }
-        
+
         return items;
     }
 
     /**
-     * 获取所有有批注的文件
+     * Get all files with comments
      */
     private async getFilesWithComments(): Promise<CommentTreeItem[]> {
         if (this.isLoading) {
-            return [new CommentTreeItem('正在加载批注...', vscode.TreeItemCollapsibleState.None)];
+            return [new CommentTreeItem(vscode.l10n.t('Loading comments...'), vscode.TreeItemCollapsibleState.None)];
         }
-        
-        // 添加统计信息项
+
+        // Add statistics item
         const items: CommentTreeItem[] = [];
-        
+
         if (this.commentFiles.length > 0) {
             const totalComments = this.commentFiles.reduce((sum, file) => sum + file.commentCount, 0);
             const totalResolved = this.commentFiles.reduce((sum, file) => sum + file.resolvedCount, 0);
             const totalUnresolved = totalComments - totalResolved;
             const totalFiles = this.commentFiles.length;
-            
-            // 计算完成率
+
+            // Calculate completion rate
             const completionRate = totalComments > 0 ? Math.round((totalResolved / totalComments) * 100) : 0;
             const progressBar = this.createProgressBar(completionRate);
-            
-            // 主统计项
+
+            // Main statistics item
             const statsItem = new CommentTreeItem(
-                `📊 批注概览 (${completionRate}% 已完成)`,
+                `📊 ${vscode.l10n.t('Comment Overview')} (${completionRate}% ${vscode.l10n.t('Completed')})`,
                 vscode.TreeItemCollapsibleState.Collapsed
             );
             statsItem.contextValue = 'statistics';
-            statsItem.iconPath = new vscode.ThemeIcon('graph', 
+            statsItem.iconPath = new vscode.ThemeIcon('graph',
                 completionRate >= 80 ? new vscode.ThemeColor('charts.green') :
                 completionRate >= 50 ? new vscode.ThemeColor('charts.yellow') :
                 new vscode.ThemeColor('charts.red')
             );
-            
+
             const filterStatus = this.getFilterStatus();
-            const filterInfo = filterStatus.isFiltered ? 
-                `\n🔍 当前过滤: ${filterStatus.searchQuery ? `搜索"${filterStatus.searchQuery}"` : ''}${filterStatus.statusFilter !== 'all' ? ` | 状态:${filterStatus.statusFilter}` : ''}` : '';
-            
-            statsItem.tooltip = `📈 批注统计概览\n${progressBar} ${completionRate}%\n\n📋 详细信息:\n• 总批注数: ${totalComments}\n• 已解决: ${totalResolved}\n• 待处理: ${totalUnresolved}\n• 涉及文件: ${totalFiles}${filterInfo}`;
+            const filterInfo = filterStatus.isFiltered ?
+                `\n🔍 ${vscode.l10n.t('Current Filter')}: ${filterStatus.searchQuery ? `${vscode.l10n.t('searching')} "${filterStatus.searchQuery}"` : ''}${filterStatus.statusFilter !== 'all' ? ` | ${vscode.l10n.t('Status')}: ${filterStatus.statusFilter}` : ''}` : '';
+
+            statsItem.tooltip = `📈 ${vscode.l10n.t('Comment Statistics Overview')}\n${progressBar} ${completionRate}%\n\n📋 ${vscode.l10n.t('Details')}:\n• ${vscode.l10n.t('Total Comments')}: ${totalComments}\n• ${vscode.l10n.t('Resolved')}: ${totalResolved}\n• ${vscode.l10n.t('Pending')}: ${totalUnresolved}\n• ${vscode.l10n.t('Files Involved')}: ${totalFiles}${filterInfo}`;
             items.push(statsItem);
-            
-            // 添加分隔符
+
+            // Add separator
             const separatorItem = new CommentTreeItem(
                 '─'.repeat(50),
                 vscode.TreeItemCollapsibleState.None
@@ -1054,16 +1052,16 @@ export class CommentsTreeDataProvider implements vscode.TreeDataProvider<Comment
             separatorItem.iconPath = new vscode.ThemeIcon('dash', new vscode.ThemeColor('widget.border'));
             items.push(separatorItem);
         }
-        
+
         if (this.commentFiles.length === 0) {
-            return [new CommentTreeItem('未找到批注文件', vscode.TreeItemCollapsibleState.None)];
+            return [new CommentTreeItem(vscode.l10n.t('No comment files found'), vscode.TreeItemCollapsibleState.None)];
         }
-        
-        // 添加文件项（应用过滤器）
+
+        // Add file items (apply filters)
         const filteredFiles = this.applyFilters(this.commentFiles);
-        
+
         for (const fileInfo of filteredFiles) {
-            // 尝试懒加载补全路径映射（避免标签为空）
+            // Attempt lazy loading to complete path mapping (avoid empty labels)
             let resolvedPath = fileInfo.filePath;
             let resolvedRel = fileInfo.relativePath;
             const relLooksUnresolved = !resolvedRel || resolvedRel === fileInfo.docUuid || resolvedRel.trim() === '';
@@ -1074,7 +1072,7 @@ export class CommentsTreeDataProvider implements vscode.TreeDataProvider<Comment
                     if (meta?.filePath && fs.existsSync(meta.filePath)) {
                         resolvedPath = meta.filePath;
                         resolvedRel = this.toRelKeyForWs(undefined, meta.filePath);
-                        // 更新缓存，避免下次重复解析
+                        // Update cache to avoid re-parsing next time
                         fileInfo.filePath = resolvedPath;
                         fileInfo.relativePath = resolvedRel;
                     }
@@ -1083,116 +1081,110 @@ export class CommentsTreeDataProvider implements vscode.TreeDataProvider<Comment
             const unresolvedCount = fileInfo.commentCount - fileInfo.resolvedCount;
             const resolvedCount = fileInfo.resolvedCount;
             const completionRate = fileInfo.commentCount > 0 ? Math.round((resolvedCount / fileInfo.commentCount) * 100) : 0;
-            
-            // 状态图标和文本
+
+            // Status icon and text
             let statusIcon: string;
             let statusColor: string;
             let priorityLevel: string;
-            
+
             if (completionRate === 100) {
                 statusIcon = '✅';
                 statusColor = 'charts.green';
-                priorityLevel = '已完成';
+                priorityLevel = vscode.l10n.t('Completed');
             } else if (completionRate >= 50) {
                 statusIcon = '🟡';
                 statusColor = 'charts.yellow';
-                priorityLevel = '进行中';
+                priorityLevel = vscode.l10n.t('In Progress');
             } else if (unresolvedCount > 5) {
                 statusIcon = '🔴';
                 statusColor = 'list.errorForeground';
-                priorityLevel = '高优先级';
+                priorityLevel = vscode.l10n.t('High Priority');
             } else {
                 statusIcon = '🟠';
                 statusColor = 'charts.orange';
-                priorityLevel = '待处理';
+                priorityLevel = vscode.l10n.t('Active');
             }
-            
-            // 文件名和扩展名（容错：若相对路径不可用，回退到绝对路径或 docUuid）
+
+            // File name and extension (fallback: if relative path unavailable, fall back to absolute path or docUuid)
             let fileName = resolvedRel ? path.basename(resolvedRel) : (resolvedPath ? path.basename(resolvedPath) : fileInfo.docUuid);
             let fileDir = resolvedRel ? path.dirname(resolvedRel) : '';
             const displayPath = fileDir && fileDir !== '.' ? `${fileDir}/${fileName}` : fileName;
-            
-            // 创建进度条
+
+            // Create progress bar
             const miniProgressBar = this.createMiniProgressBar(completionRate);
-            
+
             const item = new CommentTreeItem(
                 `${statusIcon} ${displayPath} ${miniProgressBar} ${completionRate}%`,
                 vscode.TreeItemCollapsibleState.Collapsed
             );
             item.docUuid = fileInfo.docUuid;
             item.contextValue = 'commentFile';
-            
-            // 丰富的tooltip信息
-            const lastModified = new Date(fileInfo.lastModified).toLocaleString('zh-CN', {
-                year: 'numeric',
-                month: '2-digit',
-                day: '2-digit',
-                hour: '2-digit',
-                minute: '2-digit'
-            });
-            
-            const tooltipPath = resolvedRel || (resolvedPath ? this.toRelKeyForWs(undefined, resolvedPath) : '(未解析)');
-            item.tooltip = `📁 ${fileName}\n📂 ${tooltipPath}\n\n📊 批注统计:\n• 总数: ${fileInfo.commentCount} 条\n• 已解决: ${resolvedCount} 条 (${completionRate}%)\n• 待处理: ${unresolvedCount} 条\n• 状态: ${priorityLevel}\n\n🕒 最后修改: ${lastModified}`;
-            
-            // 根据状态设置图标
+
+            // Rich tooltip info
+            const lastModified = new Date(fileInfo.lastModified).toLocaleString();
+
+            const tooltipPath = resolvedRel || (resolvedPath ? this.toRelKeyForWs(undefined, resolvedPath) : vscode.l10n.t('(unresolved)'));
+            item.tooltip = `📁 ${fileName}\n📂 ${tooltipPath}\n\n📊 ${vscode.l10n.t('Comment Statistics')}:\n• ${vscode.l10n.t('Total')}: ${fileInfo.commentCount} ${vscode.l10n.t('items')}\n• ${vscode.l10n.t('Resolved')}: ${resolvedCount} ${vscode.l10n.t('items')} (${completionRate}%)\n• ${vscode.l10n.t('Pending')}: ${unresolvedCount} ${vscode.l10n.t('items')}\n• ${vscode.l10n.t('Status')}: ${priorityLevel}\n\n🕒 ${vscode.l10n.t('Last Modified')}: ${lastModified}`;
+
+            // Set icon based on status
             const iconName = this.getFileIcon(fileName);
             item.iconPath = new vscode.ThemeIcon(iconName, new vscode.ThemeColor(statusColor));
-            
-            // 添加命令以打开文件（仅在可解析到真实文件时）
+
+            // Add command to open file (only if resolvable to real file)
             try {
                 if (resolvedPath && fs.existsSync(resolvedPath) && fs.statSync(resolvedPath).isFile()) {
                     item.command = {
                         command: 'vscode.open',
-                        title: '打开文件',
+                        title: vscode.l10n.t('Open File'),
                         arguments: [vscode.Uri.file(resolvedPath)]
                     } as any;
                 }
             } catch { /* ignore */ }
-            
+
             items.push(item);
         }
-        
-        // 如果应用了过滤器但没有结果，显示提示
+
+        // If filter applied but no results, show hint
         if (this.isFiltered && filteredFiles.length === 0 && this.commentFiles.length > 0) {
             const noResultsItem = new CommentTreeItem(
-                '未找到匹配的批注',
+                vscode.l10n.t('No matching comments found'),
                 vscode.TreeItemCollapsibleState.None
             );
             noResultsItem.contextValue = 'noResults';
             noResultsItem.iconPath = new vscode.ThemeIcon('search-stop');
-            noResultsItem.tooltip = '当前搜索条件没有匹配的结果';
+            noResultsItem.tooltip = vscode.l10n.t('No results match the current search criteria');
             items.push(noResultsItem);
         }
-        
+
         return items.sort((a, b) => {
-            // 统计信息和分隔符排在前面
+            // Statistics and separator items come first
             if (a.contextValue === 'statistics' || a.contextValue === 'separator') {return -1;}
             if (b.contextValue === 'statistics' || b.contextValue === 'separator') {return 1;}
-            // 无结果提示排在后面
+            // No results hint comes last
             if (a.contextValue === 'noResults') {return 1;}
             if (b.contextValue === 'noResults') {return -1;}
-            // 文件按名称排序
+            // Files sorted by name
             return a.label!.localeCompare(b.label!);
         });
     }
 
     /**
-     * 动态搜索工作区中所有包含comments/data的目录
+     * Dynamically search for all directories in workspace containing comments/data
      */
     private async findCommentDirectories(): Promise<string[]> {
         const workspaceFolders = vscode.workspace.workspaceFolders;
         if (!workspaceFolders) {
             return [];
         }
-        
+
         const allCommentDirs: string[] = [];
-        
+
         for (const folder of workspaceFolders) {
             try {
-                // 只检查 novel-helper/comments 目录
+                // Only check novel-helper/comments directory
                 const novelHelperCommentsPath = path.join(folder.uri.fsPath, 'novel-helper', 'comments');
                 console.log(`[comments] Checking: ${novelHelperCommentsPath}`);
-                
+
                 try {
                     const stat = await vscode.workspace.fs.stat(vscode.Uri.file(novelHelperCommentsPath));
                     if (stat.type === vscode.FileType.Directory) {
@@ -1206,21 +1198,21 @@ export class CommentsTreeDataProvider implements vscode.TreeDataProvider<Comment
                 console.error(`[comments] Error searching for comment directories:`, error);
             }
         }
-        
+
         return allCommentDirs;
     }
-    
+
     /**
-     * 只检查 novel-helper/comments 目录
+     * Only check novel-helper/comments directory
      */
     private async searchForCommentDirs(rootUri: vscode.Uri): Promise<string[]> {
         const commentDirs: string[] = [];
-        
+
         try {
-            // 只检查 novel-helper/comments 目录
+            // Only check novel-helper/comments directory
             const novelHelperCommentsPath = path.join(rootUri.fsPath, 'novel-helper', 'comments');
             console.log(`[comments] Checking: ${novelHelperCommentsPath}`);
-            
+
             try {
                 const stat = await vscode.workspace.fs.stat(vscode.Uri.file(novelHelperCommentsPath));
                 if (stat.type === vscode.FileType.Directory) {
@@ -1233,20 +1225,20 @@ export class CommentsTreeDataProvider implements vscode.TreeDataProvider<Comment
         } catch (error) {
             console.error(`[comments] Error searching for comment directories:`, error);
         }
-        
+
         return commentDirs;
     }
-    
+
     /**
-     * 应用搜索和状态过滤器
+     * Apply search and status filters
      */
     private applyFilters(files: CommentFileInfo[]): CommentFileInfo[] {
         if (!this.isFiltered) {
             return files;
         }
-        
+
         return files.filter(file => {
-            // 状态过滤
+            // Status filtering
             if (this.statusFilter !== 'all') {
                 const hasUnresolved = file.commentCount > file.resolvedCount;
                 if (this.statusFilter === 'active' && !hasUnresolved) {
@@ -1256,43 +1248,43 @@ export class CommentsTreeDataProvider implements vscode.TreeDataProvider<Comment
                     return false;
                 }
             }
-            
-            // 文本搜索
+
+            // Text search
             if (this.searchQuery) {
                 const fileName = file.relativePath.toLowerCase();
                 const filePath = file.filePath.toLowerCase();
                 return fileName.includes(this.searchQuery) || filePath.includes(this.searchQuery);
             }
-            
+
             return true;
         });
     }
-    
+
     /**
-     * 检查批注线程是否匹配搜索条件
+     * Check if comment thread matches search criteria
      */
     private async threadMatchesSearch(docUuid: string, threadId: string): Promise<boolean> {
         if (!this.searchQuery) {
             return true;
         }
-        
+
         try {
             const fileInfo = this.commentFiles.find(f => f.docUuid === docUuid);
             if (!fileInfo) {
                 return false;
             }
-            
-            const result = await this.sendWorkerMessage('load-comment-file', { 
-                filePath: this.getIndexPathForDoc(docUuid, fileInfo) 
+
+            const result = await this.sendWorkerMessage('load-comment-file', {
+                filePath: this.getIndexPathForDoc(docUuid, fileInfo)
             });
-            
+
             if (result && result.commentData) {
                 const commentData = result.commentData;
                 const commentThreads = commentData.commentThreads || [];
                 const thread = commentThreads.find((t: any) => t.id === threadId);
-                
+
                 if (thread && thread.messages) {
-                    // 搜索批注内容
+                    // Search comment content
                     for (const message of thread.messages) {
                         const text = (message.text || '').toLowerCase();
                         const author = (message.author || '').toLowerCase();
@@ -1305,27 +1297,24 @@ export class CommentsTreeDataProvider implements vscode.TreeDataProvider<Comment
         } catch (error) {
             console.error('[comments] Error checking thread search match:', error);
         }
-        
+
         return false;
     }
 
 
     /**
-     * 获取指定文件的所有批注
-     */
-    /**
-     * 获取文件的批注线程（顶级显示）
+     * Get comment threads for file (top-level display)
      */
     private async getCommentThreadsForFile(docUuid: string): Promise<CommentTreeItem[]> {
         const threads: CommentTreeItem[] = [];
-        
+
         try {
-            // 查找对应的文件信息
+            // Find corresponding file info
             const fileInfo = this.commentFiles.find(f => f.docUuid === docUuid);
             if (!fileInfo) {
                 return threads;
             }
-            
+
             let fileUri: vscode.Uri | undefined = undefined;
             try {
                 if (fileInfo.filePath && fs.existsSync(fileInfo.filePath)) {
@@ -1335,23 +1324,23 @@ export class CommentsTreeDataProvider implements vscode.TreeDataProvider<Comment
                     }
                 }
             } catch { /* ignore */ }
-            
-            // 使用worker加载批注文件详细信息
+
+            // Use worker to load comment file details
             const commentFilePath = this.getIndexPathForDoc(docUuid, fileInfo);
-            const result = await this.sendWorkerMessage('load-comment-file', { 
-                filePath: commentFilePath 
+            const result = await this.sendWorkerMessage('load-comment-file', {
+                filePath: commentFilePath
             });
-            
+
             if (result && result.commentData) {
                 const commentData = result.commentData;
                 const commentThreads = commentData.commentThreads || [];
-                
+
                 for (const thread of commentThreads) {
                     if (thread.messages && Array.isArray(thread.messages)) {
                         const lineNumber = thread.range?.start?.line || 0;
                         const isResolved = thread.status === 'resolved';
-                        
-                        // 应用状态过滤
+
+                        // Apply status filter
                         if (this.statusFilter !== 'all') {
                             if (this.statusFilter === 'active' && isResolved) {
                                 continue;
@@ -1360,8 +1349,8 @@ export class CommentsTreeDataProvider implements vscode.TreeDataProvider<Comment
                                 continue;
                             }
                         }
-                        
-                        // 应用搜索过滤
+
+                        // Apply search filter
                         if (this.searchQuery) {
                             let matchesSearch = false;
                             for (const message of thread.messages) {
@@ -1376,11 +1365,11 @@ export class CommentsTreeDataProvider implements vscode.TreeDataProvider<Comment
                                 continue;
                             }
                         }
-                        
-                        // 为每个批注线程创建一个主条目
+
+                        // Create a main entry for each comment thread
                         const statusIcon = isResolved ? '✅' : '🔄';
-                        const statusText = isResolved ? '已解决' : '活跃';
-                        const threadLabel = `${statusIcon} 第${lineNumber + 1}行 (${thread.messages.length}条消息)`;
+                        const statusText = isResolved ? vscode.l10n.t('Resolved') : vscode.l10n.t('Active');
+                        const threadLabel = `${statusIcon} ${vscode.l10n.t('Line')} ${lineNumber + 1} (${thread.messages.length}${vscode.l10n.t('messages')})`;
                         const threadItem = new CommentTreeItem(
                             threadLabel,
                             vscode.TreeItemCollapsibleState.Collapsed,
@@ -1391,25 +1380,24 @@ export class CommentsTreeDataProvider implements vscode.TreeDataProvider<Comment
                         );
                         threadItem.contextValue = 'commentThread';
                         threadItem.docUuid = docUuid;
-                        
-                        // 设置跳转命令
+
+                        // Set jump command
                         threadItem.command = {
                             command: 'andrea.commentsExplorer.openComment',
-                            title: '跳转到批注',
+                            title: vscode.l10n.t('Jump to Comment'),
                             arguments: [threadItem]
                         };
-                        
-                        // 设置图标
+                        // Set icon
                         threadItem.iconPath = new vscode.ThemeIcon(
                             isResolved ? 'check' : 'comment-discussion',
                             isResolved ? new vscode.ThemeColor('charts.green') : new vscode.ThemeColor('charts.blue')
                         );
-                        
-                        // 设置工具提示
+
+                        // Set tooltip
                         const firstMessage = thread.messages[0];
-                        const previewText = firstMessage?.text || '无内容';
-                        threadItem.tooltip = `状态: ${statusText}\n${previewText.substring(0, 100)}${previewText.length > 100 ? '...' : ''}`;
-                        
+                        const previewText = firstMessage?.text || vscode.l10n.t('no content');
+                        threadItem.tooltip = `${vscode.l10n.t('Status')}: ${statusText}\n${previewText.substring(0, 100)}${previewText.length > 100 ? '...' : ''}`;
+
                         threads.push(threadItem);
                     }
                 }
@@ -1420,20 +1408,20 @@ export class CommentsTreeDataProvider implements vscode.TreeDataProvider<Comment
 
         return threads.sort((a, b) => (a.lineNumber || 0) - (b.lineNumber || 0));
     }
-    
+
     /**
-     * 获取批注线程的消息列表
+     * Get message list for comment thread
      */
     private async getMessagesForThread(docUuid: string, threadId: string): Promise<CommentTreeItem[]> {
         const messages: CommentTreeItem[] = [];
-        
+
         try {
-            // 查找对应的文件信息
+            // Find corresponding file info
             const fileInfo = this.commentFiles.find(f => f.docUuid === docUuid);
             if (!fileInfo) {
                 return messages;
             }
-            
+
             let fileUri: vscode.Uri | undefined = undefined;
             try {
                 if (fileInfo.filePath && fs.existsSync(fileInfo.filePath)) {
@@ -1443,36 +1431,36 @@ export class CommentsTreeDataProvider implements vscode.TreeDataProvider<Comment
                     }
                 }
             } catch { /* ignore */ }
-            
-            // 使用worker加载批注文件详细信息
-            const result = await this.sendWorkerMessage('load-comment-file', { 
+
+            // Use worker to load comment file details
+            const result = await this.sendWorkerMessage('load-comment-file', {
                 filePath: this.getIndexPathForDoc(docUuid, fileInfo)
             });
-            
+
             if (result && result.commentData) {
                 const commentData = result.commentData;
                 const commentThreads = commentData.commentThreads || [];
-                
-                // 定位指定线程
+
+                // Locate specified thread
                 const targetThread = commentThreads.find((t: any) => t.id === threadId);
                 if (targetThread && Array.isArray(targetThread.messages)) {
                     const lineNumber = targetThread.range?.start?.line || 0;
                     const isResolved = targetThread.status === 'resolved';
-                    
+
                     for (let i = 0; i < targetThread.messages.length; i++) {
                         const message = targetThread.messages[i];
-                        const messageText = message.text || '无内容';
+                        const messageText = message.text || vscode.l10n.t('no content');
                         const messageDate = new Date(message.timestamp);
                         const timeAgo = this.getTimeAgo(message.timestamp);
-                        
-                        // 截断过长的批注文本
+
+                        // Truncate excessively long comment text
                         const maxLength = 60;
-                        const displayText = messageText.length > maxLength 
-                            ? messageText.substring(0, maxLength) + '...' 
+                        const displayText = messageText.length > maxLength
+                            ? messageText.substring(0, maxLength) + '...'
                             : messageText;
-                        
-                        const messageLabel = `💬 ${message.author || '未知用户'} (${timeAgo}): ${displayText}`;
-                        
+
+                        const messageLabel = `💬 ${message.author || vscode.l10n.t('Unknown user')} (${timeAgo}): ${displayText}`;
+
                         const messageItem = new CommentTreeItem(
                             messageLabel,
                             vscode.TreeItemCollapsibleState.None,
@@ -1484,31 +1472,24 @@ export class CommentsTreeDataProvider implements vscode.TreeDataProvider<Comment
                         );
                         messageItem.contextValue = 'commentMessage';
                         messageItem.docUuid = docUuid;
-                        
-                        // 设置跳转命令
+
+                        // Set jump command
                         messageItem.command = {
                             command: 'andrea.commentsExplorer.openComment',
-                            title: '跳转到批注',
+                            title: vscode.l10n.t('Jump to Comment'),
                             arguments: [messageItem]
                         };
-                        
-                        // 根据消息位置设置不同图标
+                        // Set different icons based on message position
                         if (i === 0) {
                             messageItem.iconPath = new vscode.ThemeIcon('comment', new vscode.ThemeColor('charts.blue'));
                         } else {
                             messageItem.iconPath = new vscode.ThemeIcon('reply', new vscode.ThemeColor('charts.gray'));
                         }
-                        
-                        // 丰富的tooltip信息
-                        const fullDate = messageDate.toLocaleString('zh-CN', {
-                            year: 'numeric',
-                            month: '2-digit',
-                            day: '2-digit',
-                            hour: '2-digit',
-                            minute: '2-digit'
-                        });
-                        messageItem.tooltip = `👤 作者: ${message.author || '未知用户'}\n🕒 时间: ${fullDate} (${timeAgo})\n📝 内容:\n${messageText}`;
-                        
+
+                        // Rich tooltip info
+                        const fullDate = messageDate.toLocaleString();
+                        messageItem.tooltip = `👤 ${vscode.l10n.t('Author')}: ${message.author || vscode.l10n.t('Unknown user')}\n🕒 ${vscode.l10n.t('Time')}: ${fullDate} (${timeAgo})\n📝 ${vscode.l10n.t('Content')}:\n${messageText}`;
+
                         messages.push(messageItem);
                     }
                 }
@@ -1519,38 +1500,34 @@ export class CommentsTreeDataProvider implements vscode.TreeDataProvider<Comment
 
         return messages;
     }
-    
+
     /**
-     * 获取文件的所有批注（平铺显示，保留兼容性）
+     * Get all comments for file (flat display, keep compatibility)
      */
     private async getCommentsForFile(docUuid: string): Promise<CommentTreeItem[]> {
         const comments: CommentTreeItem[] = [];
-        
+
         try {
-            // 查找对应的文件信息
+            // Find corresponding file info
             const fileInfo = this.commentFiles.find(f => f.docUuid === docUuid);
             if (!fileInfo) {
                 return comments;
             }
-            
+
             const fileUri = vscode.Uri.file(fileInfo.filePath);
-            
-            // 使用worker加载批注文件详细信息
-            const commentFilePath = this.getIndexPathForDoc(docUuid, fileInfo);
-            const result = await this.sendWorkerMessage('load-comment-file', { 
-                filePath: commentFilePath 
+
             });
-            
+
             if (result && result.commentData) {
                 const commentData = result.commentData;
                 const commentThreads = commentData.commentThreads || [];
-                
+
                 for (const thread of commentThreads) {
                     if (thread.messages && Array.isArray(thread.messages)) {
                         const lineNumber = thread.range?.start?.line || 0;
                         const isResolved = thread.status === 'resolved';
-                        
-                        // 应用状态过滤
+
+                        // Apply status filtering
                         if (this.statusFilter !== 'all') {
                             if (this.statusFilter === 'active' && isResolved) {
                                 continue;
@@ -1559,8 +1536,8 @@ export class CommentsTreeDataProvider implements vscode.TreeDataProvider<Comment
                                 continue;
                             }
                         }
-                        
-                        // 应用搜索过滤
+
+                        // Apply search filtering
                         if (this.searchQuery) {
                             let matchesSearch = false;
                             for (const message of thread.messages) {
@@ -1575,11 +1552,11 @@ export class CommentsTreeDataProvider implements vscode.TreeDataProvider<Comment
                                 continue;
                             }
                         }
-                        
-                        // 为每个批注线程创建一个主条目
+
+                        // Create a main entry for each comment thread
                         const statusIcon = isResolved ? '✅' : '🔄';
-                        const statusText = isResolved ? '已解决' : '活跃';
-                        const threadLabel = `${statusIcon} 第${lineNumber + 1}行 (${thread.messages.length}条消息)`;
+                        const statusText = isResolved ? vscode.l10n.t('Resolved') : vscode.l10n.t('Active');
+                        const threadLabel = `${statusIcon} ${vscode.l10n.t('Line')} ${lineNumber + 1} (${thread.messages.length} ${vscode.l10n.t('messages')})`;
                         const threadItem = new CommentTreeItem(
                             threadLabel,
                             vscode.TreeItemCollapsibleState.Collapsed,
@@ -1590,35 +1567,35 @@ export class CommentsTreeDataProvider implements vscode.TreeDataProvider<Comment
                         );
                         threadItem.contextValue = 'commentThread';
                         threadItem.docUuid = docUuid;
-                        
-                        // 设置图标
+
+                        // Set icon
                         threadItem.iconPath = new vscode.ThemeIcon(
                             isResolved ? 'check' : 'comment',
                             isResolved ? new vscode.ThemeColor('charts.green') : new vscode.ThemeColor('charts.blue')
                         );
-                        
-                        // 设置工具提示
+
+                        // Set tooltip
                         const firstMessage = thread.messages[0];
-                        const previewText = firstMessage?.text || '无内容';
+                        const previewText = firstMessage?.text || vscode.l10n.t('no content');
                         threadItem.tooltip = `${previewText.substring(0, 100)}${previewText.length > 100 ? '...' : ''}`;
-                        
+
                         comments.push(threadItem);
-                        
-                        // 为每条消息创建子条目
+
+                        // Create child entries for each message
                         for (let i = 0; i < thread.messages.length; i++) {
                             const message = thread.messages[i];
-                            const messageText = message.text || '无内容';
+                            const messageText = message.text || vscode.l10n.t('no content');
                             const messageDate = new Date(message.timestamp);
                             const timeAgo = this.getTimeAgo(message.timestamp);
-                            
-                            // 截断过长的批注文本
+
+                            // Truncate excessively long comment text
                             const maxLength = 60;
-                            const displayText = messageText.length > maxLength 
-                                ? messageText.substring(0, maxLength) + '...' 
+                            const displayText = messageText.length > maxLength
+                                ? messageText.substring(0, maxLength) + '...'
                                 : messageText;
-                            
-                            const messageLabel = `💬 ${message.author || '未知用户'} (${timeAgo}): ${displayText}`;
-                            
+
+                            const messageLabel = `💬 ${message.author || vscode.l10n.t('Unknown user')} (${timeAgo}): ${displayText}`;
+
                             const messageItem = new CommentTreeItem(
                                 messageLabel,
                                 vscode.TreeItemCollapsibleState.None,
@@ -1630,24 +1607,24 @@ export class CommentsTreeDataProvider implements vscode.TreeDataProvider<Comment
                             );
                             messageItem.contextValue = 'commentMessage';
                             messageItem.docUuid = docUuid;
-                            
-                            // 根据消息位置设置不同图标
+
+                            // Set different icons based on message position
                             if (i === 0) {
                                 messageItem.iconPath = new vscode.ThemeIcon('comment', new vscode.ThemeColor('charts.blue'));
                             } else {
                                 messageItem.iconPath = new vscode.ThemeIcon('reply', new vscode.ThemeColor('charts.gray'));
                             }
-                            
-                            // 丰富的tooltip信息
-                            const fullDate = messageDate.toLocaleString('zh-CN', {
+
+                            // Rich tooltip info
+                            const fullDate = messageDate.toLocaleString('en-US', {
                                 year: 'numeric',
                                 month: '2-digit',
                                 day: '2-digit',
                                 hour: '2-digit',
                                 minute: '2-digit'
                             });
-                            messageItem.tooltip = `👤 作者: ${message.author || '未知用户'}\n🕒 时间: ${fullDate} (${timeAgo})\n📝 内容:\n${messageText}`;
-                            
+                            messageItem.tooltip = `👤 ${vscode.l10n.t('Author')}: ${message.author || vscode.l10n.t('Unknown user')}\n🕒 ${vscode.l10n.t('Time')}: ${fullDate} (${timeAgo})\n📝 ${vscode.l10n.t('Content')}:\n${messageText}`;
+
                             comments.push(messageItem);
                         }
                     }
@@ -1661,7 +1638,7 @@ export class CommentsTreeDataProvider implements vscode.TreeDataProvider<Comment
     }
 
     /**
-     * 加载批注文件
+     * Load comment file
      */
     private async loadCommentFile(commentFileUri: vscode.Uri): Promise<any> {
         try {
@@ -1676,7 +1653,7 @@ export class CommentsTreeDataProvider implements vscode.TreeDataProvider<Comment
 }
 
 /**
- * 注册批注TreeView
+ * Register comments TreeView
  */
 export function registerCommentsTreeView(context: vscode.ExtensionContext) {
     const provider = new CommentsTreeDataProvider();
@@ -1685,7 +1662,7 @@ export function registerCommentsTreeView(context: vscode.ExtensionContext) {
         showCollapseAll: true
     });
 
-    // 注册跳转命令
+    // Register jump command
     const openCommentCommand = vscode.commands.registerCommand(
         'andrea.commentsExplorer.openComment',
         async (item: CommentTreeItem) => {
@@ -1693,7 +1670,7 @@ export function registerCommentsTreeView(context: vscode.ExtensionContext) {
             let fileUri = item.fileUri;
             let lineNumber = item.lineNumber ?? 0;
 
-            // 若文件路径缺失或不存在，尝试按 docUuid 解析一次
+            // If file path is missing or does not exist, try to resolve by docUuid once
             const notExists = !fileUri || !fileUri.fsPath || !fs.existsSync(fileUri.fsPath);
             let isDirectory = false;
             try { if (fileUri && fs.existsSync(fileUri.fsPath)) { isDirectory = fs.statSync(fileUri.fsPath).isDirectory(); } } catch { /* ignore */ }
@@ -1703,7 +1680,7 @@ export function registerCommentsTreeView(context: vscode.ExtensionContext) {
                     const uri = await provider.resolveDocUri(item.docUuid);
                     if (uri) {
                         fileUri = uri;
-                        // 修正缓存（若能找到对应 fileInfo）
+                        // Fix cache (if corresponding fileInfo can be found)
                         const fi = (provider as any).commentFiles?.find?.((f: any) => f.docUuid === item.docUuid);
                         if (fi) { fi.filePath = uri.fsPath; }
                     }
@@ -1719,21 +1696,21 @@ export function registerCommentsTreeView(context: vscode.ExtensionContext) {
                     editor.revealRange(new vscode.Range(position, position), vscode.TextEditorRevealType.InCenter);
                     vscode.commands.executeCommand('workbench.action.focusCommentsPanel');
                 } catch (error) {
-                    vscode.window.showErrorMessage(`无法跳转到批注: ${error}`);
+                    vscode.window.showErrorMessage(`${vscode.l10n.t('Unable to jump to comment')}: ${error}`);
                 }
             } else {
-                vscode.window.showWarningMessage('未能解析该批注对应的文件路径（可能尚未被追踪或已移动）。');
+                vscode.window.showWarningMessage(vscode.l10n.t('Failed to resolve file path for this comment (may not be tracked yet or has been moved).'));
             }
         }
     );
 
-    // 注册刷新命令
+    // Register refresh command
     const refreshCommand = vscode.commands.registerCommand(
         'andrea.commentsExplorer.refresh',
         () => provider.refresh()
     );
 
-    // 注册切换批注状态命令
+    // Register toggle comment status command
     const toggleStatusCommand = vscode.commands.registerCommand('andrea.commentsExplorer.toggleStatus',
         async (item: CommentTreeItem) => {
             if (item && item.contextValue === 'commentThread' && item.docUuid && item.commentId) {
@@ -1742,11 +1719,11 @@ export function registerCommentsTreeView(context: vscode.ExtensionContext) {
         }
     );
 
-    // 注册：对“文件/文档项”执行整文档迁移
+    // Register: Perform full document migration for "file/document items"
     const rebindFileToDocumentCommand = vscode.commands.registerCommand('andrea.commentsExplorer.rebindFileToDocument',
         async (item: CommentTreeItem) => {
             if (!item || item.contextValue !== 'commentFile' || !item.docUuid) {
-                vscode.window.showWarningMessage('请在含批注的文件项上执行此操作。');
+                vscode.window.showWarningMessage(vscode.l10n.t('Please perform this operation on a file item with comments.'));
                 return;
             }
 
@@ -1755,7 +1732,7 @@ export function registerCommentsTreeView(context: vscode.ExtensionContext) {
                     canSelectFiles: true,
                     canSelectFolders: false,
                     canSelectMany: false,
-                    title: '选择要迁移到的目标文档',
+                    title: vscode.l10n.t('Select target document to migrate to'),
                     filters: {
                         'Text/Markdown': ['md', 'txt', 'markdown'],
                         'All Files': ['*']
@@ -1767,7 +1744,7 @@ export function registerCommentsTreeView(context: vscode.ExtensionContext) {
                 const targetDoc = await vscode.workspace.openTextDocument(targetUri);
                 let newDocUuid = getDocUuidForDocument(targetDoc);
 
-                // 若未被追踪，尝试主动登记到文件追踪数据库
+                // If not tracked, attempt to actively register to file tracking database
                 if (!newDocUuid) {
                     try {
                         const tracker = getFileTracker();
@@ -1777,91 +1754,91 @@ export function registerCommentsTreeView(context: vscode.ExtensionContext) {
                 }
 
                 if (!newDocUuid) {
-                    vscode.window.showErrorMessage('无法为目标文档取得 UUID（是否已被文件追踪器忽略？）');
+                    vscode.window.showErrorMessage(vscode.l10n.t('Unable to obtain UUID for target document (has it been ignored by the file tracker?)'));
                     return;
                 }
 
                 if (newDocUuid === item.docUuid) {
-                    vscode.window.showInformationMessage('目标与当前文档相同，无需迁移。');
+                    vscode.window.showInformationMessage(vscode.l10n.t('Target is same as current document, no migration needed.'));
                     return;
                 }
 
                 const res = await rebindAllThreadsToDocument(item.docUuid, newDocUuid);
                 if (res.success) {
-                    vscode.window.showInformationMessage(`已将该文档的 ${res.moved} 条批注迁移到新文档。`);
+                    vscode.window.showInformationMessage(vscode.l10n.t('Successfully migrated {0} comments from this document to the new one.', res.moved));
                     provider.refresh();
                 } else {
-                    vscode.window.showWarningMessage('批注迁移未完成。');
+                    vscode.window.showWarningMessage(vscode.l10n.t('Comment migration incomplete.'));
                 }
             } catch (err: any) {
-                vscode.window.showErrorMessage(`迁移失败: ${err?.message || String(err)}`);
+                vscode.window.showErrorMessage(`${vscode.l10n.t('Migration failed')}: ${err?.message || String(err)}`);
             }
         }
     );
 
-    // 注册搜索命令
+    // Register search command
     const searchCommand = vscode.commands.registerCommand('andrea.commentsExplorer.search',
         async () => {
             const query = await vscode.window.showInputBox({
-                prompt: '搜索批注内容、作者或文件名',
-                placeHolder: '输入搜索关键词...',
+                prompt: vscode.l10n.t('Search comment content, author or file name'),
+                placeHolder: vscode.l10n.t('Enter search keywords...'),
                 value: provider.getFilterStatus().searchQuery
             });
-            
+
             if (query !== undefined) {
                 provider.setSearchQuery(query);
                 if (query) {
-                    vscode.window.showInformationMessage(`搜索: "${query}"`);
+                    vscode.window.showInformationMessage(`${vscode.l10n.t('Searching')}: "${query}"`);
                 } else {
-                    vscode.window.showInformationMessage('已清除搜索条件');
+                    vscode.window.showInformationMessage(vscode.l10n.t('Search filter cleared'));
                 }
             }
         }
     );
 
-    // 注册状态过滤命令
+    // Register status filter command
     const filterByStatusCommand = vscode.commands.registerCommand('andrea.commentsExplorer.filterByStatus',
         async () => {
             const options = [
-                { label: '$(list-unordered) 显示全部', value: 'all' as const },
-                { label: '$(circle-outline) 仅显示活跃批注', value: 'active' as const },
-                { label: '$(check) 仅显示已解决批注', value: 'resolved' as const }
+                { label: `$(list-unordered) ${vscode.l10n.t('Show All')}`, value: 'all' as const },
+                { label: `$(circle-outline) ${vscode.l10n.t('Show Active Only')}`, value: 'active' as const },
+                { label: `$(check) ${vscode.l10n.t('Show Resolved Only')}`, value: 'resolved' as const }
             ];
-            
+
             const selected = await vscode.window.showQuickPick(options, {
-                placeHolder: '选择要显示的批注状态'
+                placeHolder: vscode.l10n.t('Select comment status to display')
             });
-            
+
             if (selected) {
                 provider.setStatusFilter(selected.value);
-                const statusText = selected.value === 'all' ? '全部' : 
-                                 selected.value === 'active' ? '活跃' : '已解决';
-                vscode.window.showInformationMessage(`过滤条件: ${statusText}批注`);
+                const statusText = selected.value === 'all' ? vscode.l10n.t('All') :
+                                 selected.value === 'active' ? vscode.l10n.t('Active') : vscode.l10n.t('Resolved');
+                vscode.window.showInformationMessage(`${vscode.l10n.t('Filter terms')}: ${statusText} ${vscode.l10n.t('comments')}`);
             }
         }
     );
 
-    // 注册清除过滤命令
+    // Register clear filter command
     const clearFilterCommand = vscode.commands.registerCommand('andrea.commentsExplorer.clearFilter',
         () => {
             provider.clearFilters();
-            vscode.window.showInformationMessage('已清除所有过滤条件');
+            vscode.window.showInformationMessage(vscode.l10n.t('All filter terms cleared'));
         }
     );
 
-    // 注册导出命令
+    // Register export command
     const exportCommentsCommand = vscode.commands.registerCommand('andrea.commentsExplorer.exportComments',
         async () => {
             const options = [
-                { label: '$(markdown) Markdown格式', value: 'markdown' },
-                { label: '$(json) JSON格式', value: 'json' },
-                { label: '$(file-text) 纯文本格式', value: 'txt' }
+                { label: `$(markdown) ${vscode.l10n.t('Markdown Format')}`, value: 'markdown' },
+                { label: `$(json) ${vscode.l10n.t('JSON Format')}`, value: 'json' },
+                { label: `$(file-text) ${vscode.l10n.t('Plain Text Format')}`, value: 'txt' }
             ];
-            
+
             const selected = await vscode.window.showQuickPick(options, {
-                placeHolder: '选择导出格式'
+                placeHolder: vscode.l10n.t('Select export format')
             });
-            
+
             if (selected) {
                 await provider.exportComments(selected.value as 'markdown' | 'json' | 'txt');
             }
@@ -1877,8 +1854,8 @@ export function registerCommentsTreeView(context: vscode.ExtensionContext) {
     );
 
     context.subscriptions.push(
-        treeView, 
-        openCommentCommand, 
+        treeView,
+        openCommentCommand,
         refreshCommand,
         toggleStatusCommand,
         rebindFileToDocumentCommand,
@@ -1890,6 +1867,6 @@ export function registerCommentsTreeView(context: vscode.ExtensionContext) {
         exportToJsonCommand,
         provider
     );
-    
+
     return provider;
 }

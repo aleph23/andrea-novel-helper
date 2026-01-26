@@ -40,7 +40,7 @@ class DocRoleTreeItem extends vscode.TreeItem {
 			this.tooltip = buildRoleMarkdown(node.role);
 			this.command = {
 				command: 'AndreaNovelHelper.openDocRoleDefinition',
-				title: 'Open Role Definition',
+				title: vscode.l10n.t('Open Role Definition'),
 				arguments: [node.role]
 			};
 			// If configuration allows and the role provides an svg field, prioritize using that svg as the icon
@@ -126,7 +126,7 @@ class DocRoleTreeItem extends vscode.TreeItem {
 	static label(n: AnyNode) {
 		if (n.kind === 'role') { return n.role.name; }
 		if (n.kind === 'detail') { return labelForRoleKey(n.key); }
-		if (n.kind === 'specialRoot') { return 'Vocabulary / Sensitive Words / Regular Expressions'; }
+		if (n.kind === 'specialRoot') { return vscode.l10n.t('Vocabulary / Sensitive Words / Regular Expressions'); }
 		return n.key;
 	}
 	static state(n: AnyNode) {
@@ -206,23 +206,23 @@ class DocRolesProvider implements vscode.TreeDataProvider<AnyNode> {
 			let isObject = false;
 
 			if (v === null || v === undefined) {
-				full = 'Not set';
+				full = vscode.l10n.t('Not set');
 			} else if (typeof v === 'string') {
 				full = v;
 			} else if (Array.isArray(v)) {
 				if (v.length === 0) {
-					full = 'Empty array';
+					full = vscode.l10n.t('Empty array');
 				} else {
-					full = `Array[${v.length}]`;
+					full = vscode.l10n.t('Array[{0}]', v.length);
 					isObject = true;
 				}
 			} else if (typeof v === 'object') {
 				try {
 					const keys = Object.keys(v);
 					if (keys.length === 0) {
-						full = 'Empty object';
+						full = vscode.l10n.t('Empty object');
 					} else {
-						full = `Object{${keys.length} properties}`;
+						full = vscode.l10n.t('Object{{0} properties}', keys.length);
 						isObject = true;
 					}
 				} catch {
@@ -263,23 +263,23 @@ class DocRolesProvider implements vscode.TreeDataProvider<AnyNode> {
 			let isObject = false;
 
 			if (v === null || v === undefined) {
-				full = 'Not set';
+				full = vscode.l10n.t('Not set');
 			} else if (typeof v === 'string') {
 				full = v;
 			} else if (Array.isArray(v)) {
 				if (v.length === 0) {
-					full = 'Empty array';
+					full = vscode.l10n.t('Empty array');
 				} else {
-					full = `Array[${v.length}]`;
+					full = vscode.l10n.t('Array[{0}]', v.length);
 					isObject = true;
 				}
 			} else if (typeof v === 'object') {
 				try {
 					const keys = Object.keys(v);
 					if (keys.length === 0) {
-						full = 'Empty object';
+						full = vscode.l10n.t('Empty object');
 					} else {
-						full = `Object{${keys.length} properties}`;
+						full = vscode.l10n.t('Object{{0} properties}', keys.length);
 						isObject = true;
 					}
 				} catch {
@@ -314,7 +314,7 @@ class DocRolesProvider implements vscode.TreeDataProvider<AnyNode> {
 				children.push(childNode);
 			});
 		} else if (typeof objectValue === 'object' && objectValue !== null) {
-			// 处理对象 Processing Object
+			// Processing Object
 			Object.entries(objectValue).forEach(([key, value]) => {
 				const formattedValue = formatFieldValue(value);
 				const childNode: DetailNode = {

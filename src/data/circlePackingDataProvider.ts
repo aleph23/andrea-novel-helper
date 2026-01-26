@@ -1,6 +1,6 @@
 /**
- * Circle Packing 可视化数据提供者
- * 负责从后端系统获取角色引用数据和文件时间线数据
+ * Circle Packing visualization data provider
+ * Responsible for fetching role reference data and file timeline data from the backend system
  */
 
 import * as vscode from 'vscode';
@@ -10,51 +10,51 @@ import { getDocsUsingRoleKey } from '../context/roleUsageStore';
 import type { WordCountProvider } from '../Provider/view/wordCountProvider';
 
 /**
- * 前端数据格式：与 webview 的 dataSchema.ts 保持一致
+ * Frontend data format: consistent with webview's dataSchema.ts
  */
 export interface TimeSeriesDataPoint {
-    timestamp: string | number;  // 时间戳或章节标识
-    value: number;               // 数值
-    label?: string;              // 自定义标签（可选）
+    timestamp: string | number;  // Timestamp or chapter identifier
+    value: number;               // Numeric value
+    label?: string;              // Custom label (optional)
 }
 
 export interface BaseItem {
-    id: string;          // 唯一标识符
-    label: string;       // 显示名称
-    count: number;       // 引用次数/权重值
-    group?: string;      // 分组类别（可选）
-    color?: string;      // 自定义颜色（可选）
-    metadata?: Record<string, any>; // 扩展元数据（可选）
+    id: string;          // Unique identifier
+    label: string;       // Display name
+    count: number;       // Reference count/weight value
+    group?: string;      // Group category (optional)
+    color?: string;      // Custom color (optional)
+    metadata?: Record<string, any>; // Extended metadata (optional)
 }
 
 export interface CompleteItem extends BaseItem {
-    timeSeriesData?: TimeSeriesDataPoint[]; // 时间序列数据（可选）
+    timeSeriesData?: TimeSeriesDataPoint[]; // Time series data (optional)
 }
 
 export interface DatasetConfig {
-    title: string;                 // 数据集标题
-    description?: string;          // 数据集描述（可选）
-    items: CompleteItem[];         // 数据项列表
-    timeSeriesConfig?: {           // 时间序列配置（可选）
-        label: string;             // 轴标签
-        unit?: string;             // 单位
-        startTime?: string | number; // 起始时间
-        endTime?: string | number;   // 结束时间
+    title: string;                 // Dataset title
+    description?: string;          // Dataset description (optional)
+    items: CompleteItem[];         // List of data items
+    timeSeriesConfig?: {           // Time series configuration (optional)
+        label: string;             // Axis label
+        unit?: string;             // Unit
+        startTime?: string | number; // Start time
+        endTime?: string | number;   // End time
     };
 }
 
 /**
- * 文件信息接口（从字数统计树视图获取）
+ * File information interface (from word count tree view)
  */
 interface FileInfo {
-    fsPath: string;      // 文件路径
-    label: string;       // 显示名称
-    order: number;       // 排序序号
+    fsPath: string;      // File path
+    label: string;       // Display name
+    order: number;       // Sorting order
     uri: vscode.Uri;     // URI
 }
 
 /**
- * Circle Packing 数据提供者
+ * Circle Packing data provider
  */
 export class CirclePackingDataProvider {
     constructor(
@@ -63,38 +63,38 @@ export class CirclePackingDataProvider {
     ) {}
 
     /**
-     * 获取角色引用数据集
-     * 包含每个角色的总引用次数和在各文件中的时间线数据
-     * 使用分批处理避免阻塞主线程
+     * Get role reference dataset
+     * Contains total references for each role and timeline data across files
+     * Uses batch processing to avoid blocking the main thread
      */
     async getRoleReferenceDataset(): Promise<DatasetConfig> {
         const items: CompleteItem[] = [];
         const files = await this.getOrderedFiles();
 
-        // 分批处理角色,每批处理后让出控制权
-        const BATCH_SIZE = 50; // 每批处理50个角色
+        // Batch process roles, yield control after each batch
+        const BATCH_SIZE = 50; // Process 50 roles per batch
         const totalRoles = this.roles.length;
 
         for (let i = 0; i < totalRoles; i += BATCH_SIZE) {
             const batch = this.roles.slice(i, Math.min(i + BATCH_SIZE, totalRoles));
-            
-            // 处理当前批次
+
+            // Process current batch
             for (const role of batch) {
                 const roleKey = this.getRoleKey(role);
                 const docs = getDocsUsingRoleKey(roleKey);
-                
-                // 计算总引用次数
+
+                // Calculate total reference count
                 const totalCount = docs.reduce((sum, doc) => {
                     const roleEntry = doc.roles.find(r => r.key === roleKey);
                     return sum + (roleEntry?.occurrences || 0);
                 }, 0);
 
-                // 如果没有引用，跳过该角色
+                // If no references, skip this role
                 if (totalCount === 0) {
                     continue;
                 }
 
-                // 生成时间序列数据（按文件顺序）
+                // Generate time series data (in file order)
                 const timeSeriesData: TimeSeriesDataPoint[] = [];
                 const filePathMap = new Map(files.map(f => [f.fsPath, f]));
 
@@ -114,7 +114,7 @@ export class CirclePackingDataProvider {
                     id: roleKey,
                     label: role.name,
                     count: totalCount,
-                    group: role.type || '未分类',
+                    group: role.type || vscode.l10n.t('Uncategorized'),
                     color: role.color,
                     metadata: {
                         type: role.type,
@@ -125,22 +125,22 @@ export class CirclePackingDataProvider {
                 });
             }
 
-            // 每批处理完后让出控制权,避免阻塞
+            // Yield control after each batch to avoid blocking
             if (i + BATCH_SIZE < totalRoles) {
                 await new Promise(resolve => setImmediate(resolve));
             }
         }
 
-        // 按总引用次数降序排序
+        // Sort by total reference count descending
         items.sort((a, b) => b.count - a.count);
 
         return {
-            title: '角色引用分析',
-            description: '各角色在不同章节中的出现次数统计',
+            title: vscode.l10n.t('Role Reference Analysis'),
+            description: vscode.l10n.t('Occurrence statistics of roles in different chapters'),
             items,
             timeSeriesConfig: {
-                label: '章节顺序',
-                unit: '次',
+                label: vscode.l10n.t('Chapter Order'),
+                unit: vscode.l10n.t('Times'),
                 startTime: files[0]?.order || 0,
                 endTime: files[files.length - 1]?.order || 0
             }
@@ -148,27 +148,27 @@ export class CirclePackingDataProvider {
     }
 
     /**
-     * 从字数统计树视图获取有序的文件列表
+     * Get ordered file list from word count tree view
      */
     private async getOrderedFiles(): Promise<FileInfo[]> {
         const files: FileInfo[] = [];
         const workspaceFolder = vscode.workspace.workspaceFolders?.[0];
-        
+
         if (!workspaceFolder) {
             return files;
         }
 
-        // 获取根目录的子项
+        // Get children of root directory
         const rootItems = await this.wordCountProvider.getChildren();
-        
-        // 递归收集所有文件
+
+        // Recursively collect all files
         await this.collectFilesRecursively(rootItems, files, 0);
 
         return files;
     }
 
     /**
-     * 递归收集文件并分配顺序号
+     * Recursively collect files and assign order numbers
      */
     private async collectFilesRecursively(
         items: any[],
@@ -179,23 +179,23 @@ export class CirclePackingDataProvider {
         const workspaceFolder = vscode.workspace.workspaceFolders?.[0];
 
         for (const item of items) {
-            // 跳过新建节点
+            // Skip new node
             if (item.id?.includes('__newFile__') || item.id?.includes('__newFolder__')) {
                 continue;
             }
 
-            // 如果是文件（无子项）
+            // If it's a file (no children)
             if (item.collapsibleState === vscode.TreeItemCollapsibleState.None) {
-                // 生成相对于工作区的路径作为 label
+                // Generate path relative to workspace as label
                 let label: string;
                 if (workspaceFolder && item.resourceUri) {
                     const relativePath = path.relative(workspaceFolder.uri.fsPath, item.resourceUri.fsPath);
-                    // 统一使用正斜杠
+                    // Unified use of forward slashes
                     label = relativePath.replace(/\\/g, '/');
                 } else {
-                    // 回退到使用 item.label
-                    label = typeof item.label === 'string' 
-                        ? item.label.replace(/^\[\d+\]\s*/, '') // 移除序号前缀
+                    // Fallback to item.label
+                    label = typeof item.label === 'string'
+                        ? item.label.replace(/^\[\d+\]\s*/, '') // Remove order prefix
                         : String(item.label);
                 }
 
@@ -205,8 +205,8 @@ export class CirclePackingDataProvider {
                     order: currentOrder++,
                     uri: item.resourceUri
                 });
-            } 
-            // 如果是文件夹，递归获取子项
+            }
+            // If it's a folder, recursively get children
             else if (item.collapsibleState !== undefined) {
                 const children = await this.wordCountProvider.getChildren(item);
                 currentOrder = await this.collectFilesRecursively(children, files, currentOrder);
@@ -217,7 +217,7 @@ export class CirclePackingDataProvider {
     }
 
     /**
-     * 获取角色的唯一键（与 roleUsageStore 保持一致）
+     * Get unique key for role (consistent with roleUsageStore)
      */
     private getRoleKey(role: Role): string {
         if (role.uuid) {
@@ -228,8 +228,8 @@ export class CirclePackingDataProvider {
     }
 
     /**
-     * 获取文件时间线数据（按字数统计视图的排序）
-     * 返回文件列表及其在时间线上的位置
+     * Get file timeline data (sorted by word count view)
+     * Returns file list and their positions on the timeline
      */
     async getFileTimelineData(): Promise<{
         files: Array<{
@@ -242,7 +242,7 @@ export class CirclePackingDataProvider {
     }> {
         const files = await this.getOrderedFiles();
         const result = files.map(f => {
-            // 尝试从 wordCountProvider 的 itemsById 中获取字数
+            // Try to get word count from wordCountProvider's itemsById
             const item = (this.wordCountProvider as any).itemsById?.get(f.fsPath);
             const wordCount = item?.stats?.total || 0;
 
@@ -261,7 +261,7 @@ export class CirclePackingDataProvider {
     }
 
     /**
-     * 获取完整数据集（包含角色引用和文件时间线）
+     * Get complete dataset (contains role references and file timeline)
      */
     async getCompleteDataset(): Promise<{
         roleReferences: DatasetConfig;
@@ -287,7 +287,7 @@ export class CirclePackingDataProvider {
     }
 
     /**
-     * 导出为 JSON 格式（供调试或导出使用）
+     * Export to JSON format (for debugging or export use)
      */
     async exportToJson(): Promise<string> {
         const data = await this.getCompleteDataset();
@@ -296,7 +296,7 @@ export class CirclePackingDataProvider {
 }
 
 /**
- * 创建数据提供者实例
+ * Create data provider instance
  */
 export function createCirclePackingDataProvider(
     roles: Role[],

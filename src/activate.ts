@@ -637,7 +637,7 @@ export async function activate(context: vscode.ExtensionContext) {
         // remove the original simplified watcher here to avoid duplicate triggers of loadRoles / _onDidChangeRoles causing double scans and event jitter.
         // If a streamlined mode independent of package manager is needed in the future, it can be restored with a setting toggle.
 
-        // First activation: force full refresh (clear cache) then do asynchronous batch scan, avoid potential初次缺失 caused by legacy cache/filtering
+        // First activation: force full refresh (clear cache) then do asynchronous batch scan, avoid potential initial missing data caused by legacy cache/filtering
         loadRoles(true); // Don't block activation; internal batches still trigger _onDidChangeRoles / completion event asynchronously
         initAutomaton();
 
@@ -859,7 +859,7 @@ export async function activate(context: vscode.ExtensionContext) {
 
                     vscode.window.showInformationMessage('Data statistics output to console (Developer Tools)');
                 } catch (error) {
-                    vscode.window.showErrorMessage(`输出数据统计失败: ${error}`);
+                    vscode.window.showErrorMessage(`Failed to export data statistics: ${error}`);
                     console.error('[CirclePacking] Failed to print stats:', error);
                 }
             })
@@ -1596,7 +1596,7 @@ function registerWordCountContextCommands(context: vscode.ExtensionContext, prov
             if (idx !== undefined) {
                 vscode.window.showInformationMessage(`Index ${idx} generated for ${path.basename(p)}`);
             } else {
-                vscode.window.showWarningMessage('未在名称中找到数字，未生成索引');
+                vscode.window.showWarningMessage('Number not found in name, index not generated');
             }
             provider.refresh();
         }),

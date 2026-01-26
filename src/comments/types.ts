@@ -4,7 +4,7 @@
  * @LastEditors: AndreaFrederica andreafrederica@outlook.com
  * @LastEditTime: 2025-09-12 09:26:34
  * @FilePath: \andrea-novel-helper\src\comments\types.ts
- * @Description: 这是默认设置,请设置`customMade`, 打开koroFileHeader查看配置 进行设置: https://github.com/OBKoro1/koro1FileHeader/wiki/%E9%85%8D%E7%BD%AE
+ * @Description:This is the default setting, please set `customMade`, Open the koro file header to view the configuration Make settings: https://github.com/OBKoro1/koro1FileHeader/wiki/%E9%85%8D%E7%BD%AE
  */
 import * as vscode from 'vscode';
 
@@ -17,39 +17,39 @@ export interface CommentMessage {
   createdAt: number; // epoch ms
 }
 
-// 支持多行范围的锚点
+// Anchor supporting multi-line ranges
 export interface CommentAnchor {
-  // 支持多个范围，实现多对一关系
+  // Support multiple ranges to achieve a many-to-one relationship
   ranges: { start: { line: number; ch: number }; end: { line: number; ch: number } }[];
   // Paragraph helper indices (best-effort)
   para?: { startIndex: number; endIndex: number }[];
-  // Raw selected text at creation time (用于精确重定位)
+  // Raw selected text at creation time (used for precise relocation)
   selTexts: string[];
   // Context window around selection for fuzzy rebind
   contexts: { before: string; after: string }[];
 }
 
-// 新的批注数据结构，支持独立文件存储
+// New comment data structure, supports independent file storage
 export interface CommentThreadData {
   id: string;
   status: CommentStatus;
   createdAt: number;
   updatedAt: number;
-  docUuid: string; // 关联的文档UUID
+  docUuid: string; // Associated document UUID
   anchor: CommentAnchor;
-  // 批注内容现在存储在独立的MD文件中
-  contentFile: string; // MD文件的相对路径
+  // Comment content is now stored in independent MD files
+  contentFile: string; // Relative path to the MD file
   messages: CommentMessage[];
 }
 
-// 文档级别的批注索引
+// Document-level comment index
 export interface CommentDocumentIndex {
   version: string;
   docUuid: string;
-  threadIds: string[]; // 该文档关联的批注ID列表
+  threadIds: string[]; // List of comment IDs associated with this document
 }
 
-// 独立的批注元数据文件
+// Independent comment metadata file
 export interface CommentMetadata {
   version: string;
   id: string;
@@ -58,9 +58,9 @@ export interface CommentMetadata {
   updatedAt: number;
   docUuid: string;
   anchor: CommentAnchor;
-  contentFile: string; // 对应的MD文件名
+  contentFile: string; // Corresponding MD file name
   messages: CommentMessage[];
-  deleted?: boolean; // 软删除标记，true表示已删除
+  deleted?: boolean; // Soft delete flag, true means deleted
 }
 
 export function rangeToVSCodeRange(r: { start: { line: number; ch: number }; end: { line: number; ch: number } }): vscode.Range {
@@ -73,4 +73,3 @@ export function vscodeRangeToAnchorRange(r: vscode.Range): CommentAnchor['ranges
     end: { line: r.end.line, ch: r.end.character },
   };
 }
-

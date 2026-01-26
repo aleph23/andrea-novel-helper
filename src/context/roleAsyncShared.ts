@@ -10,9 +10,9 @@ export function invalidateRoleMatch(doc: vscode.TextDocument) {
 }
 
 /**
- * 获取角色匹配（异步 AC）
- * @param doc 文档
- * @param preText 可选：已获取的全文，避免重复 doc.getText()
+ * Get role matches (Asynchronous AC)
+ * @param doc Document
+ * @param preText Optional: already fetched full text to avoid duplicate doc.getText()
  */
 export function getRoleMatches(doc: vscode.TextDocument, preText?: string): Promise<RoleMatch[]> {
   const key = doc.uri.fsPath;
@@ -32,7 +32,7 @@ export function clearRoleMatchCacheForClosedDocs(openPaths: Set<string>) {
   }
 }
 
-// 清空所有文档的匹配缓存（例如角色库发生变化后需要强制重算）
+// Clear matching cache for all documents (e.g. after role library changes to force recalculation)
 export function clearAllRoleMatchCache() {
   cache.clear();
 }

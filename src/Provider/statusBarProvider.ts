@@ -5,7 +5,7 @@ import { WordCountProvider } from './view/wordCountProvider';
 import { WebDAVSyncStatusManager, WebDAVSyncStatusChangeEvent } from '../sync/webdavSyncStatusManager';
 
 /**
- * 状态栏提供器 - 显示当前文档的写作统计
+ * Status Bar Provider - Displays writing statistics for the current document
  */
 export class StatusBarProvider {
     private statusBarItem: vscode.StatusBarItem;
@@ -18,59 +18,59 @@ export class StatusBarProvider {
     constructor(wordCountProvider: WordCountProvider) {
         this.wordCountProvider = wordCountProvider;
         this.statusBarItem = vscode.window.createStatusBarItem(
-            'andrea.writingStats', // 唯一ID
-            vscode.StatusBarAlignment.Left, 
-            100 // 优先级，数字越大越靠左
-        );
-        this.statusBarItem.name = '写作统计';
-        this.statusBarItem.command = 'AndreaNovelHelper.showCurrentFileStats';
-        this.statusBarItem.tooltip = '点击查看详细写作统计';
-        
-        // 创建WebDAV同步状态栏项
-        this.webdavStatusBarItem = vscode.window.createStatusBarItem(
-            'andrea.webdavSync', // 唯一ID
+            'andrea.writingStats', // Unique ID
             vscode.StatusBarAlignment.Left,
-            99 // 优先级比写作统计稍低
+            100 // Priority, larger number means more to the left
         );
-        this.webdavStatusBarItem.name = 'WebDAV同步';
+        this.statusBarItem.name = vscode.l10n.t('Writing Statistics');
+        this.statusBarItem.command = 'AndreaNovelHelper.showCurrentFileStats';
+        this.statusBarItem.tooltip = vscode.l10n.t('Click to view detailed writing statistics');
+
+        // Create WebDAV sync status bar item
+        this.webdavStatusBarItem = vscode.window.createStatusBarItem(
+            'andrea.webdavSync', // Unique ID
+            vscode.StatusBarAlignment.Left,
+            99 // Slightly lower priority than writing stats
+        );
+        this.webdavStatusBarItem.name = vscode.l10n.t('WebDAV Sync');
         this.webdavStatusBarItem.command = 'andrea.webdav.syncNow';
-        this.webdavStatusBarItem.tooltip = '点击开始WebDAV同步';
-        
-        // 获取同步状态管理器实例
+        this.webdavStatusBarItem.tooltip = vscode.l10n.t('Click to start WebDAV sync');
+
+        // Get WebDAV sync status manager instance
         this.webdavSyncStatusManager = WebDAVSyncStatusManager.getInstance();
     }
 
     /**
-     * 激活状态栏
+     * Activate status bar
      */
     activate(context: vscode.ExtensionContext): void {
         context.subscriptions.push(this.statusBarItem);
         context.subscriptions.push(this.webdavStatusBarItem);
-        
-        // 监听编辑器切换
+
+        // Listen for editor switching
         context.subscriptions.push(
             vscode.window.onDidChangeActiveTextEditor(editor => {
                 this.updateStatusBar(editor);
             })
         );
 
-        // 定期更新状态栏（用于显示实时写作时间）
+        // Periodically update status bar (for displaying real-time writing time)
         const updateInterval = setInterval(() => {
             this.updateStatusBar(vscode.window.activeTextEditor);
-        }, 5000); // 每5秒更新一次
+        }, 5000); // Update every 5 seconds
 
         context.subscriptions.push({
             dispose: () => clearInterval(updateInterval)
         });
 
-        // 注册命令
+        // Register commands
         context.subscriptions.push(
             vscode.commands.registerCommand('AndreaNovelHelper.showCurrentFileStats', () => {
                 this.showDetailedStats();
             })
         );
-        
-        // 监听WebDAV同步状态变化
+
+        // Listen for WebDAV sync status changes
         this.syncStatusDisposable = this.webdavSyncStatusManager.onDidChangeStatus(
             (event: WebDAVSyncStatusChangeEvent) => {
                 this.updateWebDAVStatusBar(event);
@@ -78,13 +78,13 @@ export class StatusBarProvider {
         );
         context.subscriptions.push(this.syncStatusDisposable);
 
-        // 初始更新
+        // Initial update
         this.updateStatusBar(vscode.window.activeTextEditor);
         this.updateWebDAVStatusBar({ status: this.webdavSyncStatusManager.status });
     }
 
     /**
-     * 更新状态栏
+     * Update status bar
      */
     private async updateStatusBar(editor?: vscode.TextEditor): Promise<void> {
         if (!editor || editor.document.uri.scheme !== 'file') {
@@ -96,7 +96,7 @@ export class StatusBarProvider {
         const filePath = editor.document.uri.fsPath;
         this.currentFilePath = filePath;
 
-        // 检查是否是支持的文件类型
+        // Check if it's a supported file type
         const supportedLanguages = ['markdown', 'plaintext'];
         if (!supportedLanguages.includes(editor.document.languageId)) {
             this.statusBarItem.hide();
@@ -104,23 +104,23 @@ export class StatusBarProvider {
         }
 
         try {
-            // 获取文件追踪数据
+            // Get file tracking data
             const fileMetadata = getFileByPath(filePath);
-            
+
             if (!fileMetadata?.writingStats) {
-                this.statusBarItem.text = '$(file-text) 新文档';
+                this.statusBarItem.text = `$(file-text) ${vscode.l10n.t('New Document')}`;
                 this.statusBarItem.show();
                 return;
             }
 
             const stats = fileMetadata.writingStats;
-            
-            // 计算显示数据
+
+            // Calculate display data
             const totalMinutes = Math.round(stats.totalMillis / 60000);
             const totalHours = Math.floor(totalMinutes / 60);
             const remainingMinutes = totalMinutes % 60;
-            
-            // 格式化时间显示
+
+            // Format time display
             let timeText = '';
             if (totalHours > 0) {
                 timeText = `${totalHours}h${remainingMinutes}m`;
@@ -136,8 +136,8 @@ export class StatusBarProvider {
             const wcNonWSNoPunct = (textStats as any)?.nonWSNoPunct ?? wcExclude;
             const primaryUnit = vscode.workspace.getConfiguration('AndreaNovelHelper.wordCount').get<string>('primaryUnit', 'excludePunct');
             const wordCount = primaryUnit === 'includePunct' ? wcInclude : (primaryUnit === 'nonWSNoPunct' ? wcNonWSNoPunct : wcExclude);
-            
-            // 计算“平均速度”（基于计入速度的新增字符和总时长）
+
+            // Calculate "average speed" (based on characters added and total duration)
             let realCPM = 0;
             if (stats.totalMillis > 0) {
                 const totalMinutesFloat = stats.totalMillis / 60000;
@@ -155,15 +155,15 @@ export class StatusBarProvider {
             const realCPH = realCPM * 60;
             const peakCPH = peakCPM * 60;
 
-            // 构建状态栏文本
+            // Build status bar text
             const md = new vscode.MarkdownString(undefined, true);
             md.isTrusted = true;
             md.appendMarkdown([
-                `**当前字数（不计标点）**：${wcExclude}`,
-                `**当前字数（含标点）**：${wcInclude}`,
-                `**写作时间**：${timeText}`,
-                `**平均速度**：${realCPM} 字/分钟 | ${realCPH} 字/小时`,
-                `**峰值速度**：${peakCPM} 字/分钟 | ${peakCPH} 字/小时`
+                `**${vscode.l10n.t('Current Word Count (excluding punctuation)')}**: ${wcExclude}`,
+                `**${vscode.l10n.t('Current Word Count (including punctuation)')}**: ${wcInclude}`,
+                `**${vscode.l10n.t('Writing Time')}**: ${timeText}`,
+                `**${vscode.l10n.t('Average Speed')}**: ${realCPM} ${vscode.l10n.t('words/min')} | ${realCPH} ${vscode.l10n.t('words/hour')}`,
+                `**${vscode.l10n.t('Peak Speed')}**: ${peakCPM} ${vscode.l10n.t('words/min')} | ${peakCPH} ${vscode.l10n.t('words/hour')}`
             ].join('\n\n'));
             this.statusBarItem.tooltip = md;
             const wcCfg = vscode.workspace.getConfiguration('AndreaNovelHelper.wordCount');
@@ -175,21 +175,21 @@ export class StatusBarProvider {
             if (mode === 'compact') {
                 this.statusBarItem.text = `$(file-text) ${wordCount}字`;
             } else if (mode === 'semi') {
-                this.statusBarItem.text = `$(file-text) ${wordCount}字 | 速度:${speedText}`;
+                this.statusBarItem.text = `$(file-text) ${wordCount}${vscode.l10n.t('words')} | ${vscode.l10n.t('Speed')}:${speedText}`;
             } else {
-                this.statusBarItem.text = `$(file-text) ${timeText} | ${wordCount}字 | 速度:${speedText}`;
+                this.statusBarItem.text = `$(file-text) ${timeText} | ${wordCount}${vscode.l10n.t('words')} | ${vscode.l10n.t('Speed')}:${speedText}`;
             }
             this.statusBarItem.show();
 
         } catch (error) {
             console.error('Failed to update status bar:', error);
-            this.statusBarItem.text = '$(warning) 统计错误';
+            this.statusBarItem.text = `$(warning) ${vscode.l10n.t('Stats Error')}`;
             this.statusBarItem.show();
         }
     }
 
     /**
-     * 获取文件字数（使用WordCountProvider的逻辑）
+     * Get file word count (using WordCountProvider's logic)
      */
     private async getFileWordCount(filePath: string): Promise<number> {
         try {
@@ -201,34 +201,34 @@ export class StatusBarProvider {
     }
 
     /**
-     * 显示详细统计信息
+     * Show detailed statistics
      */
     private async showDetailedStats(): Promise<void> {
         if (!this.currentFilePath) {
-            vscode.window.showInformationMessage('没有活动的文档');
+            vscode.window.showInformationMessage(vscode.l10n.t('No active document'));
             return;
         }
 
         const fileMetadata = getFileByPath(this.currentFilePath);
-        
+
         if (!fileMetadata?.writingStats) {
-            vscode.window.showInformationMessage('此文档暂无写作统计数据');
+            vscode.window.showInformationMessage(vscode.l10n.t('No writing statistics data for this document yet'));
             return;
         }
 
         const stats = fileMetadata.writingStats;
         const wordCount = await this.getFileWordCount(this.currentFilePath);
-        
-        // 计算详细统计
+
+        // Calculate detailed statistics
         const totalMinutes = Math.round(stats.totalMillis / 60000);
         const totalHours = Math.floor(totalMinutes / 60);
         const remainingMinutes = totalMinutes % 60;
-        
+
         let timeText = '';
         if (totalHours > 0) {
-            timeText = `${totalHours}小时${remainingMinutes}分钟`;
+            timeText = vscode.l10n.t('{0} hours {1} minutes', totalHours, remainingMinutes);
         } else {
-            timeText = `${totalMinutes}分钟`;
+            timeText = vscode.l10n.t('{0} minutes', totalMinutes);
         }
 
         let realCPM = 0;
@@ -249,51 +249,51 @@ export class StatusBarProvider {
         const peakCPH = peakCPM * 60;
 
     const fileName = path.basename(this.currentFilePath);
-        
+
         const message = [
-            `文档：${fileName}`,
+            `${vscode.l10n.t('Document')}: ${fileName}`,
             ``,
-            `📝 当前字数：${wordCount} 字`,
-            `⏱️ 写作时间：${timeText}`,
-            `🏃 平均速度：${realCPM} 字/分钟 | ${realCPH} 字/小时`,
-            `🚀 峰值速度：${peakCPM} 字/分钟 | ${peakCPH} 字/小时`,
-            `📊 写作会话：${stats.sessionsCount} 次`,
+            `📝 ${vscode.l10n.t('Current Word Count')}: ${wordCount} ${vscode.l10n.t('words')}`,
+            `⏱️ ${vscode.l10n.t('Writing Time')}: ${timeText}`,
+            `🏃 ${vscode.l10n.t('Average Speed')}: ${realCPM} ${vscode.l10n.t('words/min')} | ${realCPH} ${vscode.l10n.t('words/hour')}`,
+            `🚀 ${vscode.l10n.t('Peak Speed')}: ${peakCPM} ${vscode.l10n.t('words/min')} | ${peakCPH} ${vscode.l10n.t('words/hour')}`,
+            `📊 ${vscode.l10n.t('Writing Sessions')}: ${stats.sessionsCount} ${vscode.l10n.t('times')}`,
             ``,
-            `📈 编辑统计：`,
-            `  新增字符：${stats.charsAdded}`,
-            `  删除字符：${stats.charsDeleted}`,
-            `  净增字符：${stats.charsAdded - stats.charsDeleted}`
+            `📈 ${vscode.l10n.t('Edit Statistics')}:`,
+            `  ${vscode.l10n.t('Characters Added')}: ${stats.charsAdded}`,
+            `  ${vscode.l10n.t('Characters Deleted')}: ${stats.charsDeleted}`,
+            `  ${vscode.l10n.t('Net Characters Added')}: ${stats.charsAdded - stats.charsDeleted}`
         ].join('\n');
 
         vscode.window.showInformationMessage(message, { modal: true });
     }
 
     /**
-     * 更新WebDAV同步状态栏
+     * Update WebDAV sync status bar
      */
     private updateWebDAVStatusBar(event: WebDAVSyncStatusChangeEvent): void {
         if (event.status === 'syncing') {
-            // 显示转圈动画和同步状态
-            this.webdavStatusBarItem.text = '$(sync~spin) WebDAV同步中';
-            this.webdavStatusBarItem.tooltip = event.message || '正在同步WebDAV文件...';
-            
-            // 如果有进度信息，显示进度
+            // Show spinning animation and sync status
+            this.webdavStatusBarItem.text = `$(sync~spin) ${vscode.l10n.t('WebDAV Syncing')}`;
+            this.webdavStatusBarItem.tooltip = event.message || vscode.l10n.t('Syncing WebDAV files...');
+
+            // If there is progress info, show progress
             if (event.progress) {
                 const percentage = Math.round((event.progress.current / event.progress.total) * 100);
-                this.webdavStatusBarItem.text = `$(sync~spin) WebDAV同步中 ${percentage}%`;
-                this.webdavStatusBarItem.tooltip = `${event.message || '正在同步WebDAV文件...'} (${event.progress.current}/${event.progress.total})`;
+                this.webdavStatusBarItem.text = `$(sync~spin) ${vscode.l10n.t('WebDAV Syncing')} ${percentage}%`;
+                this.webdavStatusBarItem.tooltip = `${event.message || vscode.l10n.t('Syncing WebDAV files...')} (${event.progress.current}/${event.progress.total})`;
             }
         } else {
-            // 空闲状态，显示静态图标
+            // Idle state, show static icon
             this.webdavStatusBarItem.text = '$(cloud) WebDAV';
-            this.webdavStatusBarItem.tooltip = '点击开始WebDAV同步';
+            this.webdavStatusBarItem.tooltip = vscode.l10n.t('Click to start WebDAV sync');
         }
-        
+
         this.webdavStatusBarItem.show();
     }
 
     /**
-     * 手动刷新状态栏
+     * Manually refresh status bar
      */
     public refresh(): void {
         this.updateStatusBar(vscode.window.activeTextEditor);
@@ -301,7 +301,7 @@ export class StatusBarProvider {
     }
 
     /**
-     * 释放资源
+     * Dispose resources
      */
     dispose(): void {
         this.statusBarItem.dispose();

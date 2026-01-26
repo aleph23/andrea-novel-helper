@@ -13,15 +13,15 @@ class MarkdownCodeActionProvider implements vscode.CodeActionProvider {
         context: vscode.CodeActionContext,
         token: vscode.CancellationToken
     ): vscode.CodeAction[] {
-        // 检查配置是否启用
+        // Check if configuration is enabled
         const config = vscode.workspace.getConfiguration('AndreaNovelHelper');
         const toolbarEnabled = config.get<boolean>('markdownToolbarEnabled', true);
         if (!toolbarEnabled) return [];
 
-        // 只在有选中文本时提供操作
+        // Only provide actions when there is selected text
         if (range.isEmpty) return [];
 
-        // 只在 markdown 和 plaintext 文件中提供操作
+        // Only provide actions in markdown and plaintext files
         if (!['markdown', 'plaintext'].includes(document.languageId)) return [];
 
         const selectedText = document.getText(range);
@@ -29,32 +29,32 @@ class MarkdownCodeActionProvider implements vscode.CodeActionProvider {
 
         const actions: vscode.CodeAction[] = [];
 
-        // 内联格式化操作
-        actions.push(this.createFormatAction('$(text-size) 粗体', 'bold', range));
-        actions.push(this.createFormatAction('$(italic) 斜体', 'italic', range));
-        actions.push(this.createFormatAction('$(edit) 删除线', 'strike', range));
-        actions.push(this.createFormatAction('$(symbol-string) 行内代码', 'code', range));
-        actions.push(this.createLinkAction('$(link-external) 转换为链接', range));
+        // Inline formatting actions
+        actions.push(this.createFormatAction(`$(text-size) ${vscode.l10n.t('Bold')}`, 'bold', range));
+        actions.push(this.createFormatAction(`$(italic) ${vscode.l10n.t('Italic')}`, 'italic', range));
+        actions.push(this.createFormatAction(`$(edit) ${vscode.l10n.t('Strikethrough')}`, 'strike', range));
+        actions.push(this.createFormatAction(`$(symbol-string) ${vscode.l10n.t('Inline Code')}`, 'code', range));
+        actions.push(this.createLinkAction(`$(link-external) ${vscode.l10n.t('Convert to Link')}`, range));
 
-        // 标题操作
-        actions.push(this.createBlockAction('$(symbol-text) H1 标题', 'h1', range));
-        actions.push(this.createBlockAction('$(symbol-text) H2 标题', 'h2', range));
-        actions.push(this.createBlockAction('$(symbol-text) H3 标题', 'h3', range));
-        actions.push(this.createBlockAction('$(symbol-text) H4 标题', 'h4', range));
+        // Heading actions
+        actions.push(this.createBlockAction(`$(symbol-text) ${vscode.l10n.t('H1 Heading')}`, 'h1', range));
+        actions.push(this.createBlockAction(`$(symbol-text) ${vscode.l10n.t('H2 Heading')}`, 'h2', range));
+        actions.push(this.createBlockAction(`$(symbol-text) ${vscode.l10n.t('H3 Heading')}`, 'h3', range));
+        actions.push(this.createBlockAction(`$(symbol-text) ${vscode.l10n.t('H4 Heading')}`, 'h4', range));
 
-        // 列表和其他块级格式化操作
-        actions.push(this.createBlockAction('$(list-flat) 无序列表', 'ul', range));
-        actions.push(this.createBlockAction('$(list-ordered) 有序列表', 'ol', range));
-        actions.push(this.createBlockAction('$(checklist) 任务列表', 'task', range));
-        actions.push(this.createBlockAction('$(quote) 引用', 'quote', range));
+        // List and other block-level formatting actions
+        actions.push(this.createBlockAction(`$(list-flat) ${vscode.l10n.t('Unordered List')}`, 'ul', range));
+        actions.push(this.createBlockAction(`$(list-ordered) ${vscode.l10n.t('Ordered List')}`, 'ol', range));
+        actions.push(this.createBlockAction(`$(checklist) ${vscode.l10n.t('Task List')}`, 'task', range));
+        actions.push(this.createBlockAction(`$(quote) ${vscode.l10n.t('Quote')}`, 'quote', range));
 
-        // 清除格式操作
+        // Clear format action
         if (this.hasMarkdownFormatting(selectedText)) {
-            actions.push(this.createClearAction('$(clear-all) 清除格式', range));
+            actions.push(this.createClearAction(`$(clear-all) ${vscode.l10n.t('Clear Format')}`, range));
         }
 
-        // 添加打开完整菜单的选项
-        actions.push(this.createMenuAction('$(tools) 更多格式选项...', range));
+        // Add option to open full menu
+        actions.push(this.createMenuAction(`$(tools) ${vscode.l10n.t('More Format Options...')}`, range));
 
         return actions;
     }
@@ -130,7 +130,7 @@ class MarkdownCodeActionProvider implements vscode.CodeActionProvider {
 }
 
 export function activateMarkdownToolbar(context: vscode.ExtensionContext) {
-    // 注册代码操作提供器
+    // Register code action provider
     const codeActionProvider = new MarkdownCodeActionProvider();
     const codeActionDisposable = vscode.languages.registerCodeActionsProvider(
         ['markdown', 'plaintext'],
@@ -141,13 +141,13 @@ export function activateMarkdownToolbar(context: vscode.ExtensionContext) {
     );
 
     const showForSelection = (editor: vscode.TextEditor) => {
-        // 仅对 markdown 和 plaintext 生效
+        // Only active for markdown and plaintext
         if (!['markdown', 'plaintext'].includes(editor.document.languageId)) {
             hideStatusBar();
             return;
         }
 
-        // 从配置中检查是否启用了工具条
+        // Check if toolbar is enabled from configuration
         const config = vscode.workspace.getConfiguration('AndreaNovelHelper');
         const toolbarEnabled = config.get<boolean>('markdownToolbarEnabled', true);
         if (!toolbarEnabled) {
@@ -161,11 +161,11 @@ export function activateMarkdownToolbar(context: vscode.ExtensionContext) {
             return;
         }
 
-        // 显示状态栏工具条
+        // Show status bar toolbar
         showStatusBarToolbar(editor, sel);
     };
 
-    // 监听：选区变化、可见范围变化、活动编辑器变化、配置变化
+    // Listeners: selection change, visible ranges change, active editor change, configuration change
     disposables.push(
         codeActionDisposable,
         vscode.window.onDidChangeTextEditorSelection(e => e.textEditor && showForSelection(e.textEditor)),
@@ -181,7 +181,7 @@ export function activateMarkdownToolbar(context: vscode.ExtensionContext) {
             const editor = vscode.window.activeTextEditor;
             if (!editor) return;
 
-            // 临时设置选区，然后处理格式化
+            // Temporarily set selection, then apply formatting
             const originalSelection = editor.selection;
             const selection = new vscode.Selection(range.start, range.end);
             editor.selection = selection;
@@ -189,7 +189,7 @@ export function activateMarkdownToolbar(context: vscode.ExtensionContext) {
             const msg = { type: 'format', action: action };
             await handleMessage(msg, editor);
 
-            // 恢复原始选区
+            // Restore original selection
             editor.selection = originalSelection;
         }),
         vscode.commands.registerCommand('AndreaNovelHelper.toggleMarkdownToolbar', () => {
@@ -202,10 +202,10 @@ export function activateMarkdownToolbar(context: vscode.ExtensionContext) {
                 if (!ed) return;
                 if (newEnabled) {
                     showForSelection(ed);
-                    vscode.window.showInformationMessage('Markdown 工具条已启用');
+                    vscode.window.showInformationMessage(vscode.l10n.t('Markdown toolbar enabled'));
                 } else {
                     hideStatusBar();
-                    vscode.window.showInformationMessage('Markdown 工具条已禁用');
+                    vscode.window.showInformationMessage(vscode.l10n.t('Markdown toolbar disabled'));
                 }
             });
         }),
@@ -217,24 +217,24 @@ export function activateMarkdownToolbar(context: vscode.ExtensionContext) {
             if (!selection || selection.isEmpty) return;
 
             const items = [
-                { label: '$(bold) 粗体', action: 'bold' },
-                { label: '$(italic) 斜体', action: 'italic' },
-                { label: '$(strikethrough) 删除线', action: 'strike' },
-                { label: '$(code) 行内代码', action: 'code' },
-                { label: '$(link) 链接', action: 'link' },
-                { label: '$(heading) H1 标题', action: 'h1' },
-                { label: '$(heading) H2 标题', action: 'h2' },
-                { label: '$(heading) H3 标题', action: 'h3' },
-                { label: '$(heading) H4 标题', action: 'h4' },
-                { label: '$(list-unordered) 无序列表', action: 'ul' },
-                { label: '$(list-ordered) 有序列表', action: 'ol' },
-                { label: '$(quote) 引用', action: 'quote' },
-                { label: '$(tasklist) 任务列表', action: 'task' },
-                { label: '$(clear-all) 清除格式', action: 'clear' }
+                { label: `$(bold) ${vscode.l10n.t('Bold')}`, action: 'bold' },
+                { label: `$(italic) ${vscode.l10n.t('Italic')}`, action: 'italic' },
+                { label: `$(strikethrough) ${vscode.l10n.t('Strikethrough')}`, action: 'strike' },
+                { label: `$(code) ${vscode.l10n.t('Inline Code')}`, action: 'code' },
+                { label: `$(link) ${vscode.l10n.t('Link')}`, action: 'link' },
+                { label: `$(heading) ${vscode.l10n.t('H1 Heading')}`, action: 'h1' },
+                { label: `$(heading) ${vscode.l10n.t('H2 Heading')}`, action: 'h2' },
+                { label: `$(heading) ${vscode.l10n.t('H3 Heading')}`, action: 'h3' },
+                { label: `$(heading) ${vscode.l10n.t('H4 Heading')}`, action: 'h4' },
+                { label: `$(list-unordered) ${vscode.l10n.t('Unordered List')}`, action: 'ul' },
+                { label: `$(list-ordered) ${vscode.l10n.t('Ordered List')}`, action: 'ol' },
+                { label: `$(quote) ${vscode.l10n.t('Quote')}`, action: 'quote' },
+                { label: `$(tasklist) ${vscode.l10n.t('Task List')}`, action: 'task' },
+                { label: `$(clear-all) ${vscode.l10n.t('Clear Format')}`, action: 'clear' }
             ];
 
             const selected = await vscode.window.showQuickPick(items, {
-                placeHolder: '选择 Markdown 格式化选项'
+                placeHolder: vscode.l10n.t('Select Markdown formatting option')
             });
 
             if (selected) {
@@ -244,12 +244,12 @@ export function activateMarkdownToolbar(context: vscode.ExtensionContext) {
         })
     );
 
-    // 初始显示
+    // Initial display
     if (vscode.window.activeTextEditor) {
         showForSelection(vscode.window.activeTextEditor);
     }
 
-    // 注册到 context
+    // Register to context
     context.subscriptions.push(...disposables);
 }
 
@@ -265,40 +265,40 @@ function hideStatusBar() {
 
 function showStatusBarToolbar(editor: vscode.TextEditor, selection: vscode.Selection) {
     if (!statusBarItem) {
-        // 保留在右下角，避免干扰其他功能
+        // Keep in bottom right to avoid interfering with other features
         statusBarItem = vscode.window.createStatusBarItem('andrea.markdownToolbar', vscode.StatusBarAlignment.Right, 100);
-        statusBarItem.name = 'Markdown工具栏';
+        statusBarItem.name = vscode.l10n.t('Markdown Toolbar');
     }
 
     const selectedText = editor.document.getText(selection);
     const cleanedText = selectedText.replace(/\r?\n+/g, ' ').trim();
     const truncatedText = cleanedText.length > 5 ? cleanedText.substring(0, 5) + '...' : cleanedText;
 
-    // 使用更醒目的图标和文字
-    statusBarItem.text = `$(tools) MD格式: "${truncatedText}"`;
-    statusBarItem.tooltip = 'Markdown 格式化工具 - 点击打开选项';
+    // Use more prominent icon and text
+    statusBarItem.text = `$(tools) MD Format: "${truncatedText}"`;
+    statusBarItem.tooltip = vscode.l10n.t('Markdown Formatting Tool - Click to open options');
     statusBarItem.command = 'AndreaNovelHelper.showMarkdownFormatMenu';
     statusBarItem.backgroundColor = new vscode.ThemeColor('statusBarItem.prominentBackground');
     statusBarItem.show();
 
-    // 状态栏作为备用方案，主要依赖代码操作
+    // Status bar as a fallback, mainly relying on code actions
 }
 
 async function showQuickFormatOptions(editor: vscode.TextEditor, selection: vscode.Selection) {
     const commonFormats = [
-        { label: '$(bold) 粗体 **文本**', action: 'bold', description: '将选中文本设为粗体' },
-        { label: '$(italic) 斜体 *文本*', action: 'italic', description: '将选中文本设为斜体' },
-        { label: '$(strikethrough) 删除线 ~~文本~~', action: 'strike', description: '将选中文本设为删除线' },
-        { label: '$(code) 代码 `文本`', action: 'code', description: '将选中文本设为行内代码' },
-        { label: '$(link) 链接 [文本](url)', action: 'link', description: '将选中文本转换为链接' },
-        { label: '$(heading) H1 标题 # 文本', action: 'h1', description: '将选中文本转换为一级标题' },
-        { label: '$(heading) H2 标题 ## 文本', action: 'h2', description: '将选中文本转换为二级标题' },
-        { label: '$(list-unordered) 无序列表 - 文本', action: 'ul', description: '将选中文本转换为无序列表' },
-        { label: '$(clear-all) 清除格式', action: 'clear', description: '移除所有 Markdown 格式' }
+        { label: `$(bold) ${vscode.l10n.t('Bold')} **${vscode.l10n.t('text')}**`, action: 'bold', description: vscode.l10n.t('Set selected text to bold') },
+        { label: `$(italic) ${vscode.l10n.t('Italic')} *${vscode.l10n.t('text')}*`, action: 'italic', description: vscode.l10n.t('Set selected text to italic') },
+        { label: `$(strikethrough) ${vscode.l10n.t('Strikethrough')} ~~${vscode.l10n.t('text')}~~`, action: 'strike', description: vscode.l10n.t('Set selected text to strikethrough') },
+        { label: `$(code) ${vscode.l10n.t('Code')} \`${vscode.l10n.t('text')}\``, action: 'code', description: vscode.l10n.t('Set selected text to inline code') },
+        { label: `$(link) ${vscode.l10n.t('Link')} [${vscode.l10n.t('text')}](url)`, action: 'link', description: vscode.l10n.t('Convert selected text to link') },
+        { label: `$(heading) ${vscode.l10n.t('H1 Heading')} # ${vscode.l10n.t('text')}`, action: 'h1', description: vscode.l10n.t('Convert selected text to level 1 heading') },
+        { label: `$(heading) ${vscode.l10n.t('H2 Heading')} ## ${vscode.l10n.t('text')}`, action: 'h2', description: vscode.l10n.t('Convert selected text to level 2 heading') },
+        { label: `$(list-unordered) ${vscode.l10n.t('Unordered List')} - ${vscode.l10n.t('text')}`, action: 'ul', description: vscode.l10n.t('Convert selected text to unordered list') },
+        { label: `$(clear-all) ${vscode.l10n.t('Clear Format')}`, action: 'clear', description: vscode.l10n.t('Remove all Markdown formatting') }
     ];
 
     const selected = await vscode.window.showQuickPick(commonFormats, {
-        placeHolder: '选择常用的 Markdown 格式',
+        placeHolder: vscode.l10n.t('Select common Markdown format'),
         matchOnDescription: true
     });
 
@@ -306,11 +306,11 @@ async function showQuickFormatOptions(editor: vscode.TextEditor, selection: vsco
         const msg = { type: 'format', action: selected.action };
         await handleMessage(msg, editor);
 
-        // 格式化完成后显示成功提示
+        // Show success hint after formatting complete
         const selectedText = editor.document.getText(selection);
         const truncatedText = selectedText.length > 15 ? selectedText.substring(0, 15) + '...' : selectedText;
         vscode.window.showInformationMessage(
-            `✅ 已应用${selected.label.split(' ')[1]}格式到："${truncatedText}"`
+            vscode.l10n.t('✅ Applied {0} format to: "{1}"', selected.label.split(' ')[1], truncatedText)
         );
     }
 }
@@ -319,7 +319,7 @@ async function handleMessage(msg: any, editor: vscode.TextEditor) {
     if (msg?.type !== 'format') return;
 
     const action = msg.action as string;
-    // 取最新选区（用户可能点按钮前又调整了选区）
+    // Get latest selection (user might have adjusted selection before clicking button)
     const sel = editor.selection;
     if (!sel) return;
 
@@ -332,7 +332,7 @@ async function handleMessage(msg: any, editor: vscode.TextEditor) {
     }
 }
 
-// —— 内联格式 —— //
+// —— Inline Format —— //
 async function inlineFormat(
     editor: vscode.TextEditor,
     sel: vscode.Selection,
@@ -348,12 +348,12 @@ async function inlineFormat(
     if (action === 'code') { left = right = '`'; }
     if (action === 'link') {
         const url = await vscode.window.showInputBox({
-            prompt: '输入链接 URL',
+            prompt: vscode.l10n.t('Enter link URL'),
             value: 'https://',
-            placeHolder: '请输入完整的链接地址'
+            placeHolder: vscode.l10n.t('Please enter the full link address')
         });
         if (!url) return;
-        const linkText = text.trim() ? text : '链接文本';
+        const linkText = text.trim() ? text : vscode.l10n.t('Link Text');
         const replaced = `[${linkText}](${url})`;
         await editor.edit(ed => ed.replace(sel, replaced), {
             undoStopAfter: true,
@@ -369,7 +369,7 @@ async function inlineFormat(
     });
 }
 
-// —— 块级格式（多行） —— //
+// —— Block-level Format (Multiline) —— //
 async function blockFormat(
     editor: vscode.TextEditor,
     sel: vscode.Selection,
@@ -377,7 +377,7 @@ async function blockFormat(
 ) {
     const doc = editor.document;
     const start = sel.start.line;
-    const end = sel.end.line + (sel.end.character === 0 ? 0 : 1); // 选到行中间也算到该行
+    const end = sel.end.line + (sel.end.character === 0 ? 0 : 1); // Selection to the middle of the line also counts to that line
     const edits: { range: vscode.Range, text: string }[] = [];
 
     for (let line = start; line < end; line++) {
@@ -409,7 +409,7 @@ async function blockFormat(
         });
     }
 
-    // 简单的有序列表：保持用户原缩进，统一成 "1. "
+    // Simple ordered list: maintain user's original indentation, unify to "1. "
     function numbered(s: string): string {
         const m = s.match(/^(\s*)(?:\d+\.\s+)?(.*)$/);
         if (!m) return s;
@@ -423,39 +423,39 @@ async function blockFormat(
     }
 }
 
-// —— 清除格式 —— //
+// —— Clear Format —— //
 async function clearFormat(editor: vscode.TextEditor, sel: vscode.Selection) {
     const doc = editor.document;
     const text = doc.getText(sel);
 
-    // 移除各种 Markdown 格式
+    // Remove various Markdown formats
     let cleaned = text
-        // 移除粗体
+        // Remove bold
         .replace(/\*\*(.*?)\*\*/g, '$1')
         .replace(/__(.*?)__/g, '$1')
-        // 移除斜体
+        // Remove italic
         .replace(/\*(.*?)\*/g, '$1')
         .replace(/_(.*?)_/g, '$1')
-        // 移除删除线
+        // Remove strikethrough
         .replace(/~~(.*?)~~/g, '$1')
-        // 移除行内代码
+        // Remove inline code
         .replace(/`(.*?)`/g, '$1')
-        // 移除链接（保留文本）
+        // Remove link (keep text)
         .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
-        // 移除图片（保留alt文本）
+        // Remove image (keep alt text)
         .replace(/!\[([^\]]*)\]\([^)]+\)/g, '$1');
 
-    // 如果是多行选择，还要处理块级格式
+    // If multiline selection, handle block-level format too
     if (sel.start.line !== sel.end.line) {
         const lines = cleaned.split('\n');
         const cleanedLines = lines.map(line => {
             return line
-                // 移除标题
+                // Remove headings
                 .replace(/^#+\s*/, '')
-                // 移除列表标记
+                // Remove list markers
                 .replace(/^(\s*)[-*+]\s*(\[[ x]\]\s*)?/, '$1')
                 .replace(/^(\s*)\d+\.\s*/, '$1')
-                // 移除引用
+                // Remove quotes
                 .replace(/^>\s*/, '');
         });
         cleaned = cleanedLines.join('\n');

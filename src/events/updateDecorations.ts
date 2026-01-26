@@ -3,7 +3,7 @@ import * as vscode from 'vscode';
 import { hoverRanges, roles, setHoverRanges } from '../activate';
 import { Role } from '../extension';
 import { getSupportedLanguages, getSupportedExtensions, rangesOverlap, typeColorMap, isHugeFile } from '../utils/utils';
-// 不再读取文件内容进行敏感词库判断，使用加载阶段记录的集合
+// No longer reading file content to determine sensitive word libraries; use the collection recorded during loading phase
 import { sensitiveSourceFiles } from '../activate';
 import * as path from 'path';
 import { ahoCorasickManager } from '../utils/AhoCorasick/ahoCorasickManager';
@@ -12,7 +12,7 @@ import { updateDocumentRoleOccurrences, clearDocumentRoleOccurrences } from '../
 import { updateRoleUsageFromDocument } from '../context/roleUsageStore';
 import { collectRoleUsageRanges } from '../utils/roleUsageCollector';
 
-// // 输出到扩展统一的 OutputChannel（替代 console.log）
+// // Output to extension-wide OutputChannel (alternative to console.log)
 // const _anh_log_channel = vscode.window.createOutputChannel('Andrea Novel Helper:Decorations');
 // function console.log(...args: any[]) {
 //     try {
@@ -21,21 +21,21 @@ import { collectRoleUsageRanges } from '../utils/roleUsageCollector';
 //     } catch { /* ignore */ }
 // }
 
-// —— 每文档每角色的 ranges 哈希：docUri -> (roleName -> hash) —— 
+// —— Per-document per-role ranges hash: docUri -> (roleName -> hash) ——
 const appliedHashes = new Map<string, Map<string, string>>();
 
-// —— 装饰缓存机制：按常用度缓存不可见文档的装饰数据 ——
+// —— Decoration cache mechanism: cache decoration data for invisible documents by frequency of use ——
 type SimpleRange = [number, number, number, number]; // [sLine, sChar, eLine, eChar]
 interface CacheEntry {
     lastSeen: number;
-    openCount: number; // 打开次数，用于常用度排序
+    openCount: number; // Open count, used for frequency sort
     hashes: Map<string, string>;
-    rangesByRoleName?: Map<string, SimpleRange[]>; // 角色名 -> 范围快照
+    rangesByRoleName?: Map<string, SimpleRange[]>; // Role name -> Range snapshots
 }
 const decorationCache = new Map<string, CacheEntry>();
-const documentOpenCounts = new Map<string, number>(); // 文档打开次数统计
-const currentRangesByDoc = new Map<string, Map<string, vscode.Range[]>>(); // 文档当前应用的范围
-const restoreCooldown = new Map<string, number>(); // 文档恢复冷却时间，用于避免反复恢复导致死循环
+const documentOpenCounts = new Map<string, number>(); // Document open count statistics
+const currentRangesByDoc = new Map<string, Map<string, vscode.Range[]>>(); // Currently applied ranges for the document
+const restoreCooldown = new Map<string, number>(); // Document restoration cooldown, used to avoid infinite loops caused by repeated restoration
 
 function getCacheSize(): number {
     return vscode.workspace.getConfiguration('AndreaNovelHelper.decorations').get<number>('cacheSize', 5);
@@ -43,21 +43,21 @@ function getCacheSize(): number {
 
 function getPerDocHashes(docUri: string): Map<string, string> {
     let m = appliedHashes.get(docUri);
-    if (!m) { 
-        // 尝试从缓存恢复哈希
+    if (!m) {
+        // Try to restore hashes from cache
         const cached = decorationCache.get(docUri);
         if (cached) {
             m = new Map(cached.hashes);
             appliedHashes.set(docUri, m);
-            // 更新打开次数
+            // Update open count
             cached.openCount++;
             cached.lastSeen = Date.now();
             documentOpenCounts.set(docUri, cached.openCount);
-            decorationCache.delete(docUri); // 从缓存移回活跃状态
+            decorationCache.delete(docUri); // Move back from cache to active status
         } else {
-            m = new Map(); 
+            m = new Map();
             appliedHashes.set(docUri, m);
-            // 记录新文档打开
+            // Record new document opening
             const openCount = (documentOpenCounts.get(docUri) || 0) + 1;
             documentOpenCounts.set(docUri, openCount);
         }
@@ -66,15 +66,15 @@ function getPerDocHashes(docUri: string): Map<string, string> {
 }
 
 /**
- * 从缓存快速恢复：立即应用缓存中的装饰范围，并恢复哈希。
- * 返回是否命中并成功恢复。
+ * Fast restore from cache: Immediately apply decoration ranges from cache and restore hashes.
+ * Returns whether hit and successfully restored.
  */
 function tryRestoreFromCache(editor: vscode.TextEditor, docUri: string): boolean {
     const entry = decorationCache.get(docUri);
     if (!entry || !entry.rangesByRoleName) return false;
 
     const doc = editor.document;
-    // 反序列化范围并进行边界钳制
+    // Deserialize ranges and clamp boundaries
     const applyRanges = new Map<string, vscode.Range[]>();
     for (const [roleName, arr] of entry.rangesByRoleName) {
         const ranges: vscode.Range[] = [];
@@ -92,7 +92,7 @@ function tryRestoreFromCache(editor: vscode.TextEditor, docUri: string): boolean
         applyRanges.set(roleName, ranges);
     }
 
-    // 应用到编辑器：先设置缓存里有的角色，再清理其它角色
+    // Apply to editor: first set roles present in cache, then clean up other roles
     const present = new Set<string>(applyRanges.keys());
     for (const [roleName, { deco }] of decorationMeta) {
         const ranges = applyRanges.get(roleName) || [];
@@ -105,40 +105,40 @@ function tryRestoreFromCache(editor: vscode.TextEditor, docUri: string): boolean
         }
     }
 
-    // 恢复哈希
+    // Restore hashes
     appliedHashes.set(docUri, new Map(entry.hashes));
 
-    // 更新统计并从缓存移除，设置恢复冷却，避免立即再次恢复
+    // Update stats and remove from cache, set restoration cooldown to avoid immediate repeat
     entry.openCount++; entry.lastSeen = Date.now();
     documentOpenCounts.set(docUri, entry.openCount);
     decorationCache.delete(docUri);
-    restoreCooldown.set(docUri, Date.now() + 200); // 200ms 内不再尝试缓存恢复
+    restoreCooldown.set(docUri, Date.now() + 200); // Do not try cache restore again within 200ms
 
     return true;
 }
 
 
-// —— Diagnostics 集合 —— 
+// —— Diagnostics collection ——
 const diagnosticCollection = vscode.languages.createDiagnosticCollection('AndreaNovelHelper SensitiveWords');
-// [ANCHOR C-1] 记录已应用过装饰的 editor 实例，避免“新实例但哈希相同”的漏刷
+// [ANCHOR C-1] Record editor instances that have already had decorations applied to avoid missing updates for "new instance but same hash"
 const seenEditors = new WeakSet<vscode.TextEditor>();
 
-// uri.fsPath -> 上次的 Diagnostic 数组
+// uri.fsPath -> Previous Diagnostic array
 const prevDiagnostics = new Map<string, vscode.Diagnostic[]>();
 
-// —— 装饰刷新完成事件 ——
+// —— Decoration refresh completion event ——
 export interface DecorationsUpdatedEvent { uri: vscode.Uri; rolesHighlighted: number; ranges: number; tookMs?: number; }
 export const _onDidUpdateDecorations = new vscode.EventEmitter<DecorationsUpdatedEvent>();
 export const onDidUpdateDecorations = _onDidUpdateDecorations.event;
 
-// —— 装饰器元数据：角色名 → { deco, propsHash } ——
+// —— Decoration metadata: Role Name → { deco, propsHash } ——
 interface DecoMeta {
     deco: vscode.TextEditorDecorationType;
     propsHash: string;
 }
 const decorationMeta = new Map<string, DecoMeta>();
 
-/** 文本样式配置接口 */
+/** Text style configuration interface */
 interface TextStyleOptions {
     color?: string;
     backgroundColor?: string;
@@ -148,14 +148,14 @@ interface TextStyleOptions {
     underline?: boolean;
 }
 
-/** 从角色获取文本样式配置（兼容旧格式） */
+/** Get text style configuration from role (backwards compatibility) */
 function getTextStyleFromRole(role: any): TextStyleOptions {
-    // 如果有新的 style 字段，直接使用
+    // If there is a new style field, use it directly
     if (role.style && typeof role.style === 'object') {
         return role.style as TextStyleOptions;
     }
 
-    // 兼容旧格式：从顶层字段读取
+    // Compatibility with old format: read from top-level fields
     const style: TextStyleOptions = {};
     if (role.color) style.color = role.color;
     if (role.backgroundColor) style.backgroundColor = role.backgroundColor;
@@ -167,33 +167,33 @@ function getTextStyleFromRole(role: any): TextStyleOptions {
     return style;
 }
 
-/** 构建 textDecoration 字符串 */
+/** Build textDecoration string */
 function buildTextDecoration(style: TextStyleOptions): string | undefined {
     const parts: string[] = [];
     if (style.underline) parts.push('underline');
     if (style.strikethrough) parts.push('line-through');
-    // 斜体/粗体不走 textDecoration
+    // Italic/Bold do not use textDecoration
     return parts.length > 0 ? parts.join(' ') : undefined;
 }
 
-/** 构建 fontStyle 字符串（仅处理斜体） */
+/** Build fontStyle string (italics only) */
 function buildFontStyle(style: TextStyleOptions): string | undefined {
     if (style.italic) return 'italic';
     return undefined;
 }
 
-/** 构建 fontWeight 字符串（仅处理粗体） */
+/** Build fontWeight string (bold only) */
 function buildFontWeight(style: TextStyleOptions): string | undefined {
     if (style.bold) return 'bold';
     return undefined;
 }
 
-/** 初始化（或重建）自动机 & patternMap */
+/** Initialize (or rebuild) automaton & patternMap */
 export function initAutomaton() {
     ahoCorasickManager.initAutomaton();
 }
 
-/** 比较两个 Range 数组是否相同 */
+/** Compare if two Range arrays are identical */
 function rangesEqual(a: vscode.Range[], b: vscode.Range[]): boolean {
     if (a.length !== b.length) return false;
     for (let i = 0; i < a.length; i++)
@@ -201,27 +201,27 @@ function rangesEqual(a: vscode.Range[], b: vscode.Range[]): boolean {
     return true;
 }
 
-/** 仅在 color/type 变化时（或新增/删除角色时）更新所有 DecorationType */
+/** Update all DecorationTypes only when color/type changes (or when adding/deleting roles) */
 function ensureDecorationTypes(): Set<string> {
-    const changedRoles = new Set<string>(); // [ANCHOR A-1] 新增：记录本轮变化的角色名
+    const changedRoles = new Set<string>(); // [ANCHOR A-1] New: record role names changed in this round
 
     const cfg = vscode.workspace.getConfiguration('AndreaNovelHelper');
     const defaultColor = cfg.get<string>('defaultColor')!;
-    const rangeBehavior = vscode.DecorationRangeBehavior.ClosedClosed; // 两端关闭
+    const rangeBehavior = vscode.DecorationRangeBehavior.ClosedClosed; // Closed on both ends
 
-    // 1) 计算每个角色当前应有的 propsHash
+    // 1) Calculate the propsHash each role should currently have
     const newHashMap = new Map<string, string>();
     for (const r of roles) {
         const textStyle = getTextStyleFromRole(r);
-        // 兼容旧格式：如果没有 style.color，使用顶层 color
+        // Backward compatibility: use top-level color if style.color is missing
         const color = textStyle.color ?? r.color ?? typeColorMap[r.type] ?? defaultColor;
 
-        // 构建样式哈希，包含所有样式属性
+        // Build style hash, including all style properties
         const props: any = {
             color,
             type: r.type,
             rb: 'ClosedClosed',
-            backgroundColor: textStyle.backgroundColor || null,  // 使用 null 而不是 undefined
+            backgroundColor: textStyle.backgroundColor || null,  // Use null instead of undefined
             bold: textStyle.bold || false,
             italic: textStyle.italic || false,
             strikethrough: textStyle.strikethrough || false,
@@ -230,46 +230,46 @@ function ensureDecorationTypes(): Set<string> {
         const propsHash = JSON.stringify(props);
         newHashMap.set(r.name, propsHash);
 
-        // 调试：输出每个角色的样式信息
+        // Debug: output style info for each role
     }
 
-    // 2) 更新已有的 & 新增缺失的
+    // 2) Update existing & add missing ones
     for (const [roleName, propsHash] of newHashMap) {
         const prev = decorationMeta.get(roleName);
         if (!prev || prev.propsHash !== propsHash) {
             prev?.deco.dispose();
 
-            // 直接从 roles 数组获取角色对象
-            const role = roles.find(r => r.name === roleName);
+            // Get role object directly from roles array
+            const role = roles.find(r => r.name === roleName)!;
             const textStyle = getTextStyleFromRole(role);
             const props = JSON.parse(propsHash);
 
-            // 构建装饰选项
+            // Build decoration options
             const decoOptions: vscode.DecorationRenderOptions = {
                 rangeBehavior
             };
 
-            // 设置颜色
+            // Set color
             decoOptions.color = props.color;
 
-            // 设置背景色
+            // Set background color
             if (props.backgroundColor) {
                 decoOptions.backgroundColor = props.backgroundColor;
             }
 
-            // 设置字体样式（斜体）
+            // Set font style (italics)
             const fontStyle = buildFontStyle(textStyle);
             if (fontStyle) {
                 decoOptions.fontStyle = fontStyle;
             }
 
-            // 设置字体粗细（粗体）
+            // Set font weight (bold)
             const fontWeight = buildFontWeight(textStyle);
             if (fontWeight) {
                 decoOptions.fontWeight = fontWeight;
             }
 
-            // 设置文本装饰（下划线/删除线）
+            // Set text decoration (underline/strikethrough)
             const textDecoration = buildTextDecoration(textStyle);
             if (textDecoration) {
                 decoOptions.textDecoration = textDecoration;
@@ -277,16 +277,16 @@ function ensureDecorationTypes(): Set<string> {
 
             const deco = vscode.window.createTextEditorDecorationType(decoOptions);
             decorationMeta.set(roleName, { deco, propsHash });
-            changedRoles.add(roleName); // [ANCHOR A-1] 记录变化
+            changedRoles.add(roleName); // [ANCHOR A-1] Record change
         }
     }
 
-    // 3) 删除多余的
+    // 3) Delete redundant ones
     for (const oldName of Array.from(decorationMeta.keys())) {
         if (!newHashMap.has(oldName)) {
             decorationMeta.get(oldName)!.deco.dispose();
             decorationMeta.delete(oldName);
-            changedRoles.add(oldName); // [ANCHOR A-1] 删除也算变化
+            changedRoles.add(oldName); // [ANCHOR A-1] Deletion also counts as change
         }
     }
 
@@ -294,22 +294,22 @@ function ensureDecorationTypes(): Set<string> {
 }
 
 
-/** 遍历所有可见编辑器，更新装饰 & 诊断 */
+/** Iterate through all visible editors, update decorations & diagnostics */
 let hugeWarnedFiles = new Set<string>();
 export async function updateDecorations() {
-    // 先确保 DecorationType 同步最新
+    // First ensure DecorationType is in sync
     const changedRoles = ensureDecorationTypes(); // [ANCHOR A-2]
 
 
-    // 每个可见编辑器单独处理
+    // Each visible editor is processed separately
     for (const editor of vscode.window.visibleTextEditors) {
-        // [ANCHOR C-2] 本次这个 TextEditor 是否是新实例（第一次见到）
+        // [ANCHOR C-2] Whether this TextEditor instance is new (first time seen)
         const forceApplyForNewEditor = !seenEditors.has(editor);
         if (forceApplyForNewEditor) seenEditors.add(editor);
 
         const doc = editor.document;
-        
-        // 跳过输出面板、调试控制台等非文件类型的文档
+
+        // Skip non-file documents like output panels, debug consoles, etc.
         if (doc.uri.scheme === 'output' || doc.uri.scheme === 'debug' || doc.uri.scheme === 'vscode') {
             continue;
         }
@@ -317,14 +317,14 @@ export async function updateDecorations() {
         const hugeTh = bigCfg.get<number>('hugeFile.thresholdBytes', 50 * 1024)!;
         const suppress = bigCfg.get<boolean>('hugeFile.suppressWarning', false)!;
         if (isHugeFile(doc, hugeTh)) {
-            // 跳过高成本标注
+            // Skip high-cost annotations
             if (!suppress && !hugeWarnedFiles.has(doc.uri.fsPath)) {
                 hugeWarnedFiles.add(doc.uri.fsPath);
-                vscode.window.showInformationMessage('该文件体积较大，已关闭自动机角色高亮与敏感词正则扫描，仅保留基础统计 (可在设置中修改 hugeFile.thresholdBytes)。');
+                vscode.window.showInformationMessage('This file is large; automated role highlighting and sensitive word regex scanning have been disabled, keeping only basic statistics (hugeFile.thresholdBytes can be modified in settings).');
             }
             continue;
         }
-        // 过滤语言 & 词库文件（支持通过配置的语言 ID 或文件扩展名）
+        // Filter language & vocabulary files (supports configured language IDs or file extensions)
         const supportedLangs = getSupportedLanguages();
         const supportedExts = new Set(getSupportedExtensions().map(e => e.toLowerCase()));
         const fileNameLower = doc.fileName.toLowerCase();
@@ -345,46 +345,46 @@ export async function updateDecorations() {
             if ([fileB, fileV, txtB, txtV].some(p => p.toLowerCase() === docPathLower)) continue;
         }
 
-        // 重置 hoverRanges
+        // Reset hoverRanges
         setHoverRanges([]);
 
-        // 命中缓存则先应用装饰，再延迟一次完整验证
+        // If hit cache, apply decorations first, then delay a full validation
         const docKeyEarly = doc.uri.toString();
         const cooldownUntil = restoreCooldown.get(docKeyEarly) || 0;
         if (Date.now() >= cooldownUntil && tryRestoreFromCache(editor, docKeyEarly)) {
             setTimeout(() => {
-                // 冷却后触发一次标准更新，确保与文件内容一致
+                // Trigger a standard update after cooldown to ensure consistency with file content
                 updateDecorations();
             }, 150);
             continue;
         }
 
-        // 预先仅在需要时获取全文（延迟到 regex 或 fallback 使用）
+        // Pre-fetch full text only when needed (delayed to regex or fallback use)
         let fullText: string | undefined;
         const versionAtReq = doc.version;
         const startMs = Date.now();
         let hits: Array<[number, string[]]> = [];
         try {
-            const matches = await getRoleMatches(doc); // 内部可能已 doc.getText()
+            const matches = await getRoleMatches(doc); // May have already called doc.getText() internally
             if (versionAtReq === doc.version) {
                 hits = matches.map(m => [m.end, m.pats]);
             }
             if (hits.length === 0 && roles.length > 0) {
-                // 可能是构建 race / 词数过少；同步 fallback
+                // Possible build race / too few words; synchronous fallback
                 fullText = doc.getText();
                 const rawHits = ahoCorasickManager.search(fullText);
                 hits = rawHits.map(([endIdx, pat]) => [endIdx, Array.isArray(pat) ? pat : [pat]]);
             }
         } catch (e) {
-            console.warn('[Decorations] 异步匹配失败 fallback 同步', e);
+            console.warn('[Decorations] Async matching failed fallback to sync', e);
             fullText = doc.getText();
             const rawHits = ahoCorasickManager.search(fullText);
             hits = rawHits.map(([endIdx, pat]) => [endIdx, Array.isArray(pat) ? pat : [pat]]);
         }
         const acCost = Date.now() - startMs;
-    
 
-        // 预构建 pattern -> role 映射（包含别名和fixes），避免依赖主线程 AC 的 patternMap 重建时序导致别名遗漏
+
+        // Pre-build pattern -> role mapping (including aliases and fixes) to avoid missing aliases due to timing of main thread AC patternMap rebuild
         const { roleToRanges, hoverEntries, snapshot, fullText: resolvedText, hits: resolvedHits } = await collectRoleUsageRanges(doc, { hits, fullText });
         hits = resolvedHits;
         fullText = resolvedText;
@@ -395,16 +395,16 @@ export async function updateDecorations() {
 
         currentRangesByDoc.set(doc.uri.toString(), new Map(snapshot));
 
-        // —— 按“文档×角色”做哈希比对，避免跨编辑器串扰 —— //
-        const docKey = doc.uri.toString();               // 也可用 toString(true)
+        // —— Perform hash comparison by "document × role", avoiding interference across editors —— //
+        const docKey = doc.uri.toString();               // Also can use toString(true)
         const perDoc = getPerDocHashes(docKey);
-        // [ANCHOR A-3] 若本轮有重建/删除的 DecorationType，则强制让这些角色在本 doc 里重绘
+        // [ANCHOR A-3] If there are rebuilt/deleted DecorationTypes in this round, force a redraw for these roles in this doc
         if (changedRoles.size) {
             for (const rn of changedRoles) perDoc.delete(rn);
         }
 
 
-        // 1) 给出现的角色 setRanges（若与上次相同则跳过）
+        // 1) setRanges for present roles (skip if identical to last time)
         for (const [role, ranges] of roleToRanges) {
             const meta = decorationMeta.get(role.name)!;
 
@@ -412,11 +412,11 @@ export async function updateDecorations() {
                 .map(r => `${r.start.line},${r.start.character}-${r.end.line},${r.end.character}`)
                 .join('|');
 
-            // ✅ 关键：把 DecorationType 的 propsHash 一并纳入比较
+            // ✅ CRITICAL: incorporate DecorationType propsHash into comparison
             const appliedKey = `${meta.propsHash}@${rangesHash}`;
             const prevKey = perDoc.get(role.name) || '';
 
-            // 1) 给出现的角色 setRanges（若与上次相同则跳过；新 editor 一律强制）
+            // 1) setRanges for present roles (skip if identical to last time; always force for new editors)
             for (const [role, ranges] of roleToRanges) {
                 const meta = decorationMeta.get(role.name)!;
 
@@ -427,7 +427,7 @@ export async function updateDecorations() {
                 const appliedKey = `${meta.propsHash}@${rangesHash}`;
                 const prevKey = perDoc.get(role.name) || '';
 
-                // [ANCHOR C-3] 新 editor 或 键不同 → 必须重绘
+                // [ANCHOR C-3] New editor or different key → redraw required
                 if (forceApplyForNewEditor || prevKey !== appliedKey) {
                     editor.setDecorations(meta.deco, ranges);
                     perDoc.set(role.name, appliedKey);
@@ -437,19 +437,19 @@ export async function updateDecorations() {
         }
 
 
-        // 2) 给没出现的角色 clear（仅影响当前文档）
+        // 2) clear for roles not present (affects current document only)
         const presentNames = new Set(Array.from(roleToRanges.keys()).map(r => r.name));
         for (const [roleName, { deco, propsHash }] of decorationMeta) {
             if (!presentNames.has(roleName)) {
                 editor.setDecorations(deco, []);
-                // ✅ 关键：把“这个文档×角色在当前 props 下为空”的状态也带上 propsHash
+                // ✅ CRITICAL: tag the "empty for this document × role under current props" state with propsHash too
                 perDoc.set(roleName, `${propsHash}@`);
             }
         }
 
 
 
-        // 写入缓存供“当前文章角色”视图复用
+        // Write to cache for reuse by the "Current Article Roles" view
         updateDocumentRoleOccurrences(doc, roleToRanges);
         try {
             updateRoleUsageFromDocument(doc, roleToRanges);
@@ -457,10 +457,10 @@ export async function updateDecorations() {
             console.warn('[Decorations] updateRoleUsageFromDocument failed', err);
         }
 
-        // —— 敏感词诊断 —— 
+        // —— Sensitive words diagnostics ——
         const diagnostics: vscode.Diagnostic[] = [];
         const cfg = vscode.workspace.getConfiguration('AndreaNovelHelper');
-        // 判断当前文件是否为任意敏感词库定义文件（支持多包多文件）
+        // Determine whether current file is any sensitive word library definition file (supports multi-package multi-file)
         let isSensitiveWordsDefFile = false;
         try {
             const docPathLower2 = doc.uri.fsPath.toLowerCase();
@@ -469,17 +469,17 @@ export async function updateDecorations() {
             }
         } catch { /* ignore */ }
         for (const [role, ranges] of roleToRanges) {
-            if (role.type !== '敏感词') continue;
+            if (role.type !== 'Sensitive Word') continue;
             if (!folders?.length) continue;
-            if (isSensitiveWordsDefFile) continue; // 自身文件跳过
+            if (isSensitiveWordsDefFile) continue; // Skip itself
             const root = folders![0].uri.fsPath;
             const cspellTxt = path.join(root, '.vscode', 'cspell-roles.txt');
-            if (doc.uri.fsPath.toLowerCase() === cspellTxt.toLowerCase()) continue; // 词典文件跳过
+            if (doc.uri.fsPath.toLowerCase() === cspellTxt.toLowerCase()) continue; // Skip dictionary file
             for (const range of ranges) {
-                // 若当前匹配文本本身是任何角色的 fixes 值，则视作已修复，跳过敏感词诊断
+                // If the matched text itself is any role's fixes value, it's considered fixed; skip diagnostics
                 let matchedText: string | undefined;
                 try { matchedText = doc.getText(range); } catch { /* ignore */ }
-                // 检查是否是任何角色的 fixes 值（不仅仅是当前敏感词角色）
+                // Check if it's any role's fixes value (not just the current sensitive word role)
                 let isFixesValue = false;
                 if (matchedText) {
                     for (const anyRole of roles) {
@@ -491,18 +491,18 @@ export async function updateDecorations() {
                     }
                 }
                 if (isFixesValue) {
-                    continue; // 是任何角色的 fixes 值，不触发敏感词警告
+                    continue; // Is any role's fixes value, don't trigger sensitive word warning
                 }
-                const base = `发现敏感词：${role.name}` + (role.description ? ` ${role.description}` : '');
+                const base = `Found sensitive word: ${role.name}` + (role.description ? ` ${role.description}` : '');
                 const lineNum = range.start.line + 1;
                 const lineText = doc.lineAt(range.start.line).text.trim();
-                const msg = `${base}\n第 ${lineNum} 行: ${lineText}`;
-                
-                // 读取敏感词警告级别配置
+                const msg = `${base}\nLine ${lineNum}: ${lineText}`;
+
+                // Read sensitive word warning level configuration
                 const config = vscode.workspace.getConfiguration('AndreaNovelHelper');
                 const sensitiveWordsWarningLevel = config.get<string>('sensitiveWords.warningLevel', 'warning');
-                
-                // 转换警告级别
+
+                // Map warning level
                 let severity: vscode.DiagnosticSeverity;
                 switch (sensitiveWordsWarningLevel.toLowerCase()) {
                     case 'error':
@@ -520,10 +520,10 @@ export async function updateDecorations() {
                     default:
                         severity = vscode.DiagnosticSeverity.Warning;
                 }
-                
+
                 const diag = new vscode.Diagnostic(range, msg, severity);
                 diag.source = 'AndreaNovelHelper';
-                // 添加修复选项元数据供 CodeAction 提供者使用
+                // Add fix metadata for CodeAction provider use
                 const currentRoleFixesArr: string[] | undefined = (role as any).fixes || (role as any).fixs;
                 if (Array.isArray(currentRoleFixesArr) && currentRoleFixesArr.length > 0) {
                     (diag as any).anhFixs = currentRoleFixesArr;
@@ -547,15 +547,15 @@ export async function updateDecorations() {
             prevDiagnostics.set(key, diagnostics.map(d => d));
         }
 
-        // —— 清理不再可见的文档缓存，改为智能缓存而不是直接删除 —— 
+        // —— Clean up invisible document cache, smart caching instead of direct deletion ——
         const visibleKeys = new Set(vscode.window.visibleTextEditors.map(e => e.document.uri.toString()));
         const maxCache = getCacheSize();
-        
+
         for (const key of Array.from(appliedHashes.keys())) {
             if (!visibleKeys.has(key)) {
                 const hashes = appliedHashes.get(key);
                 if (hashes && hashes.size > 0 && maxCache > 0) {
-                    // 移入缓存而不是删除（包含范围快照）
+                    // Move to cache instead of delete (includes range snapshot)
                     const openCount = documentOpenCounts.get(key) || 1;
                     const rangesSnap = currentRangesByDoc.get(key);
                     let rangesByRoleName: Map<string, SimpleRange[]> | undefined;
@@ -576,25 +576,25 @@ export async function updateDecorations() {
                 currentRangesByDoc.delete(key);
             }
         }
-        
-        // 清理过期缓存，按常用度（打开次数）排序，保持缓存大小限制
+
+        // Clean up expired cache, sort by frequency (open count), maintain cache size limit
         if (decorationCache.size > maxCache && maxCache > 0) {
             const entries = Array.from(decorationCache.entries())
                 .sort((a, b) => {
-                    // 优先按打开次数排序，次数相同则按最近使用时间排序
+                    // Sort by open count first, then by last seen if count is same
                     if (a[1].openCount !== b[1].openCount) {
-                        return a[1].openCount - b[1].openCount; // 少用的优先删除
+                        return a[1].openCount - b[1].openCount; // Less used deleted first
                     }
-                    return a[1].lastSeen - b[1].lastSeen; // 老的优先删除
+                    return a[1].lastSeen - b[1].lastSeen; // Older ones deleted first
                 });
-            
+
             const toDelete = entries.slice(0, decorationCache.size - maxCache);
             for (const [key] of toDelete) {
                 decorationCache.delete(key);
             }
         }
 
-        // 触发“该文档装饰完成”事件
+        // Trigger "document decoration completion" event
         try {
             _onDidUpdateDecorations.fire({
                 uri: doc.uri,
@@ -607,19 +607,19 @@ export async function updateDecorations() {
 }
 
 
-// [ANCHOR B-1] 主题与配置变化监听（在 extension activate 时调用）
+// [ANCHOR B-1] Theme and configuration change listeners (called during extension activate)
 export function registerDecorationWatchers(context: vscode.ExtensionContext) {
     context.subscriptions.push(
         vscode.window.onDidChangeActiveTextEditor(() => {
-            // [ANCHOR B-3] 切换激活编辑器时也刷新，覆盖“可见集未变化”的情况
+            // [ANCHOR B-3] Also refresh when switching active editors, covering cases where visible set hasn't changed
             updateDecorations();
         }),
         vscode.window.onDidChangeActiveColorTheme(() => {
-            // 主题改变可能影响颜色映射 → 触发一次重绘
+            // Theme changes may affect color mapping → trigger redirection
             updateDecorations();
         }),
         vscode.workspace.onDidChangeConfiguration(e => {
-            // 插件配置变更（默认色、hugeFile 阈值、受支持语言/后缀等）
+            // Plugin config changes (default color, hugeFile threshold, supported languages/extensions, etc.)
             if (
                 e.affectsConfiguration('AndreaNovelHelper') ||
                 e.affectsConfiguration('workbench.colorTheme')

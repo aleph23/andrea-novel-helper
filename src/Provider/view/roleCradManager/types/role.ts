@@ -1,39 +1,39 @@
-/** ====== 类型声明（与约束一致） ====== */
+/** ====== Type Declarations (Consistent with Constraints) ====== */
 export type BuiltinType = '主角' | '配角' | '联动角色' | '敏感词' | '词汇' | '正则表达式';
 export type RoleType = BuiltinType | string;
 export type JsonValue = string | number | boolean | null | string[];
 
-/** 文本样式配置 */
+/** Text style configuration */
 export interface TextStyleOptions {
-  /** 前景色 */
+  /** Foreground color */
   color?: string;
-  /** 背景色 */
+  /** Background color */
   backgroundColor?: string;
-  /** 是否粗体 */
+  /** Whether it is bold */
   bold?: boolean;
-  /** 是否斜体 */
+  /** Whether it is italic */
   italic?: boolean;
-  /** 是否删除线 */
+  /** Whether it is strikethrough */
   strikethrough?: boolean;
-  /** 是否下划线 */
+  /** Whether it is underline */
   underline?: boolean;
 }
 
 export interface BaseFieldsCommon {
   name: string;
   type: RoleType;
-  uuid?: string; // 角色唯一标识符 (UUID v7)
-  /** 前景色（旧字段，保持兼容） */
+  uuid?: string; // Role unique identifier (UUID v7)
+  /** Foreground color (old field, kept for compatibility) */
   color?: string;
-  /** 文本样式（新字段，支持多种样式） */
+  /** Text style (new field, supports multiple styles) */
   style?: TextStyleOptions;
   priority?: number;
   description?: string;
   affiliation?: string;
-  aliases?: string[] | undefined; // 独立：基础字段
-  fixes?: string[] | undefined; // 独立：基础字段（仅敏感词可编辑）
-  regex?: string | undefined; // 正则专用：基础字段
-  regexFlags?: string | undefined; // 正则专用：基础字段
+  aliases?: string[] | undefined; // Independent: basic field
+  fixes?: string[] | undefined; // Independent: basic field (editable for sensitive words only)
+  regex?: string | undefined; // Regex specific: basic field
+  regexFlags?: string | undefined; // Regex specific: basic field
 }
 
 export type ExtendedFields = Record<string, JsonValue>;

@@ -6,9 +6,9 @@ import { generateExampleRoleList, generateMarkdownRoleTemplate } from '../templa
 import { projectInitPromptScheduled } from '../wizard/workspaceInitCheck';
 
 /**
- * 在激活阶段注册：检测默认 rolesFile 是否存在；
- * 若不存在且当前不会弹出项目初始化向导，则提示用户创建示例角色库。
- * 逻辑变化：不再因为存在“其他任意描述文件”而跳过——因为诸如从选择创建角色等功能依赖默认角色库。
+ * Registered during activation: Detect if the default rolesFile exists;
+ * If it doesn't exist and the project initialization wizard won't pop up, prompt the user to create an example role library.
+ * Change in logic: No longer skipped just because "other arbitrary description files" exist—because functions like creating roles from selection depend on a default role library.
  */
 export function registerMissingRolesBootstrap(context: vscode.ExtensionContext) {
     try {
@@ -18,25 +18,25 @@ export function registerMissingRolesBootstrap(context: vscode.ExtensionContext) 
         if (!rolesFile || !wsRoot) { return; }
         const absPath = path.isAbsolute(rolesFile) ? rolesFile : path.join(wsRoot, rolesFile);
 
-        if (fs.existsSync(absPath)) { return; } // 已存在，无需提示
+        if (fs.existsSync(absPath)) { return; } // Already exists, no prompt needed
 
-        // 如果项目初始化向导即将弹出，交由向导处理，不重复提示
+        // If project initialization wizard is scheduled to pop up, leave it to the wizard to handle instead of repeat prompting
         if (projectInitPromptScheduled) {
             return;
         }
 
         const showPrompt = async () => {
             const choice = await vscode.window.showInformationMessage(
-                `角色库文件 "${rolesFile}" 不存在，是否创建示例角色库？`,
+                `Role library file "${rolesFile}" does not exist, would you like to create an example role library?`,
                 { modal: true },
-                '创建',
-                '跳过'
+                'Create',
+                'Skip'
             );
-            if (choice === '创建') {
+            if (choice === 'Create') {
                 const example = generateExampleRoleList();
                 fs.mkdirSync(path.dirname(absPath), { recursive: true });
                 fs.writeFileSync(absPath, JSON5.stringify(example, null, 2), 'utf8');
-                // 同时创建一个 markdown 示例角色文件（若不存在）
+                // Also create a markdown example role file (if it doesn't exist)
                 try {
                     const dir = path.dirname(absPath);
                     const mdExample = path.join(dir, 'example-role.md');
@@ -44,15 +44,15 @@ export function registerMissingRolesBootstrap(context: vscode.ExtensionContext) 
                         fs.writeFileSync(mdExample, generateMarkdownRoleTemplate(), 'utf8');
                     }
                 } catch { /* ignore */ }
-                vscode.window.showInformationMessage(`已创建示例角色库：${rolesFile}（含 example-role.md）`);
-                // 触发重新加载角色（延迟稍许避免与激活阶段竞争）
+                vscode.window.showInformationMessage(`Created example role library: ${rolesFile} (including example-role.md)`);
+                // Trigger reloading roles (delay slightly to avoid competing with activation phase)
                 setTimeout(() => {
                     vscode.commands.executeCommand('AndreaNovelHelper.refreshRoles');
                 }, 200);
             }
         };
 
-        // 延迟少许，避免与其它初始化提示抢焦点
+        // Delay a bit to avoid fighting focal point with other initialization prompts
         setTimeout(showPrompt, 800);
     } catch { /* ignore */ }
 }

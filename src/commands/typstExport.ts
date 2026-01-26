@@ -72,14 +72,14 @@ async function pickTemplate(defaultTemplate: string): Promise<string> {
     if (templates.length === 1) {
         return templates[0].name
     }
-    // 多个模板时，让用户选择（与explorerTypstExport保持一致）
+    // If there are multiple templates, let the user choose (consistent with explorerTypstExport)
     const picks = templates.map(t => ({
         label: t.name,
         description: t.root,
         value: t.name
     }))
     const selected = await vscode.window.showQuickPick(picks, {
-        placeHolder: '选择Typst模板',
+        placeHolder: 'Select Typst Template',
         canPickMany: false
     })
     return selected?.value || defaultTemplate
@@ -108,10 +108,10 @@ export function registerTypstExport(context: vscode.ExtensionContext) {
         if (!ed) { return }
         const doc = ed.document
         const { cliPath, templatesDir, defaultTemplate, format, ppi, pages, fontPaths, cleanupTemp } = getConfig()
-        
-        // 让用户选择模板
+
+        // Let user choose template
         const selectedTemplate = await pickTemplate(defaultTemplate)
-        
+
         const md = doc.getText()
         const docParsed = parseMarkdownDoc(md)
         const ctx = { meta: docParsed.meta, blocks: docParsed.blocks as Block[] }
@@ -122,11 +122,11 @@ export function registerTypstExport(context: vscode.ExtensionContext) {
             ctx.meta.title = ctx.meta.defTitle
         } else {
             const titlePick = await vscode.window.showQuickPick([
-                { label: '提取主标题（第一个一级标题）', value: 'h1' },
-                { label: '首个标题（任意级别）', value: 'any' },
-                { label: '文件名（无扩展名）', value: 'file' },
-                { label: '不提取主标题（不渲染）', value: 'none' }
-            ], { placeHolder: '选择主标题来源' })
+                { label: 'Extract main title (First H1)', value: 'h1' },
+                { label: 'First heading (Any level)', value: 'any' },
+                { label: 'Filename (No extension)', value: 'file' },
+                { label: 'Do not extract main title (No render)', value: 'none' }
+            ], { placeHolder: 'Select main title source' })
             const mode = titlePick?.value || 'h1'
             if (mode === 'none') {
                 ctx.meta.title = ''
@@ -151,8 +151,8 @@ export function registerTypstExport(context: vscode.ExtensionContext) {
         channel.appendLine(`typ content length: ${typ?.length ?? 0}`)
         if (!typ || typ.trim().length === 0) channel.appendLine('warning: rendered typ is empty')
         channel.appendLine(`typ file: ${typPath}`)
-        
-        // 将生成的Typst内容映射到内存盘，供VSCode Typst插件实时预览
+
+        // Map the generated Typst content to memory disk for real-time preview by VSCode Typst plugin
         try {
             const memUri = mapTypstToMemory(typ, doc.uri)
             if (memUri) {
@@ -161,19 +161,19 @@ export function registerTypstExport(context: vscode.ExtensionContext) {
         } catch (e) {
             channel.appendLine(`failed to map to memory: ${e}`)
         }
-        
+
         const outUri = await pickOutputUri(doc, format)
         if (!outUri) { channel.appendLine(`export canceled; temp kept: ${tmpDir}`); return }
         try {
             const res = await compileTypstWithLog(cliPath, typPath, outUri, { format, ppi, pages, fontPaths }, channel)
             if (!res.ok) {
                 if (res.stderr) channel.appendLine(res.stderr)
-                vscode.window.showErrorMessage('Typst 编译失败')
+                vscode.window.showErrorMessage('Typst compilation failed')
                 return
             }
             if (res.stdout) channel.appendLine(res.stdout)
             if (format === 'pdf') { await vscode.commands.executeCommand('vscode.open', outUri) }
-            vscode.window.showInformationMessage('导出完成')
+            vscode.window.showInformationMessage('Export complete')
         } finally {
             if (cleanupTemp) {
                 try { fs.rmSync(tmpDir, { recursive: true, force: true }); channel.appendLine(`temp cleaned: ${tmpDir}`) } catch {}

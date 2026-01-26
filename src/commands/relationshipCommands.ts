@@ -1,5 +1,5 @@
 /**
- * 关系管理相关的VSCode命令
+ * VS Code commands related to relationship management
  */
 
 import * as vscode from 'vscode';
@@ -8,41 +8,41 @@ import { nodeRoleParser } from '../utils/nodeRoleParser';
 import { RelationshipType } from '../types/relationshipTypes';
 
 /**
- * 注册所有关系管理相关的命令
- * @param context VSCode扩展上下文
+ * Register all relationship management related commands
+ * @param context VSCode extension context
  */
 export function registerRelationshipCommands(context: vscode.ExtensionContext) {
-    // 显示全局关系表
+    // Show global relationship table
     const showRelationshipTableCommand = vscode.commands.registerCommand(
         'andrea.showRelationshipTable',
         showRelationshipTable
     );
 
-    // 解析当前文件的关系
+    // Parse relationships for the current file
     const parseCurrentFileCommand = vscode.commands.registerCommand(
         'andrea.parseCurrentFileRelationships',
         parseCurrentFileRelationships
     );
 
-    // 清空全局关系表
+    // Clear the global relationship table
     const clearRelationshipTableCommand = vscode.commands.registerCommand(
         'andrea.clearRelationshipTable',
         clearRelationshipTable
     );
 
-    // 导出关系数据
+    // Export relationship data
     const exportRelationshipsCommand = vscode.commands.registerCommand(
         'andrea.exportRelationships',
         exportRelationships
     );
 
-    // 导入关系数据
+    // Import relationship data
     const importRelationshipsCommand = vscode.commands.registerCommand(
         'andrea.importRelationships',
         importRelationships
     );
 
-    // 按角色查询关系
+    // Query relationships by role
     const queryRelationshipsByRoleCommand = vscode.commands.registerCommand(
         'andrea.queryRelationshipsByRole',
         queryRelationshipsByRole
@@ -59,31 +59,31 @@ export function registerRelationshipCommands(context: vscode.ExtensionContext) {
 }
 
 /**
- * 显示全局关系表
+ * Show global relationship table
  */
 async function showRelationshipTable() {
     const relationships = globalRelationshipManager.getAllRelationships();
     const stats = globalRelationshipManager.getStatistics();
 
     if (relationships.length === 0) {
-        vscode.window.showInformationMessage('全局关系表为空，请先解析一些关系数据。');
+        vscode.window.showInformationMessage('Global relationship table is empty, please parse some relationship data first.');
         return;
     }
 
-    // 创建关系表格式化内容
-    let content = `# 全局关系表\n\n`;
-    content += `**统计信息：**\n`;
-    content += `- 总关系数：${stats.totalRelationships}\n`;
-    content += `- 涉及角色数：${stats.totalRoles}\n\n`;
+    // Create relationship table formatted content
+    let content = `# Global Relationship Table\n\n`;
+    content += `**Statistics:**\n`;
+    content += `- Total Relationships: ${stats.totalRelationships}\n`;
+    content += `- Total Roles Involved: ${stats.totalRoles}\n\n`;
 
-    content += `**按类型分布：**\n`;
+    content += `**Distribution by Type:**\n`;
     stats.relationshipsByType.forEach((count, type) => {
-        content += `- ${type}：${count} 个\n`;
+        content += `- ${type}: ${count}\n`;
     });
 
-    content += `\n## 详细关系列表\n\n`;
-    content += `| 序号 | 来源角色 | 目标角色 | 字面值 | 类型 |\n`;
-    content += `|------|----------|----------|--------|------|\n`;
+    content += `\n## Detailed Relationship List\n\n`;
+    content += `| No. | Source Role | Target Role | Literal Value | Type |\n`;
+    content += `|-----|-------------|-------------|---------------|------|\n`;
 
     relationships.forEach((rel, index) => {
         content += `| ${index + 1} | ${rel.sourceRole} | ${rel.targetRole} | ${rel.literalValue} | ${rel.type} |\n`;
@@ -98,64 +98,64 @@ async function showRelationshipTable() {
 }
 
 /**
- * 解析当前文件的关系
+ * Parse current file's relationships
  */
 async function parseCurrentFileRelationships() {
     const activeEditor = vscode.window.activeTextEditor;
     if (!activeEditor) {
-        vscode.window.showErrorMessage('请先打开一个文件。');
+        vscode.window.showErrorMessage('Please open a file first.');
         return;
     }
 
     const filePath = activeEditor.document.uri.fsPath;
-    
-    // 检查文件扩展名
+
+    // Check file extension
     if (!filePath.endsWith('.json5') && !filePath.endsWith('.rjson5') && !filePath.endsWith('.json')) {
-        vscode.window.showErrorMessage('当前文件不是支持的关系数据格式（.json5, .rjson5, .json）。');
+        vscode.window.showErrorMessage('Current file is not a supported relationship data format (.json5, .rjson5, .json).');
         return;
     }
 
     try {
-        vscode.window.showInformationMessage('正在解析关系数据...');
-        
+        vscode.window.showInformationMessage('Parsing relationship data...');
+
         const relationships = await nodeRoleParser.parseFromFile(filePath);
-        
+
         if (relationships.length > 0) {
             vscode.window.showInformationMessage(
-                `成功解析出 ${relationships.length} 个关系，已添加到全局关系表中。`
+                `Successfully parsed ${relationships.length} relationships, added to the global relationship table.`
             );
         } else {
-            vscode.window.showWarningMessage('未在当前文件中找到有效的关系数据。');
+            vscode.window.showWarningMessage('No valid relationship data found in the current file.');
         }
     } catch (error) {
-        vscode.window.showErrorMessage(`解析失败：${error}`);
+        vscode.window.showErrorMessage(`Parsing failed: ${error}`);
     }
 }
 
 /**
- * 清空全局关系表
+ * Clear global relationship table
  */
 async function clearRelationshipTable() {
     const result = await vscode.window.showWarningMessage(
-        '确定要清空全局关系表吗？此操作不可撤销。',
-        '确定',
-        '取消'
+        'Are you sure you want to clear the global relationship table? This action cannot be undone.',
+        'Sure',
+        'Cancel'
     );
 
-    if (result === '确定') {
+    if (result === 'Sure') {
         globalRelationshipManager.clear();
-        vscode.window.showInformationMessage('全局关系表已清空。');
+        vscode.window.showInformationMessage('Global relationship table cleared.');
     }
 }
 
 /**
- * 导出关系数据
+ * Export relationship data
  */
 async function exportRelationships() {
     const relationships = globalRelationshipManager.getAllRelationships();
-    
+
     if (relationships.length === 0) {
-        vscode.window.showInformationMessage('全局关系表为空，无数据可导出。');
+        vscode.window.showInformationMessage('Global relationship table is empty, no data to export.');
         return;
     }
 
@@ -163,22 +163,22 @@ async function exportRelationships() {
         const saveUri = await vscode.window.showSaveDialog({
             defaultUri: vscode.Uri.file('relationships.json'),
             filters: {
-                'JSON文件': ['json']
+                'JSON File': ['json']
             }
         });
 
         if (saveUri) {
             const jsonData = globalRelationshipManager.exportToJSON();
             await vscode.workspace.fs.writeFile(saveUri, Buffer.from(jsonData, 'utf8'));
-            vscode.window.showInformationMessage(`关系数据已导出到：${saveUri.fsPath}`);
+            vscode.window.showInformationMessage(`Relationship data exported to: ${saveUri.fsPath}`);
         }
     } catch (error) {
-        vscode.window.showErrorMessage(`导出失败：${error}`);
+        vscode.window.showErrorMessage(`Export failed: ${error}`);
     }
 }
 
 /**
- * 导入关系数据
+ * Import relationship data
  */
 async function importRelationships() {
     try {
@@ -187,37 +187,37 @@ async function importRelationships() {
             canSelectFolders: false,
             canSelectMany: false,
             filters: {
-                'JSON文件': ['json']
+                'JSON File': ['json']
             }
         });
 
         if (openUri && openUri[0]) {
             const fileContent = await vscode.workspace.fs.readFile(openUri[0]);
             const jsonData = Buffer.from(fileContent).toString('utf8');
-            
+
             const success = globalRelationshipManager.importFromJSON(jsonData);
-            
+
             if (success) {
                 const stats = globalRelationshipManager.getStatistics();
                 vscode.window.showInformationMessage(
-                    `成功导入关系数据，当前共有 ${stats.totalRelationships} 个关系。`
+                    `Relationship data imported successfully, currently there are ${stats.totalRelationships} relationships in total.`
                 );
             } else {
-                vscode.window.showErrorMessage('导入失败：数据格式不正确。');
+                vscode.window.showErrorMessage('Import failed: Incorrect data format.');
             }
         }
     } catch (error) {
-        vscode.window.showErrorMessage(`导入失败：${error}`);
+        vscode.window.showErrorMessage(`Import failed: ${error}`);
     }
 }
 
 /**
- * 按角色查询关系
+ * Query relationships by role
  */
 async function queryRelationshipsByRole() {
     const roleName = await vscode.window.showInputBox({
-        prompt: '请输入要查询的角色名称',
-        placeHolder: '角色名称'
+        prompt: 'Please enter the character name to query',
+        placeHolder: 'Character Name'
     });
 
     if (!roleName) {
@@ -225,17 +225,17 @@ async function queryRelationshipsByRole() {
     }
 
     const relationships = globalRelationshipManager.getRelationshipsByRole(roleName);
-    
+
     if (relationships.length === 0) {
-        vscode.window.showInformationMessage(`未找到角色"${roleName}"的相关关系。`);
+        vscode.window.showInformationMessage(`No related relationships found for character "${roleName}".`);
         return;
     }
 
-    // 创建查询结果内容
-    let content = `# 角色"${roleName}"的关系查询结果\n\n`;
-    content += `**找到 ${relationships.length} 个相关关系：**\n\n`;
-    content += `| 序号 | 来源角色 | 目标角色 | 字面值 | 类型 |\n`;
-    content += `|------|----------|----------|--------|------|\n`;
+    // Create query result content
+    let content = `# Relationship Query Results for character "${roleName}"\n\n`;
+    content += `**Found ${relationships.length} related relationships:**\n\n`;
+    content += `| No. | Source Role | Target Role | Literal Value | Type |\n`;
+    content += `|-----|-------------|-------------|---------------|------|\n`;
 
     relationships.forEach((rel, index) => {
         content += `| ${index + 1} | ${rel.sourceRole} | ${rel.targetRole} | ${rel.literalValue} | ${rel.type} |\n`;

@@ -1,6 +1,6 @@
 /**
- * 数据库管理命令
- * 提供数据库后端切换、迁移、健康检查等功能
+ * Database management commands
+ * Provides functions such as database backend switching, migration, health checks, etc.
  */
 
 import * as vscode from 'vscode';
@@ -11,52 +11,52 @@ import { JSONBackend } from '../database/JSONBackend';
 import { IDatabaseBackend, DatabaseConfig } from '../database/IDatabaseBackend';
 
 /**
- * 注册所有数据库相关命令
+ * Register all database-related commands
  */
 export function registerDatabaseCommands(context: vscode.ExtensionContext) {
-    // 切换数据库后端
+    // Switch database backend
     context.subscriptions.push(
         vscode.commands.registerCommand('AndreaNovelHelper.database.switchBackend', async () => {
             await switchDatabaseBackend();
         })
     );
 
-    // 运行数据库迁移
+    // Run database migration
     context.subscriptions.push(
         vscode.commands.registerCommand('AndreaNovelHelper.database.migrate', async () => {
             await runDatabaseMigration();
         })
     );
 
-    // 查看数据库状态
+    // View database status
     context.subscriptions.push(
         vscode.commands.registerCommand('AndreaNovelHelper.database.showStatus', async () => {
             await showDatabaseStatus();
         })
     );
 
-    // 数据库健康检查
+    // Database health check
     context.subscriptions.push(
         vscode.commands.registerCommand('AndreaNovelHelper.database.healthCheck', async () => {
             await runHealthCheck();
         })
     );
 
-    // 优化数据库
+    // Optimize database
     context.subscriptions.push(
         vscode.commands.registerCommand('AndreaNovelHelper.database.optimize', async () => {
             await optimizeDatabase();
         })
     );
 
-    // 比较后端数据
+    // Compare backend data
     context.subscriptions.push(
         vscode.commands.registerCommand('AndreaNovelHelper.database.compare', async () => {
             await compareBackends();
         })
     );
 
-    // 监听配置变化，提示迁移
+    // Listen for configuration changes, prompt for migration
     context.subscriptions.push(
         vscode.workspace.onDidChangeConfiguration(async (e) => {
             if (e.affectsConfiguration('AndreaNovelHelper.database.backend')) {
@@ -67,7 +67,7 @@ export function registerDatabaseCommands(context: vscode.ExtensionContext) {
 }
 
 /**
- * 切换数据库后端
+ * Switch database backend
  */
 async function switchDatabaseBackend() {
     const config = vscode.workspace.getConfiguration('AndreaNovelHelper.database');
@@ -76,43 +76,43 @@ async function switchDatabaseBackend() {
     const items = [
         {
             label: 'JSON',
-            description: 'JSON文件存储（默认，兼容旧版本）',
+            description: 'JSON file storage (default, compatible with older versions)',
             value: 'json',
             picked: currentBackend === 'json'
         },
         {
             label: 'SQLite',
-            description: 'SQLite数据库（推荐，性能更好）',
+            description: 'SQLite database (recommended, better performance)',
             value: 'sqlite',
             picked: currentBackend === 'sqlite'
         }
     ];
 
     const selected = await vscode.window.showQuickPick(items, {
-        title: '选择数据库后端',
-        placeHolder: `当前使用: ${currentBackend.toUpperCase()}`
+        title: 'Select Database Backend',
+        placeHolder: `Currently using: ${currentBackend.toUpperCase()}`
     });
 
     if (!selected || selected.value === currentBackend) {
         return;
     }
 
-    // 更新配置
+    // Update configuration
     await config.update('backend', selected.value, vscode.ConfigurationTarget.Workspace);
 
     vscode.window.showInformationMessage(
-        `数据库后端已切换至 ${selected.label}。建议运行数据迁移以同步数据。`,
-        '立即迁移',
-        '稍后'
+        `Database backend switched to ${selected.label}. It is recommended to run data migration to synchronize data.`,
+        'Migrate Now',
+        'Later'
     ).then(choice => {
-        if (choice === '立即迁移') {
+        if (choice === 'Migrate Now') {
             void runDatabaseMigration();
         }
     });
 }
 
 /**
- * 配置变化时的处理
+ * Handling when configuration changes
  */
 async function onBackendConfigChanged() {
     const config = vscode.workspace.getConfiguration('AndreaNovelHelper.database');
@@ -122,76 +122,76 @@ async function onBackendConfigChanged() {
         await runDatabaseMigration();
     } else {
         const choice = await vscode.window.showInformationMessage(
-            '数据库后端已更改，是否现在运行数据迁移？',
-            '立即迁移',
-            '稍后',
-            '不再提示'
+            'Database backend changed, run data migration now?',
+            'Migrate Now',
+            'Later',
+            'Never Ask'
         );
 
-        if (choice === '立即迁移') {
+        if (choice === 'Migrate Now') {
             await runDatabaseMigration();
-        } else if (choice === '不再提示') {
+        } else if (choice === 'Never Ask') {
             await config.update('autoMigrate', true, vscode.ConfigurationTarget.Workspace);
         }
     }
 }
 
 /**
- * 运行数据库迁移
+ * Run database migration
  */
 async function runDatabaseMigration() {
     const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
     if (!workspaceRoot) {
-        vscode.window.showErrorMessage('未找到工作区');
+        vscode.window.showErrorMessage('Workspace not found');
         return;
     }
 
     const config = vscode.workspace.getConfiguration('AndreaNovelHelper.database');
     const targetBackend = config.get<string>('backend', 'json');
 
-    // 确定源后端（与当前配置相反的）
+    // Determine source backend (opposite of current configuration)
     const sourceBackend = targetBackend === 'json' ? 'sqlite' : 'json';
 
-    // 创建后端实例
+    // Create backend instances
     const source = await createBackend(sourceBackend, workspaceRoot);
     const target = await createBackend(targetBackend, workspaceRoot);
 
     if (!source || !target) {
-        vscode.window.showErrorMessage('无法创建数据库后端实例');
+        vscode.window.showErrorMessage('Unable to create database backend instance');
         return;
     }
 
     try {
-        // 初始化两个后端
+        // Initialize both backends
         await source.initialize();
         await target.initialize();
 
-        // 显示迁移向导
+        // Show migration wizard
         const result = await DatabaseMigration.showMigrationWizard(source, target);
 
         if (result && result.success) {
             vscode.window.showInformationMessage(
-                `数据迁移成功！迁移了 ${result.filesCount} 个文件。`
+                `Data migration successful! Migrated ${result.filesCount} files.`
             );
         }
     } catch (err) {
         vscode.window.showErrorMessage(
-            `数据迁移失败: ${err instanceof Error ? err.message : String(err)}`
+            `Data migration failed: ${err instanceof Error ? err.message : String(err)}`
         );
     } finally {
-        // 关闭连接
+        // Close connections
         await source.close();
         await target.close();
     }
 }
 
 /**
- * 显示数据库状态
+ * Show database status
  */
 async function showDatabaseStatus() {
     const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
     if (!workspaceRoot) {
-        vscode.window.showErrorMessage('未找到工作区');
+        vscode.window.showErrorMessage('Workspace not found');
         return;
     }
 
@@ -200,7 +200,7 @@ async function showDatabaseStatus() {
 
     const backend = await createBackend(backendType, workspaceRoot);
     if (!backend) {
-        vscode.window.showErrorMessage('无法创建数据库后端实例');
+        vscode.window.showErrorMessage('Unable to create database backend instance');
         return;
     }
 
@@ -213,18 +213,18 @@ async function showDatabaseStatus() {
             : '';
 
         const message = `
-数据库状态
+Database Status
 ━━━━━━━━━━━━━━━━━━
-后端类型: ${backendType.toUpperCase()}
-文件数量: ${stats.totalFiles}
-路径映射: ${stats.totalMappings}
-数据库大小: ${sizeStr}
+Backend Type: ${backendType.toUpperCase()}
+File Count: ${stats.totalFiles}
+Path Mappings: ${stats.totalMappings}
+Database Size: ${sizeStr}
         `.trim();
 
         vscode.window.showInformationMessage(message, { modal: true });
     } catch (err) {
         vscode.window.showErrorMessage(
-            `获取数据库状态失败: ${err instanceof Error ? err.message : String(err)}`
+            `Failed to get database status: ${err instanceof Error ? err.message : String(err)}`
         );
     } finally {
         await backend.close();
@@ -232,12 +232,12 @@ async function showDatabaseStatus() {
 }
 
 /**
- * 运行健康检查
+ * Run health check
  */
 async function runHealthCheck() {
     const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
     if (!workspaceRoot) {
-        vscode.window.showErrorMessage('未找到工作区');
+        vscode.window.showErrorMessage('Workspace not found');
         return;
     }
 
@@ -246,7 +246,7 @@ async function runHealthCheck() {
 
     const backend = await createBackend(backendType, workspaceRoot);
     if (!backend) {
-        vscode.window.showErrorMessage('无法创建数据库后端实例');
+        vscode.window.showErrorMessage('Unable to create database backend instance');
         return;
     }
 
@@ -255,17 +255,17 @@ async function runHealthCheck() {
         const health = await backend.checkHealth();
 
         if (health.healthy) {
-            vscode.window.showInformationMessage('数据库健康检查通过 ✓');
+            vscode.window.showInformationMessage('Database health check passed ✓');
         } else {
-            const issues = health.issues?.join('\n') || '未知问题';
+            const issues = health.issues?.join('\n') || 'Unknown issue';
             vscode.window.showWarningMessage(
-                `数据库健康检查发现问题:\n\n${issues}`,
+                `Database health check found issues:\n\n${issues}`,
                 { modal: true }
             );
         }
     } catch (err) {
         vscode.window.showErrorMessage(
-            `健康检查失败: ${err instanceof Error ? err.message : String(err)}`
+            `Health check failed: ${err instanceof Error ? err.message : String(err)}`
         );
     } finally {
         await backend.close();
@@ -273,12 +273,12 @@ async function runHealthCheck() {
 }
 
 /**
- * 优化数据库
+ * Optimize database
  */
 async function optimizeDatabase() {
     const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
     if (!workspaceRoot) {
-        vscode.window.showErrorMessage('未找到工作区');
+        vscode.window.showErrorMessage('Workspace not found');
         return;
     }
 
@@ -286,13 +286,13 @@ async function optimizeDatabase() {
     const backendType = config.get<string>('backend', 'json');
 
     if (backendType !== 'sqlite') {
-        vscode.window.showInformationMessage('仅SQLite后端支持优化操作');
+        vscode.window.showInformationMessage('Only SQLite backend supports optimization operations');
         return;
     }
 
     const backend = await createBackend(backendType, workspaceRoot);
     if (!backend) {
-        vscode.window.showErrorMessage('无法创建数据库后端实例');
+        vscode.window.showErrorMessage('Unable to create database backend instance');
         return;
     }
 
@@ -302,7 +302,7 @@ async function optimizeDatabase() {
         await vscode.window.withProgress(
             {
                 location: vscode.ProgressLocation.Notification,
-                title: '正在优化数据库...',
+                title: 'Optimizing database...',
                 cancellable: false
             },
             async () => {
@@ -310,10 +310,10 @@ async function optimizeDatabase() {
             }
         );
 
-        vscode.window.showInformationMessage('数据库优化完成');
+        vscode.window.showInformationMessage('Database optimization complete');
     } catch (err) {
         vscode.window.showErrorMessage(
-            `数据库优化失败: ${err instanceof Error ? err.message : String(err)}`
+            `Database optimization failed: ${err instanceof Error ? err.message : String(err)}`
         );
     } finally {
         await backend.close();
@@ -321,12 +321,12 @@ async function optimizeDatabase() {
 }
 
 /**
- * 比较两个后端的数据
+ * Compare data between two backends
  */
 async function compareBackends() {
     const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
     if (!workspaceRoot) {
-        vscode.window.showErrorMessage('未找到工作区');
+        vscode.window.showErrorMessage('Workspace not found');
         return;
     }
 
@@ -334,7 +334,7 @@ async function compareBackends() {
     const sqlite = await createBackend('sqlite', workspaceRoot);
 
     if (!json || !sqlite) {
-        vscode.window.showErrorMessage('无法创建数据库后端实例');
+        vscode.window.showErrorMessage('Unable to create database backend instance');
         return;
     }
 
@@ -345,13 +345,13 @@ async function compareBackends() {
         const diff = await DatabaseMigration.compareBackends(json, sqlite);
 
         const message = `
-数据库差异分析
+Database Difference Analysis
 ━━━━━━━━━━━━━━━━━━
-仅在JSON中的文件: ${diff.filesOnlyIn1.length}
-仅在SQLite中的文件: ${diff.filesOnlyIn2.length}
-内容不同的文件: ${diff.differentFiles.length}
-仅在JSON中的路径: ${diff.pathsOnlyIn1.length}
-仅在SQLite中的路径: ${diff.pathsOnlyIn2.length}
+Files only in JSON: ${diff.filesOnlyIn1.length}
+Files only in SQLite: ${diff.filesOnlyIn2.length}
+Files with different content: ${diff.differentFiles.length}
+Paths only in JSON: ${diff.pathsOnlyIn1.length}
+Paths only in SQLite: ${diff.pathsOnlyIn2.length}
         `.trim();
 
         const hasIssues = diff.filesOnlyIn1.length > 0 ||
@@ -363,11 +363,11 @@ async function compareBackends() {
         if (hasIssues) {
             vscode.window.showWarningMessage(message, { modal: true });
         } else {
-            vscode.window.showInformationMessage('两个后端的数据完全一致 ✓');
+            vscode.window.showInformationMessage('Data in both backends is completely consistent ✓');
         }
     } catch (err) {
         vscode.window.showErrorMessage(
-            `比较失败: ${err instanceof Error ? err.message : String(err)}`
+            `Comparison failed: ${err instanceof Error ? err.message : String(err)}`
         );
     } finally {
         await json.close();
@@ -376,7 +376,7 @@ async function compareBackends() {
 }
 
 /**
- * 创建数据库后端实例
+ * Create database backend instance
  */
 async function createBackend(
     type: string,

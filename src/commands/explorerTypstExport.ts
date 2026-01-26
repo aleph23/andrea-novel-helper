@@ -38,14 +38,14 @@ export async function exportFromExplorer(uri?: vscode.Uri, uris?: vscode.Uri[]) 
   const cleanupTemp = cfg.get<boolean>('cleanupTemp') ?? false
   const inputs: string[] = []
   const picks = templateRegistry.list().map(p => ({ label: p.name, description: p.root }))
-  const tplPick = await vscode.window.showQuickPick(picks, { placeHolder: '选择Typst模板', canPickMany: false })
+  const tplPick = await vscode.window.showQuickPick(picks, { placeHolder: 'Select Typst Template', canPickMany: false })
   const tplName = tplPick?.label || defTpl
-  const formatPick = await vscode.window.showQuickPick([{ label: 'PDF', value: 'pdf' as const },{ label: 'PNG', value: 'png' as const },{ label: 'SVG', value: 'svg' as const },{ label: 'HTML', value: 'html' as const }], { placeHolder: '选择导出格式' })
+  const formatPick = await vscode.window.showQuickPick([{ label: 'PDF', value: 'pdf' as const },{ label: 'PNG', value: 'png' as const },{ label: 'SVG', value: 'svg' as const },{ label: 'HTML', value: 'html' as const }], { placeHolder: 'Select Export Format' })
   const format = (formatPick?.value || cfg.get<'pdf'|'png'|'svg'>('output.format','pdf')) as 'pdf'|'png'|'svg'|'html'
-  const where = await vscode.window.showQuickPick([{ label: '导出到源目录' },{ label: '选择导出目录' }], { placeHolder: '选择导出位置' })
+  const where = await vscode.window.showQuickPick([{ label: 'Export to source directory' },{ label: 'Pick export directory' }], { placeHolder: 'Select export location' })
   if (!where) return
   let outDir: string | undefined
-  if (where.label === '选择导出目录') { const picked = await vscode.window.showOpenDialog({ canSelectFolders: true, canSelectFiles: false, canSelectMany: false }); if (!picked || picked.length === 0) return; outDir = picked[0].fsPath }
+  if (where.label === 'Pick export directory') { const picked = await vscode.window.showOpenDialog({ canSelectFolders: true, canSelectFiles: false, canSelectMany: false }); if (!picked || picked.length === 0) return; outDir = picked[0].fsPath }
   const collect = (u: vscode.Uri) => { const p = u.fsPath; inputs.push(...listSupported(p)) }
   if (Array.isArray(uris) && uris.length) { for (const u of uris) collect(u) }
   else if (uri) collect(uri)
@@ -63,7 +63,7 @@ export async function exportFromExplorer(uri?: vscode.Uri, uris?: vscode.Uri[]) 
       const baseTitle = path.basename(f).replace(/\.[^\.]+$/, '')
       const h1 = firstH1(blocks)
       const anyH = firstHeading(blocks)
-      const titlePick = await vscode.window.showQuickPick([{ label: '提取主标题（第一个一级标题）', value: 'h1' },{ label: '首个标题（任意级别）', value: 'any' },{ label: '文件名（无扩展名）', value: 'file' },{ label: '不提取主标题（不渲染）', value: 'none' }], { placeHolder: '主标题来源' })
+      const titlePick = await vscode.window.showQuickPick([{ label: 'Extract main title (first H1)', value: 'h1' },{ label: 'First heading (any level)', value: 'any' },{ label: 'Filename (no extension)', value: 'file' },{ label: 'Do not extract main title', value: 'none' }], { placeHolder: 'Main title source' })
       const mode = (titlePick?.value as 'h1'|'any'|'file'|'none') || 'h1'
       let chosen = baseTitle
       if (docParsed.meta.defTitle) chosen = docParsed.meta.defTitle
@@ -91,14 +91,14 @@ export async function exportFromExplorer(uri?: vscode.Uri, uris?: vscode.Uri[]) 
           const retry = await compileTypstWithLog(cliPath, typPath, vscode.Uri.file(single), { format, ppi, pages: '1', fontPaths }, channel)
           if (retry.stderr) channel.appendLine(retry.stderr)
           if (retry.stdout) channel.appendLine(retry.stdout)
-          if (!retry.ok) { vscode.window.showErrorMessage(`导出失败：${f}`); continue }
+          if (!retry.ok) { vscode.window.showErrorMessage(`Export failed: ${f}`); continue }
         }
       } finally {
         if (cleanupTemp) { try { fs.rmSync(tmpDir, { recursive: true, force: true }); channel.appendLine(`temp cleaned: ${tmpDir}`) } catch {} } else { channel.appendLine(`temp kept: ${tmpDir}`) }
       }
-    } catch { vscode.window.showErrorMessage(`导出失败：${f}`) }
+    } catch { vscode.window.showErrorMessage(`Export failed: ${f}`) }
   }
-  vscode.window.showInformationMessage(`Typst 导出完成：${supported.length} 个文档`)
+  vscode.window.showInformationMessage(`Typst export complete: ${supported.length} documents`)
 }
 
 export function registerExplorerTypstExport(context: vscode.ExtensionContext) {

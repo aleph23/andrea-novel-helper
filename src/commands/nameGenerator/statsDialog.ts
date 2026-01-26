@@ -1,23 +1,23 @@
 import * as vscode from 'vscode';
 
 /**
- * 显示统计对话框
+ * Show statistics dialog
  */
 export async function showStatsDialog(stats: any): Promise<void> {
 	const panel = vscode.window.createWebviewPanel(
 		'nameStats',
-		'名字生成统计',
+		'Name Generation Statistics',
 		vscode.ViewColumn.One,
 		{}
 	);
 
 	const html = `
 	<!DOCTYPE html>
-	<html lang="zh-CN">
+	<html lang="en">
 	<head>
 		<meta charset="UTF-8">
 		<meta name="viewport" content="width=device-width, initial-scale=1.0">
-		<title>名字生成统计</title>
+		<title>Name Generation Statistics</title>
 		<style>
 			body { font-family: var(--vscode-font-family); padding: 20px; }
 			.stats-section { margin-bottom: 30px; }
@@ -28,18 +28,18 @@ export async function showStatsDialog(stats: any): Promise<void> {
 		</style>
 	</head>
 	<body>
-		<h2>名字生成统计</h2>
+		<h2>Name Generation Statistics</h2>
 
 		<div class="stats-section">
-			<div class="stats-title">总体统计</div>
+			<div class="stats-title">Overall Statistics</div>
 			<div class="stat-item">
-				<span class="stat-label">总生成次数:</span>
+				<span class="stat-label">Total Generations:</span>
 				<span class="stat-value">${stats.totalGenerated}</span>
 			</div>
 		</div>
 
 		<div class="stats-section">
-			<div class="stats-title">按文化分类</div>
+			<div class="stats-title">By Culture</div>
 			${Object.entries(stats.byCulture).map(([culture, count]) => `
 				<div class="stat-item">
 					<span class="stat-label">${culture}:</span>
@@ -49,7 +49,7 @@ export async function showStatsDialog(stats: any): Promise<void> {
 		</div>
 
 		<div class="stats-section">
-			<div class="stats-title">按性别分类</div>
+			<div class="stats-title">By Gender</div>
 			${Object.entries(stats.byGender).map(([gender, count]) => `
 				<div class="stat-item">
 					<span class="stat-label">${gender}:</span>
@@ -59,7 +59,7 @@ export async function showStatsDialog(stats: any): Promise<void> {
 		</div>
 
 		<div class="stats-section">
-			<div class="stats-title">按风格分类</div>
+			<div class="stats-title">By Style</div>
 			${Object.entries(stats.byStyle).map(([style, count]) => `
 				<div class="stat-item">
 					<span class="stat-label">${style}:</span>

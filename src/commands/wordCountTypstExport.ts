@@ -48,15 +48,15 @@ export async function exportFromWordCount(provider: WordCountProvider, treeView:
   const packs = templateRegistry.list()
   const cfg = vscode.workspace.getConfiguration('andrea.typst')
   const defTpl = cfg.get<string>('defaultTemplate','sample')
-  const pick = await vscode.window.showQuickPick(packs.map(p => ({ label: p.name, description: p.root })), { placeHolder: '选择Typst模板', canPickMany: false })
+  const pick = await vscode.window.showQuickPick(packs.map(p => ({ label: p.name, description: p.root })), { placeHolder: 'Select Typst Template', canPickMany: false })
   const tplName = pick?.label || defTpl
-  const where = await vscode.window.showQuickPick([{ label: '导出到源目录' },{ label: '选择导出目录' }], { placeHolder: '选择导出位置' })
+  const where = await vscode.window.showQuickPick([{ label: 'Export to source directory' },{ label: 'Select export directory' }], { placeHolder: 'Select export location' })
   let outDir: string | undefined
   if (!where) return
-  if (where.label === '选择导出目录') { const picked = await vscode.window.showOpenDialog({ canSelectFolders: true, canSelectFiles: false, canSelectMany: false }); if (!picked || picked.length === 0) return; outDir = picked[0].fsPath }
-  const formatPick = await vscode.window.showQuickPick([{ label: 'PDF', value: 'pdf' as const },{ label: 'PNG', value: 'png' as const },{ label: 'SVG', value: 'svg' as const },{ label: 'HTML', value: 'html' as const }], { placeHolder: '选择导出格式' })
+  if (where.label === 'Select export directory') { const picked = await vscode.window.showOpenDialog({ canSelectFolders: true, canSelectFiles: false, canSelectMany: false }); if (!picked || picked.length === 0) return; outDir = picked[0].fsPath }
+  const formatPick = await vscode.window.showQuickPick([{ label: 'PDF', value: 'pdf' as const },{ label: 'PNG', value: 'png' as const },{ label: 'SVG', value: 'svg' as const },{ label: 'HTML', value: 'html' as const }], { placeHolder: 'Select export format' })
   const format = (formatPick?.value || cfg.get<'pdf'|'png'|'svg'>('output.format','pdf')) as 'pdf'|'png'|'svg'|'html'
-  const titlePick = await vscode.window.showQuickPick([{ label: '提取主标题（第一个一级标题）', value: 'h1' },{ label: '首个标题（任意级别）', value: 'any' },{ label: '文件名（无扩展名）', value: 'file' },{ label: '不提取主标题（不渲染）', value: 'none' }], { placeHolder: '主标题来源' })
+  const titlePick = await vscode.window.showQuickPick([{ label: 'Extract main title (First H1)', value: 'h1' },{ label: 'First heading (Any level)', value: 'any' },{ label: 'Filename (No extension)', value: 'file' },{ label: 'Do not extract main title (No render)', value: 'none' }], { placeHolder: 'Main title source' })
   const titleMode = (titlePick?.value as 'h1'|'any'|'file'|'none') || 'h1'
   const ppi = cfg.get<number>('output.ppi',144)
   const pages = cfg.get<string>('pages','')
@@ -106,7 +106,7 @@ export async function exportFromWordCount(provider: WordCountProvider, treeView:
           const retry = await compileTypstWithLog(cliPath, typPath, vscode.Uri.file(single), { format, ppi, pages: '1', fontPaths }, channel)
           if (retry.stderr) channel.appendLine(retry.stderr)
           if (retry.stdout) channel.appendLine(retry.stdout)
-          if (!retry.ok) { vscode.window.showErrorMessage(`导出失败：${f}`); continue }
+          if (!retry.ok) { vscode.window.showErrorMessage(`Export failed: ${f}`); continue }
         }
       } finally {
         if (cleanupTemp) {
@@ -115,9 +115,9 @@ export async function exportFromWordCount(provider: WordCountProvider, treeView:
           channel.appendLine(`temp kept: ${tmpDir}`)
         }
       }
-    } catch { vscode.window.showErrorMessage(`导出失败：${f}`) }
+    } catch { vscode.window.showErrorMessage(`Export failed: ${f}`) }
   }
-  vscode.window.showInformationMessage(`Typst 导出完成：${files.length} 个文档`)
+  vscode.window.showInformationMessage(`Typst export complete: ${files.length} documents`)
 }
 
 export function registerWordCountTypstExport(context: vscode.ExtensionContext, provider: WordCountProvider, treeView: vscode.TreeView<any>) {

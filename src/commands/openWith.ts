@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
 
-/** 执行具体的打开动作 */
+/** Execute specific open action */
 export async function executeOpenAction(action: string, uri: vscode.Uri): Promise<void> {
     switch (action) {
         case 'vscode':
@@ -26,21 +26,21 @@ export async function executeOpenAction(action: string, uri: vscode.Uri): Promis
     }
 }
 
-/** 调用 VS Code 内置 openWith，失败时回退到自定义 QuickPick */
+/** Call VS Code's built-in openWith, fallback to custom QuickPick if it fails */
 export async function showOpenWith(uri: vscode.Uri) : Promise<void> {
     try {
         await vscode.commands.executeCommand('explorer.openWith', uri);
     } catch (error) {
         const fileName = path.basename(uri.fsPath);
         const options = [
-            { label: 'VS Code 编辑器', description: '在当前编辑器中打开', action: 'vscode' },
-            { label: 'VS Code 新窗口', description: '在新的 VS Code 窗口中打开', action: 'vscode-new' },
-            { label: '系统默认程序', description: '使用系统默认关联程序打开', action: 'system-default' },
-            { label: '文件资源管理器', description: '在文件资源管理器中显示', action: 'explorer' }
+            { label: 'VS Code Editor', description: 'Open in the current editor', action: 'vscode' },
+            { label: 'VS Code Side-by-side', description: 'Open in a new VS Code group beside the current one', action: 'vscode-new' },
+            { label: 'System Default Program', description: 'Open with the system default associated program', action: 'system-default' },
+            { label: 'File Explorer', description: 'Show in file explorer', action: 'explorer' }
         ];
         const selected = await vscode.window.showQuickPick(options, {
-            placeHolder: `选择打开 ${fileName} 的方式`,
-            title: '打开方式'
+            placeHolder: `Choose how to open ${fileName}`,
+            title: 'Open With'
         });
         if (selected) {
             await executeOpenAction(selected.action, uri);
@@ -48,7 +48,7 @@ export async function showOpenWith(uri: vscode.Uri) : Promise<void> {
     }
 }
 
-/** 只注册一次 openWith 命令（若已注册则跳过） */
+/** Register openWith command only once (skip if already registered) */
 export async function ensureRegisterOpenWith(context: vscode.ExtensionContext) {
     const cmds = await vscode.commands.getCommands(true);
     if (cmds.includes('AndreaNovelHelper.openWith')) { return; }

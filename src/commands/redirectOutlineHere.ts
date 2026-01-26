@@ -60,10 +60,10 @@ async function pickDir(wsRoot: string, rules: WcignoreRule[]): Promise<string | 
         const { dirs } = listDir(abs)
         const fDirs = dirs.filter(d => !shouldIgnore(curRel ? `${curRel}/${d}` : d, true, rules))
         const items: vscode.QuickPickItem[] = []
-        if (curRel) { items.push(makeItem('act', '$(arrow-left) 返回上级', '..')) }
-        items.push(makeItem('act', '$(new-file) 选择此目录', '.', curRel || '/'))
+        if (curRel) { items.push(makeItem('act', '$(arrow-left) Back to Parent', '..')) }
+        items.push(makeItem('act', '$(new-file) Select this directory', '.', curRel || '/'))
         for (const d of fDirs) { items.push(makeItem('dir', `$(folder) ${d}/`, d)) }
-        const pick = await vscode.window.showQuickPick(items, { placeHolder: `选择目录（当前：${curRel || '/' }）` })
+        const pick = await vscode.window.showQuickPick(items, { placeHolder: `Select directory (Current: ${curRel || '/' })` })
         if (!pick) { return undefined }
         const detail = pick.detail ?? ''
         const [kind, value] = detail.split('|')
@@ -90,10 +90,10 @@ async function pickFile(wsRoot: string, rules: WcignoreRule[]): Promise<{ relDir
         const fDirs = dirs.filter(d => !shouldIgnore(curRel ? `${curRel}/${d}` : d, true, rules))
         const fFiles = files.filter(f => !shouldIgnore(curRel ? `${curRel}/${f}` : f, false, rules))
         const items: vscode.QuickPickItem[] = []
-        if (curRel) { items.push(makeItem('act', '$(arrow-left) 返回上级', '..')) }
+        if (curRel) { items.push(makeItem('act', '$(arrow-left) Back to Parent', '..')) }
         for (const d of fDirs) { items.push(makeItem('dir', `$(folder) ${d}/`, d)) }
         for (const f of fFiles) { items.push(makeItem('file', `$(file) ${f}`, f)) }
-        const pick = await vscode.window.showQuickPick(items, { placeHolder: `选择文件（当前：${curRel || '/' }）` })
+        const pick = await vscode.window.showQuickPick(items, { placeHolder: `Select file (Current: ${curRel || '/' })` })
         if (!pick) { return undefined }
         const detail = pick.detail ?? ''
         const [kind, value] = detail.split('|')
@@ -120,11 +120,11 @@ async function browseRedirect(wsRoot: string, outlineRoot: string, rules: Wcigno
         const fDirs = dirs.filter(d => !shouldIgnore(curRel ? `${curRel}/${d}` : d, true, rules))
         const fFiles = files.filter(f => !shouldIgnore(curRel ? `${curRel}/${f}` : f, false, rules))
         const items: vscode.QuickPickItem[] = []
-        if (curRel) { items.push(makeItem('act', '$(arrow-left) 返回上级', '..')) }
-        items.push(makeItem('act', '$(new-file) 打开此目录大纲', '.', curRel || '/'))
+        if (curRel) { items.push(makeItem('act', '$(arrow-left) Back to Parent', '..')) }
+        items.push(makeItem('act', '$(new-file) Open outline for this directory', '.', curRel || '/'))
         for (const d of fDirs) { items.push(makeItem('dir', `$(folder) ${d}/`, d)) }
         for (const f of fFiles) { items.push(makeItem('file', `$(file) ${f}`, f)) }
-        const pick = await vscode.window.showQuickPick(items, { placeHolder: `选择目标（当前：${curRel || '/' }）` })
+        const pick = await vscode.window.showQuickPick(items, { placeHolder: `Select target (Current: ${curRel || '/' })` })
         if (!pick) { return }
         const detail = pick.detail ?? ''
         const [kind, value] = detail.split('|')
@@ -136,7 +136,7 @@ async function browseRedirect(wsRoot: string, outlineRoot: string, rules: Wcigno
         if (kind === 'act' && value === '.') {
             const key = (curRel.split('/').filter(Boolean).pop()) || 'root'
             const rel = curRel ? `${curRel}/${key}_dir_outline.md` : `root_dir_outline.md`
-            ensureOutlineFileExists(path.join(outlineRoot, rel), '📁目录大纲', `目录：${key}`)
+            ensureOutlineFileExists(path.join(outlineRoot, rel), '📁Directory Outline', `Directory: ${key}`)
             const enc = encodeSegments(rel)
             const uri = vscode.Uri.parse(`andrea-outline://outline/direct/${enc}`)
             await vscode.commands.executeCommand('vscode.open', uri, { preview: false, viewColumn })
@@ -149,7 +149,7 @@ async function browseRedirect(wsRoot: string, outlineRoot: string, rules: Wcigno
         if (kind === 'file') {
             const base = path.basename(value, '.md')
             const rel = curRel ? `${curRel}/${base}_outline.md` : `${base}_outline.md`
-            ensureOutlineFileExists(path.join(outlineRoot, rel), '📄文件大纲', `文件：${value}`)
+            ensureOutlineFileExists(path.join(outlineRoot, rel), '📄File Outline', `File: ${value}`)
             const enc = encodeSegments(rel)
             const uri = vscode.Uri.parse(`andrea-outline://outline/direct/${enc}`)
             await vscode.commands.executeCommand('vscode.open', uri, { preview: false, viewColumn })
@@ -176,11 +176,11 @@ export async function redirectOutlineHere() {
     const isDirect = pathStr.startsWith('/direct/')
 
     const options = [
-        { label: '打开当前文件大纲', value: 'rt-file' },
-        { label: '打开当前目录大纲', value: 'rt-dir' },
-        { label: '打开指定大纲…', value: 'pick-any' }
+        { label: 'Open current file outline', value: 'rt-file' },
+        { label: 'Open current directory outline', value: 'rt-dir' },
+        { label: 'Select outline...', value: 'pick-any' }
     ]
-    const pickType = await vscode.window.showQuickPick(options, { placeHolder: '选择要打开的大纲' })
+    const pickType = await vscode.window.showQuickPick(options, { placeHolder: 'Select outline to open' })
     if (!pickType) { return }
 
     if (pickType.value === 'rt-dir') {

@@ -11,7 +11,7 @@ export function registerRoleUsageIndexCommands(context: vscode.ExtensionContext,
     }),
     vscode.commands.registerCommand('AndreaNovelHelper.roleUsage.clearIndex', async () => {
       clearRoleUsageIndex()
-      vscode.window.showInformationMessage('角色引用索引已清空。')
+      vscode.window.showInformationMessage('Role reference index cleared.')
     })
   )
 }

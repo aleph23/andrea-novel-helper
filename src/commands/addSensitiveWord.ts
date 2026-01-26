@@ -10,37 +10,37 @@ import { generateRoleNameHash } from '../utils/uuidUtils';
 
 
 export const addSensitiveCmd_obj = async () => {
-    // 从配置获取默认文件名并处理路径前缀
+    // Get default filename from configuration and handle path prefix
     const cfg = vscode.workspace.getConfiguration('AndreaNovelHelper');
-    let defaultFileName = cfg.get<string>('sensitiveWordsFile') || '敏感词库.json5';
-    
-    // 如果配置路径包含novel-helper/前缀，移除它
+    let defaultFileName = cfg.get<string>('sensitiveWordsFile') || 'sensitive-words.json5';
+
+    // If configuration path contains novel-helper/ prefix, remove it
     if (defaultFileName.startsWith('novel-helper/')) {
         defaultFileName = defaultFileName.substring('novel-helper/'.length);
     }
-    
-    // 选择或创建敏感词文件（支持多种格式）
+
+    // Select or create sensitive word file (supports multiple formats)
     const fullPath = await selectOrCreateFile(
-        '敏感词',
+        'Sensitive Word',
         defaultFileName,
         {
-            includeMd: true,      // 支持 Markdown 格式
-            includeOjson5: true,   // 支持 OJSON5 格式
-            // 添加敏感词特定过滤：排除角色和词汇相关文件
+            includeMd: true,      // Support Markdown format
+            includeOjson5: true,   // Support OJSON5 format
+            // Add sensitive word specific filtering: exclude character and vocabulary related files
             customFilter: (fileName: string) => {
                 const lowerFileName = fileName.toLowerCase();
-                // 排除角色相关文件
+                // Exclude character related files
                 const roleKeywords = ['character', 'role', 'gallery', '角色', '人物'];
-                // 排除词汇相关文件
+                // Exclude vocabulary related files
                 const vocabKeywords = ['vocabulary', 'vocab', 'term', '词汇', '术语'];
                 return !roleKeywords.some(keyword => lowerFileName.includes(keyword)) &&
                        !vocabKeywords.some(keyword => lowerFileName.includes(keyword));
             }
         }
     );
-    
+
     if (!fullPath) {
-        return; // 用户取消或出错
+        return; // User cancelled or error
     }
 
     const editor = vscode.window.activeTextEditor;
@@ -48,42 +48,42 @@ export const addSensitiveCmd_obj = async () => {
     const sel = editor.selection;
     const name = editor.document.getText(sel).trim();
     if (!name) {
-        vscode.window.showWarningMessage('请选择文本作为敏感词');
+        vscode.window.showWarningMessage('Please select text as sensitive word');
         return;
     }
 
-    // 不询问类型，直接固定为 "敏感词"
+    // Do not ask for type, directly fixed to "Sensitive Word"
     const description = await vscode.window.showInputBox({
-        placeHolder: '输入敏感词简介（可选）'
+        placeHolder: 'Enter sensitive word description (optional)'
     });
     const color = await vscode.window.showInputBox({
-        placeHolder: '输入十六进制颜色，如 #FF0000（可选，默认为红色）',
+        placeHolder: 'Enter hex color, e.g. #FF0000 (optional, default is red)',
         validateInput: v => {
-            return v && !/^#([0-9A-Fa-f]{6})$/.test(v) ? '请输入合法的 #RRGGBB 形式' : null;
+            return v && !/^#([0-9A-Fa-f]{6})$/.test(v) ? 'Please enter a valid #RRGGBB format' : null;
         }
     });
 
-    // 创建新敏感词对象
+    // Create new sensitive word object
     const newSensitive: any = {
         name,
-        type: "敏感词",
+        type: "Sensitive Word",
         uuid: generateRoleNameHash(name),
         color: color || "#FF0000"
     };
     if (description) newSensitive.description = description;
 
-    // 使用统一的文件处理函数添加敏感词
+    // Use unified file processing function to add sensitive word
     const success = addRoleToFile(fullPath, newSensitive);
 
     if (success) {
         const fileName = path.basename(fullPath);
-        vscode.window.showInformationMessage(`已添加敏感词 "${name}" 到 ${fileName}`, { modal: true }, '关闭');
+        vscode.window.showInformationMessage(`Added sensitive word "${name}" to ${fileName}`, { modal: true }, 'Close');
     } else {
-        vscode.window.showErrorMessage(`添加敏感词失败`);
+        vscode.window.showErrorMessage(`Failed to add sensitive word`);
         return;
     }
 
-    // 刷新全局角色列表（包括特殊角色）
+    // Refresh global character list (including special characters)
     loadRoles();
     updateDecorations();
 };

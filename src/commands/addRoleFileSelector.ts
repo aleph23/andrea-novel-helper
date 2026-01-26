@@ -6,20 +6,20 @@ import JSON5 from 'json5';
 import { isRoleFile, getPackageDirectory } from '../utils/utils';
 import { generateMarkdownTemplate } from '../templates/templateGenerators';
 
-// 记忆功能：存储每种fileType上次选择的文件
+// Memory function: storage per fileType of the last selected file
 const lastSelectedFiles = new Map<string, string>();
 
 /**
- * 扫描工作区中的角色文件（使用isRoleFile函数判断）
- * @param options 配置选项
- * @returns 相对路径数组
+ * Scan for role files in the workspace (using the isRoleFile function)
+ * @param options Configuration options
+ * @returns Array of relative paths
  */
 export async function scanJson5Files(options?: {
-    /** 是否排除敏感词文件，默认为 true */
+    /** Whether to exclude sensitive word files, default is true */
     excludeSensitive?: boolean;
-    /** 是否包含 md 文件，默认为 false */
+    /** Whether to include md files, default is false */
     includeMd?: boolean;
-    /** 是否包含 ojson5 文件，默认为 true */
+    /** Whether to include ojson5 files, default is true */
     includeOjson5?: boolean;
 }, customFilter?: (fileName: string) => boolean): Promise<string[]> {
     const {
@@ -31,17 +31,17 @@ export async function scanJson5Files(options?: {
     const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
     if (!root) return [];
 
-    // 扫描novel-helper目录
+    // Scan novel-helper directory
     const novelHelperPath = path.join(root, 'novel-helper');
     if (fs.existsSync(novelHelperPath)) {
-        // 使用 getPackageDirectory 函数扫描角色文件
+        // Use getPackageDirectory function to scan role files
         const roleFiles = getPackageDirectory(novelHelperPath, '');
 
-        // 筛选文件类型
+        // Filter file types
         const filteredFiles = roleFiles.filter(file => {
             const lowerFile = file.toLowerCase();
 
-            // 检查文件扩展名
+            // Check file extension
             const validExtension =
                 lowerFile.endsWith('.json5') ||
                 (includeOjson5 && lowerFile.endsWith('.ojson5')) ||
@@ -49,7 +49,7 @@ export async function scanJson5Files(options?: {
 
             if (!validExtension) return false;
 
-            // 排除敏感词文件
+            // Exclude sensitive word files
             if (excludeSensitive) {
                 const fileName = path.basename(file, path.extname(file)).toLowerCase();
                 if (fileName.includes('sensitive') || fileName.includes('敏感词')) {
@@ -57,7 +57,7 @@ export async function scanJson5Files(options?: {
                 }
             }
 
-            // 应用自定义过滤器
+            // Apply custom filter
             if (customFilter && !customFilter(file)) {
                 return false;
             }
@@ -72,22 +72,22 @@ export async function scanJson5Files(options?: {
 }
 
 /**
- * 通用的文件选择或创建函数
- * @param fileType 文件类型描述（如"词汇"、"敏感词"、"角色"）
- * @param defaultFileName 默认文件名，默认为"词汇库"
- * @returns 完整文件路径或undefined
+ * Common file selection or creation function
+ * @param fileType File type description (e.g., "vocabulary", "sensitive words", "role")
+ * @param defaultFileName Default file name, defaults to "Vocabulary library"
+ * @returns Full file path or undefined
  */
 export async function selectOrCreateFile(
     fileType: string,
-    defaultFileName: string = '词汇库',
+    defaultFileName: string = 'Vocabulary library',
     scanOptions?: {
-        /** 是否排除敏感词文件，默认为 true */
+        /** Whether to exclude sensitive word files, default is true */
         excludeSensitive?: boolean;
-        /** 是否包含 md 文件，默认为 false */
+        /** Whether to include md files, default is false */
         includeMd?: boolean;
-        /** 是否包含 ojson5 文件，默认为 true */
+        /** Whether to include ojson5 files, default is true */
         includeOjson5?: boolean;
-        /** 自定义文件名过滤器 */
+        /** Custom file name filter */
         customFilter?: (fileName: string) => boolean;
     }
 ): Promise<string | undefined> {
@@ -100,94 +100,94 @@ export async function selectOrCreateFile(
 
     const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
     if (!root) {
-        vscode.window.showErrorMessage('没有打开的工作区');
+        vscode.window.showErrorMessage('No workspace open');
         return undefined;
     }
 
-    // 根据文件类型调整选项
+    // Adjust options based on file type
     let finalScanOptions = { excludeSensitive, includeMd, includeOjson5 };
 
-    // 如果是敏感词类型，不过滤敏感词文件
-    if (fileType.includes('敏感词')) {
+    // If it's a sensitive word type, do not filter sensitive word files
+    if (fileType.includes('sensitive') || fileType.includes('敏感词')) {
         finalScanOptions.excludeSensitive = false;
     }
 
-    // 扫描现有的角色文件
+    // Scan existing role files
     const existingFiles = await scanJson5Files(finalScanOptions, customFilter);
-    
-    // 获取记忆的上次选择文件
+
+    // Get remembered last selected file
     const lastSelected = lastSelectedFiles.get(fileType);
-    
-    // 构建选项
+
+    // Build options
     const options: vscode.QuickPickItem[] = [];
-    
-    // 1. 如果有记忆的上次选择文件，放到第一个
+
+    // 1. If there is a remembered last selected file, put it first
     if (lastSelected && existingFiles.includes(lastSelected)) {
         options.push({
             label: `$(file) ${lastSelected}`,
-            description: `上次选择的${fileType}文件`,
+            description: `Last selected ${fileType} file`,
             detail: lastSelected
         });
     }
-    
-    // 2. defaultFileName 放到第二个（或第一个，如果没有记忆文件）
+
+    // 2. put defaultFileName second (or first if no remembered file)
     if (defaultFileName) {
         options.push({
             label: `$(file) ${defaultFileName}`,
-            description: `默认${fileType}文件`,
+            description: `Default ${fileType} file`,
             detail: defaultFileName
         });
     }
-    
-    // 3. 其他现有文件
-    const remainingFiles = existingFiles.filter(file => 
+
+    // 3. Other existing files
+    const remainingFiles = existingFiles.filter(file =>
         file !== lastSelected && file !== defaultFileName
     );
     options.push(...remainingFiles.map(file => ({
         label: `$(file) ${file}`,
-        description: `现有文件`,
+        description: `Existing file`,
         detail: file
     })));
-    
-    // 4. 创建新文件选项
+
+    // 4. Create new file option
     options.push({
-        label: `$(new-file) 创建新文件...`,
-        description: '手动输入文件路径',
+        label: `$(new-file) Create new file...`,
+        description: 'Manually enter file path',
         detail: 'new'
     });
-    
-    // 如果没有现有文件，添加提示
+
+    // If there are no existing files, add tip
     if (existingFiles.length === 0 && !defaultFileName) {
         options.unshift({
-            label: `$(info) 未找到现有${fileType}文件`,
-            description: '请选择创建新文件或检查配置',
+            label: `$(info) No existing ${fileType} file found`,
+            description: 'Please choose to create a new file or check configuration',
             detail: 'info'
         });
     }
-    
+
     const selected = await vscode.window.showQuickPick(options, {
-        placeHolder: `选择${fileType}文件或创建新文件`,
-        title: `${fileType}文件选择`
+        placeHolder: `Select ${fileType} file or create new file`,
+        title: `${fileType} File Selection`
     });
-    
+
     if (!selected) {
-        return undefined; // 用户取消
+        return undefined; // User cancelled
     }
-    
-    // 记住用户的选择（排除特殊选项）
+
+    // Remember the user's choice (excluding special options)
     if (selected.detail && selected.detail !== 'new' && selected.detail !== 'info') {
         lastSelectedFiles.set(fileType, selected.detail);
     }
-    
+
     if (selected.detail === 'new') {
-        // 创建新文件
+        // Create new file
         const filePath = await vscode.window.showInputBox({
-            prompt: `输入文件路径（相对于novel-helper目录）`,
+            prompt: `Enter file path (relative to novel-helper directory)`,
             placeHolder: defaultFileName,
             value: defaultFileName,
             validateInput: (value) => {
                 if (!value.trim()) {
-                    return '文件路径不能为空';
+                    return 'File path cannot be empty';
                 }
 
                 const validExtensions = [];
@@ -197,31 +197,31 @@ export async function selectOrCreateFile(
 
                 const hasValidExtension = validExtensions.some(ext => value.endsWith(ext));
                 if (!hasValidExtension) {
-                    return `文件必须以以下扩展名之一结尾: ${validExtensions.join(', ')}`;
+                    return `File must end with one of the following extensions: ${validExtensions.join(', ')}`;
                 }
                 return null;
             }
         });
-        
+
         if (!filePath) {
-            return undefined; // 用户取消
+            return undefined; // User cancelled
         }
-        
-        // 构建完整路径（相对于novel-helper目录）
+
+        // Build full path (relative to novel-helper directory)
         const novelHelperPath = path.join(root, 'novel-helper');
         const fullPath = path.join(novelHelperPath, filePath);
-        
-        // 确保目录存在
+
+        // Ensure directory exists
         const dir = path.dirname(fullPath);
         if (!fs.existsSync(dir)) {
             fs.mkdirSync(dir, { recursive: true });
         }
-        
-        // 创建文件
+
+        // Create file
         if (!fs.existsSync(fullPath)) {
             let content = '';
 
-            // 根据文件扩展名创建默认内容
+            // Create default content based on file extension
             if (filePath.endsWith('.md')) {
                 content = generateMarkdownTemplate(fileType);
             } else if (filePath.endsWith('.ojson5') || filePath.endsWith('.json5')) {
@@ -231,14 +231,14 @@ export async function selectOrCreateFile(
             }
 
             fs.writeFileSync(fullPath, content, 'utf8');
-            vscode.window.showInformationMessage(`已创建新${fileType}文件: ${filePath}`);
+            vscode.window.showInformationMessage(`Created new ${fileType} file: ${filePath}`);
         }
-        
+
         return fullPath;
     } else if (selected.detail === 'info') {
-        return undefined; // 只是信息提示
+        return undefined; // Just information tip
     } else {
-        // 使用现有文件
+        // Use existing file
         const novelHelperPath = path.join(root, 'novel-helper');
         return path.join(novelHelperPath, selected.detail!);
     }

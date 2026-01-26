@@ -34,7 +34,7 @@ export function registerWordCountClipboard(context: vscode.ExtensionContext, pro
     const entries: ClipEntry[] = Array.from(paths).map(p => ({ source: p, isDir: fs.existsSync(p) && fs.statSync(p).isDirectory() }))
     clipboard = { entries, cut: false }
     try { setCutClipboard(null) } catch { }
-    vscode.window.setStatusBarMessage(`已复制 ${entries.length} 项`, 2000)
+    vscode.window.setStatusBarMessage(`Copied ${entries.length} items`, 2000)
   }))
 
   context.subscriptions.push(vscode.commands.registerCommand('AndreaNovelHelper.wordCount.cut', (node: any) => {
@@ -44,22 +44,22 @@ export function registerWordCountClipboard(context: vscode.ExtensionContext, pro
     const entries: ClipEntry[] = Array.from(paths).map(p => ({ source: p, isDir: fs.existsSync(p) && fs.statSync(p).isDirectory() }))
     clipboard = { entries, cut: true }
     try { setCutClipboard(entries.map(e => e.source)) } catch { }
-    vscode.window.setStatusBarMessage(`已剪切 ${entries.length} 项`, 2000)
+    vscode.window.setStatusBarMessage(`Cut ${entries.length} items`, 2000)
     provider.refresh()
   }))
 
   context.subscriptions.push(vscode.commands.registerCommand('AndreaNovelHelper.wordCount.paste', async (targetNode: any) => {
     if (!clipboard || clipboard.entries.length === 0) {
-      vscode.window.showInformationMessage('剪贴板为空')
+      vscode.window.showInformationMessage('Clipboard is empty')
       return
     }
     let targetPath = targetNode?.resourceUri?.fsPath
     if (!targetPath) {
       const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath
-      if (!root) { vscode.window.showWarningMessage('没有工作区，无法粘贴'); return }
+      if (!root) { vscode.window.showWarningMessage('No workspace, cannot paste'); return }
       targetPath = root
     }
-    if (!fs.existsSync(targetPath)) { vscode.window.showWarningMessage('目标不存在'); return }
+    if (!fs.existsSync(targetPath)) { vscode.window.showWarningMessage('Target does not exist'); return }
     if (!fs.statSync(targetPath).isDirectory()) targetPath = path.dirname(targetPath)
 
     const om = (provider as any).getOrderManager?.()
@@ -100,10 +100,10 @@ export function registerWordCountClipboard(context: vscode.ExtensionContext, pro
         }
         results.push(dest)
         if (om && isManual) { om.setIndex(dest, seqBase); seqBase += step }
-      } catch (e) { vscode.window.showErrorMessage(`粘贴失败: ${e}`) }
+      } catch (e) { vscode.window.showErrorMessage(`Paste failed: ${e}`) }
     }
     if (clipboard.cut) { clipboard = null; try { setCutClipboard(null) } catch { } }
     provider.refresh()
-    vscode.window.setStatusBarMessage(`粘贴完成: ${results.length} 项`, 3000)
+    vscode.window.setStatusBarMessage(`Paste complete: ${results.length} items`, 3000)
   }))
 }

@@ -10,7 +10,7 @@ import { TypstPreviewStatusBar } from '../Provider/typstPreviewStatusBar'
 import { ensureBuildTempBase } from '../typst/tempPaths'
 
 /**
- * 全局状态栏管理器
+ * Global status bar manager
  */
 let typstPreviewStatusBar: TypstPreviewStatusBar | undefined
 
@@ -22,32 +22,32 @@ export function getTypstPreviewStatusBar(): TypstPreviewStatusBar | undefined {
     return typstPreviewStatusBar
 }
 /**
- * 打开Typst实时预览
- * 直接从当前编辑的Markdown文档生成Typst内容并显示预览
+ * Open Typst real-time preview
+ * Directly generate Typst content from the currently edited Markdown document and display the preview
  */
 export async function openTypstPreview(typstFS: TypstMemoryProvider | undefined, log: (msg: string, err?: any) => void) {
     const editor = vscode.window.activeTextEditor;
     if (!editor) {
-        vscode.window.showErrorMessage('没有打开的编辑器');
+        vscode.window.showErrorMessage('No editor open');
         return;
     }
-    
+
     const doc = editor.document;
-    // 只处理markdown和plaintext文档
+    // Only handle markdown and plaintext documents
     if (doc.languageId !== 'markdown' && doc.languageId !== 'plaintext') {
-        vscode.window.showErrorMessage('仅支持Markdown或纯文本文档');
+        vscode.window.showErrorMessage('Only Markdown or plain text documents are supported');
         return;
     }
-    
-    // 生成Typst内容
+
+    // Generate Typst content
     try {
         const cfg = vscode.workspace.getConfiguration('andrea.typst');
-        const templatesDir = cfg.get<string>('templatesDir') || 
+        const templatesDir = cfg.get<string>('templatesDir') ||
             path.join(vscode.workspace.workspaceFolders?.[0]?.uri.fsPath || '', 'templates', 'typst');
         const defaultTemplate = cfg.get<string>('defaultTemplate') || 'sample';
         const storage = cfg.get<'memory' | 'file'>('preview.storage') || 'memory';
-        
-        // 让用户选择模板
+
+        // Let user choose template
         let selectedTemplate = defaultTemplate;
         const templates = templateRegistry.list();
         if (templates.length > 1) {
@@ -57,28 +57,28 @@ export async function openTypstPreview(typstFS: TypstMemoryProvider | undefined,
                 value: t.name
             }));
             const selected = await vscode.window.showQuickPick(picks, {
-                placeHolder: '选择Typst模板',
+                placeHolder: 'Select Typst Template',
                 canPickMany: false
             });
-            if (!selected) { return; } // 用户取消了选择
+            if (!selected) { return; } // User cancelled the selection
             selectedTemplate = selected.value;
         } else if (templates.length === 1) {
             selectedTemplate = templates[0].name;
         }
-        
+
         const md = doc.getText();
         const docParsed = parseMarkdownDoc(md);
         const blocks = docParsed.blocks as any[];
-        
+
         const h1 = firstH1(blocks);
         const anyHeading = firstHeading(blocks);
         const filename = path.basename(doc.uri.fsPath).replace(/\.[^\.]+$/, '');
-        
+
         let title = docParsed.meta.defTitle || '';
         if (!title) {
             title = h1?.text || anyHeading?.text || filename;
         }
-        
+
         const ctx = {
             meta: {
                 title,
@@ -92,52 +92,52 @@ export async function openTypstPreview(typstFS: TypstMemoryProvider | undefined,
             },
             blocks
         };
-        
+
         let previewUri: vscode.Uri;
         let tempAssetsDir: string | undefined;
-        
+
         if (storage === 'file') {
-            // 使用文件存储模式
+            // Use file storage mode
             const tempDirConfig = cfg.get<string>('preview.tempDir') || '${workspaceFolder}/build/typst/preview';
             const tempDir = tempDirConfig.replace('${workspaceFolder}', vscode.workspace.workspaceFolders?.[0]?.uri.fsPath || '');
-            
+
             try {
                 fs.mkdirSync(tempDir, { recursive: true });
             } catch (err) {
-                vscode.window.showErrorMessage(`创建临时目录失败: ${tempDir}`);
+                vscode.window.showErrorMessage(`Failed to create temporary directory: ${tempDir}`);
                 throw err;
             }
-            
-            // 在预览文件目录下创建assets子目录
+
+            // Create assets subdirectory in the preview file directory
             tempAssetsDir = path.join(tempDir, 'assets');
             try {
                 fs.mkdirSync(tempAssetsDir, { recursive: true });
             } catch (err) {
-                log(`创建assets目录失败: ${err}`, err);
+                log(`Failed to create assets directory: ${err}`, err);
             }
-            
+
             const filePath = path.join(tempDir, `${filename}.typ`);
-            
-            // 设置assets目录到上下文中
+
+            // Set assets directory to context
             (ctx.meta as any).assets_dir = tempAssetsDir;
-            
+
             const typ = await renderFromTemplate(selectedTemplate, templatesDir, ctx);
             if (!typ || typ.trim().length === 0) {
-                vscode.window.showErrorMessage('Typst渲染失败：内容为空');
+                vscode.window.showErrorMessage('Typst rendering failed: content is empty');
                 return;
             }
-            
+
             fs.writeFileSync(filePath, typ, 'utf8');
             previewUri = vscode.Uri.file(filePath);
-            log(`写入Typst预览文件: ${filePath}`);
+            log(`Wrote Typst preview file: ${filePath}`);
         } else {
-            // 使用内存盘存储模式
+            // Use memory disk storage mode
             if (!typstFS) {
-                vscode.window.showErrorMessage('Typst内存盘未初始化');
+                vscode.window.showErrorMessage('Typst memory disk not initialized');
                 return;
             }
-            
-            // 在默认临时目录下创建assets目录
+
+            // Create assets directory in default temporary directory
             try {
                 const tmpBase = ensureBuildTempBase();
                 const tmpDir = fs.mkdtempSync(path.join(tmpBase, 'preview-tmp-'));
@@ -145,80 +145,80 @@ export async function openTypstPreview(typstFS: TypstMemoryProvider | undefined,
                 fs.mkdirSync(tempAssetsDir, { recursive: true });
                 (ctx.meta as any).assets_dir = tempAssetsDir;
             } catch (err) {
-                log(`创建临时assets目录失败: ${err}`, err);
+                log(`Failed to create temporary assets directory: ${err}`, err);
             }
-            
+
             const typ = await renderFromTemplate(selectedTemplate, templatesDir, ctx);
             if (!typ || typ.trim().length === 0) {
-                vscode.window.showErrorMessage('Typst渲染失败：内容为空');
+                vscode.window.showErrorMessage('Typst rendering failed: content is empty');
                 return;
             }
-            
+
             previewUri = typstFS.mapDocumentToMemory(doc.uri, typ);
-            log(`映射Typst到内存盘: ${previewUri.toString()}`);
+            log(`Mapped Typst to memory disk: ${previewUri.toString()}`);
         }
-        
-        // 记录文档到预览URI的映射（包括使用的模板）
+
+        // Record mapping from document to preview URI (including used template)
         documentPreviewMap.set(doc.uri.fsPath, { uri: previewUri, storage, assetsDir: tempAssetsDir, template: selectedTemplate });
-        
-        // 更新状态栏
+
+        // Update status bar
         const statusBar = getTypstPreviewStatusBar();
         if (statusBar) {
             statusBar.markPreviewEnabled(doc.uri.fsPath, selectedTemplate);
         }
-        
-        // 在新列打开预览文件
+
+        // Open preview file in a new column
         await vscode.window.showTextDocument(previewUri, { viewColumn: vscode.ViewColumn.Beside, preview: false });
-        log(`打开Typst预览: ${previewUri.toString()}`);
+        log(`Opened Typst preview: ${previewUri.toString()}`);
     } catch (err) {
-        vscode.window.showErrorMessage(`打开Typst预览失败: ${err instanceof Error ? err.message : String(err)}`);
-        log(`打开Typst预览失败`, err);
+        vscode.window.showErrorMessage(`Failed to open Typst preview: ${err instanceof Error ? err.message : String(err)}`);
+        log(`Failed to open Typst preview`, err);
     }
 }
 
 /**
- * 追踪文档到预览URI的映射
+ * Track mapping from document to preview URI
  */
 const documentPreviewMap = new Map<string, { uri: vscode.Uri; storage: 'memory' | 'file'; assetsDir?: string; template: string }>();
 
 /**
- * 创建文档变更监听器，自动更新Typst预览
+ * Create document change listener, auto-update Typst preview
  */
 export function createOnChangeTypstPreview(typstFS: TypstMemoryProvider | undefined, log: (msg: string, err?: any) => void) {
     return async (event: vscode.TextDocumentChangeEvent) => {
         const doc = event.document;
-        // 只处理markdown和plaintext文档
+        // Only handle markdown and plaintext documents
         if (doc.languageId !== 'markdown' && doc.languageId !== 'plaintext') { return; }
-        
-        // 检查该文档是否有预览文件
+
+        // Check if the document has a preview file
         const previewInfo = documentPreviewMap.get(doc.uri.fsPath);
         if (!previewInfo) { return; }
-        
-        // 延迟更新以避免频繁重新渲染（节流）
+
+        // Delay update to avoid frequent re-rendering (throttling)
         const updateKey = `typst-update-${doc.uri.fsPath}`;
         const existingTimeout = (globalThis as any)[updateKey];
         if (existingTimeout) { clearTimeout(existingTimeout); }
-        
+
         (globalThis as any)[updateKey] = setTimeout(async () => {
             try {
                 const cfg = vscode.workspace.getConfiguration('andrea.typst');
-                const templatesDir = cfg.get<string>('templatesDir') || 
+                const templatesDir = cfg.get<string>('templatesDir') ||
                     path.join(vscode.workspace.workspaceFolders?.[0]?.uri.fsPath || '', 'templates', 'typst');
                 const defaultTemplate = cfg.get<string>('defaultTemplate') || 'sample';
-                
+
                 const md = doc.getText();
                 const docParsed = parseMarkdownDoc(md);
                 const blocks = docParsed.blocks as any[];
-                
+
                 const h1 = firstH1(blocks);
                 const anyHeading = firstHeading(blocks);
                 const filename = path.basename(doc.uri.fsPath).replace(/\.[^\.]+$/, '');
-                
+
                 let title = docParsed.meta.defTitle || '';
                 if (!title) {
                     title = h1?.text || anyHeading?.text || filename;
                 }
-                
+
                 const ctx = {
                     meta: {
                         title,
@@ -232,45 +232,45 @@ export function createOnChangeTypstPreview(typstFS: TypstMemoryProvider | undefi
                     },
                     blocks
                 };
-                
-                // 使用预览时保存的assets目录
+
+                // Use the assets directory saved during preview
                 if (previewInfo.assetsDir) {
                     (ctx.meta as any).assets_dir = previewInfo.assetsDir;
                 }
-                
-                // 使用预览时保存的模板（而不是默认模板）
+
+                // Use the template saved during preview (instead of default template)
                 const typ = await renderFromTemplate(previewInfo.template, templatesDir, ctx);
                 if (!typ) { return; }
-                
+
                 if (previewInfo.storage === 'file') {
-                    // 更新文件存储
+                    // Update file storage
                     const filePath = previewInfo.uri.fsPath;
                     fs.writeFileSync(filePath, typ, 'utf8');
-                    log(`自动更新Typst预览文件: ${doc.uri.fsPath}`);
+                    log(`Auto-updated Typst preview file: ${doc.uri.fsPath}`);
                 } else {
-                    // 更新内存盘存储
+                    // Update memory disk storage
                     const typstFSLocal = getTypstFS();
                     if (typstFSLocal) {
                         const memPath = `/typst/current/${filename}.typ`;
                         typstFSLocal.updateMemoryContent(memPath, typ);
-                        log(`自动更新Typst内存预览: ${doc.uri.fsPath}`);
+                        log(`Auto-updated Typst memory preview: ${doc.uri.fsPath}`);
                     }
                 }
             } catch (err) {
-                // 静默处理自动更新错误，不中断编辑
-                console.warn('[Typst] 自动更新预览失败', err);
+                // Silently handle auto-update errors, don't interrupt editing
+                console.warn('[Typst] Auto-update preview failed', err);
             }
             delete (globalThis as any)[updateKey];
-        }, 1000); // 1秒节流
+        }, 1000); // 1s throttle
     };
 }
 
 /**
- * 切换Typst模板
+ * Switch Typst template
  */
 export async function changeTypstTemplate(typstFS: TypstMemoryProvider | undefined, log: (msg: string, err?: any) => void) {
     if (!typstFS) {
-        vscode.window.showErrorMessage('Typst内存盘未初始化');
+        vscode.window.showErrorMessage('Typst memory disk not initialized');
         return;
     }
 
@@ -282,21 +282,21 @@ export async function changeTypstTemplate(typstFS: TypstMemoryProvider | undefin
 
     const doc = editor.document;
     if (doc.languageId !== 'markdown' && doc.languageId !== 'plaintext') {
-        vscode.window.showErrorMessage('仅支持Markdown或纯文本文档');
+        vscode.window.showErrorMessage('Only Markdown or plain text documents are supported');
         return;
     }
 
-    // 检查该文档是否有预览文件
+    // Check if the document has a preview file
     const previewInfo = documentPreviewMap.get(doc.uri.fsPath);
     if (!previewInfo) {
-        vscode.window.showErrorMessage('请先打开Typst预览');
+        vscode.window.showErrorMessage('Please open Typst preview first');
         return;
     }
 
     try {
         const templates = templateRegistry.list();
         if (templates.length === 0) {
-            vscode.window.showErrorMessage('没有可用的模板');
+            vscode.window.showErrorMessage('No available templates');
             return;
         }
 
@@ -307,92 +307,92 @@ export async function changeTypstTemplate(typstFS: TypstMemoryProvider | undefin
         }));
 
         const selected = await vscode.window.showQuickPick(picks, {
-            placeHolder: '选择Typst模板',
+            placeHolder: 'Select Typst Template',
             canPickMany: false
         });
 
         if (!selected) { return; }
 
-        // 保存选中的模板到配置
+        // Save selected template to configuration
         const cfg = vscode.workspace.getConfiguration('andrea.typst');
         await cfg.update('defaultTemplate', selected.value, vscode.ConfigurationTarget.Global);
-        vscode.window.showInformationMessage(`已切换模板: ${selected.value}`);
+        vscode.window.showInformationMessage(`Template switched: ${selected.value}`);
 
-        // 重新生成预览
+        // Re-generate preview
         await openTypstPreview(typstFS, log);
-        log(`切换Typst模板: ${selected.value}`);
+        log(`Switched Typst template: ${selected.value}`);
     } catch (err) {
-        vscode.window.showErrorMessage(`切换模板失败: ${err instanceof Error ? err.message : String(err)}`);
-        log(`切换模板失败`, err);
+        vscode.window.showErrorMessage(`Failed to switch template: ${err instanceof Error ? err.message : String(err)}`);
+        log(`Failed to switch template`, err);
     }
 }
 
 /**
- * 关闭Typst预览
+ * Close Typst preview
  */
 export async function closeTypstPreview(log: (msg: string, err?: any) => void) {
     const editor = vscode.window.activeTextEditor;
     if (!editor) {
-        vscode.window.showErrorMessage('没有打开的编辑器');
+        vscode.window.showErrorMessage('No editor open');
         return;
     }
 
     const doc = editor.document;
     if (doc.languageId !== 'markdown' && doc.languageId !== 'plaintext') {
-        vscode.window.showErrorMessage('仅支持Markdown或纯文本文档');
+        vscode.window.showErrorMessage('Only Markdown or plain text documents are supported');
         return;
     }
 
     const previewInfo = documentPreviewMap.get(doc.uri.fsPath);
     if (!previewInfo) {
-        vscode.window.showInformationMessage('该文档无预览');
+        vscode.window.showInformationMessage('No preview for this document');
         return;
     }
 
     try {
-        // 移除映射
+        // Remove mapping
         documentPreviewMap.delete(doc.uri.fsPath);
 
-        // 更新状态栏
+        // Update status bar
         const statusBar = getTypstPreviewStatusBar();
         if (statusBar) {
             statusBar.markPreviewDisabled(doc.uri.fsPath);
         }
 
-        vscode.window.showInformationMessage('已关闭Typst预览');
-        log(`关闭Typst预览: ${doc.uri.fsPath}`);
+        vscode.window.showInformationMessage('Typst preview closed');
+        log(`Closed Typst preview: ${doc.uri.fsPath}`);
     } catch (err) {
-        vscode.window.showErrorMessage(`关闭预览失败: ${err instanceof Error ? err.message : String(err)}`);
-        log(`关闭预览失败`, err);
+        vscode.window.showErrorMessage(`Failed to close preview: ${err instanceof Error ? err.message : String(err)}`);
+        log(`Failed to close preview`, err);
     }
 }
 
 /**
- * 注册Typst预览相关命令
+ * Register Typst preview related commands
  */
 export function registerTypstPreviewCommands(context: vscode.ExtensionContext, typstFS: TypstMemoryProvider | undefined, log: (msg: string, err?: any) => void) {
-    // 注册打开Typst实时预览命令
+    // Register open Typst real-time preview command
     context.subscriptions.push(
         vscode.commands.registerCommand('AndreaNovelHelper.openTypstPreview', async () => {
             await openTypstPreview(typstFS, log);
         })
     );
 
-    // 注册关闭Typst预览命令
+    // Register close Typst preview command
     context.subscriptions.push(
         vscode.commands.registerCommand('AndreaNovelHelper.closeTypstPreview', async () => {
             await closeTypstPreview(log);
         })
     );
 
-    // 注册切换Typst模板命令
+    // Register switch Typst template command
     context.subscriptions.push(
         vscode.commands.registerCommand('AndreaNovelHelper.changeTypstTemplate', async () => {
             await changeTypstTemplate(typstFS, log);
         })
     );
 
-    // 注册Typst内容刷新命令
+    // Register Typst content refresh command
     context.subscriptions.push(
         vscode.commands.registerCommand('AndreaNovelHelper.refreshTypstContent', () => {
             if (!typstFS) { return; }
@@ -400,7 +400,7 @@ export function registerTypstPreviewCommands(context: vscode.ExtensionContext, t
         })
     );
 
-    // 监听文档变更，自动更新内存盘中的Typst预览
+    // Listen for document changes, auto-update Typst preview in memory disk
     const onChangeTypstPreview = createOnChangeTypstPreview(typstFS, log);
     context.subscriptions.push(vscode.workspace.onDidChangeTextDocument(onChangeTypstPreview));
 }

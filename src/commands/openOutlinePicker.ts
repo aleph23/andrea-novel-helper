@@ -71,11 +71,11 @@ async function browse(wsRoot: string, outlineRoot: string, baseRel: string, mode
         const fDirs = dirs.filter(d => !shouldIgnore(curRel ? `${curRel}/${d}` : d, true, rules))
         const fFiles = files.filter(f => !shouldIgnore(curRel ? `${curRel}/${f}` : f, false, rules))
         const items: vscode.QuickPickItem[] = []
-        if (curRel) { items.push(makeItem('act', '$(arrow-left) 返回上级', '..')) }
-        items.push(makeItem('act', '$(new-file) 打开此目录大纲', '.', curRel || '/'))
+        if (curRel) { items.push(makeItem('act', '$(arrow-left) Back to Parent', '..')) }
+        items.push(makeItem('act', '$(new-file) Open outline for this directory', '.', curRel || '/'))
         for (const d of fDirs) { items.push(makeItem('dir', `$(folder) ${d}/`, d)) }
         for (const f of fFiles) { items.push(makeItem('file', `$(file) ${f}`, f)) }
-        const pick = await vscode.window.showQuickPick(items, { placeHolder: `选择目标（当前：${curRel || '/'}）` })
+        const pick = await vscode.window.showQuickPick(items, { placeHolder: `Select target (Current: ${curRel || '/'})` })
         if (!pick) { return }
         const detail = pick.detail ?? ''
         const [kind, value] = detail.split('|')
@@ -87,7 +87,7 @@ async function browse(wsRoot: string, outlineRoot: string, baseRel: string, mode
         if (kind === 'act' && value === '.') {
             const key = (curRel.split('/').filter(Boolean).pop()) || 'root'
             const rel = curRel ? `${curRel}/${key}_dir_outline.md` : `root_dir_outline.md`
-            await ensureExists(outlineRoot, rel, '📁目录大纲', `目录：${key}`)
+            await ensureExists(outlineRoot, rel, '📁Directory Outline', `Directory: ${key}`)
             const enc = encodeSegments(rel)
             await vscode.commands.executeCommand('vscode.open', vscode.Uri.parse(`andrea-outline://outline/direct/${enc}`), { preview: false })
             return
@@ -99,7 +99,7 @@ async function browse(wsRoot: string, outlineRoot: string, baseRel: string, mode
         if (kind === 'file') {
             const base = path.basename(value, '.md')
             const rel = curRel ? `${curRel}/${base}_outline.md` : `${base}_outline.md`
-            await ensureExists(outlineRoot, rel, '📄文件大纲', `文件：${value}`)
+            await ensureExists(outlineRoot, rel, '📄File Outline', `File: ${value}`)
             const enc = encodeSegments(rel)
             await vscode.commands.executeCommand('vscode.open', vscode.Uri.parse(`andrea-outline://outline/direct/${enc}`), { preview: false })
             return
@@ -118,11 +118,11 @@ export async function openOutlinePicker() {
     const rules = mgr.parseCurrentRules()
 
     const items = [
-        { label: '打开当前文件大纲', value: 'cur-file' },
-        { label: '打开当前目录大纲', value: 'cur-dir' },
-        { label: '打开指定大纲…', value: 'pick-any' }
+        { label: 'Open outline for current file', value: 'cur-file' },
+        { label: 'Open outline for current directory', value: 'cur-dir' },
+        { label: 'Select outline...', value: 'pick-any' }
     ]
-    const pick = await vscode.window.showQuickPick(items, { placeHolder: '选择要打开的大纲' })
+    const pick = await vscode.window.showQuickPick(items, { placeHolder: 'Select outline to open' })
     if (!pick) { return }
 
     const editor = vscode.window.activeTextEditor
@@ -139,16 +139,16 @@ export async function openOutlinePicker() {
 
     if (pick.value === 'cur-file') {
         if (!outlineFS) { return }
-        await ensureExists(outlineRoot, fileOutlineRel, '📄文件大纲', `文件：${path.basename(fileUri.fsPath)}`)
+        await ensureExists(outlineRoot, fileOutlineRel, '📄File Outline', `File: ${path.basename(fileUri.fsPath)}`)
         outlineFS.refreshByTraditionalRel(fileOutlineRel)
-        await vscode.commands.executeCommand('vscode.open', vscode.Uri.parse('andrea-outline://outline/文件大纲.md'), { preview: false })
+        await vscode.commands.executeCommand('vscode.open', vscode.Uri.parse('andrea-outline://outline/File Outline.md'), { preview: false })
         return
     }
     if (pick.value === 'cur-dir') {
         if (!outlineFS) { return }
-        await ensureExists(outlineRoot, folderOutlineRel, '📁目录大纲', `目录：${folderKey}`)
+        await ensureExists(outlineRoot, folderOutlineRel, '📁Directory Outline', `Directory: ${folderKey}`)
         outlineFS.refreshByTraditionalRel(folderOutlineRel)
-        await vscode.commands.executeCommand('vscode.open', vscode.Uri.parse('andrea-outline://outline/目录大纲.md'), { preview: false })
+        await vscode.commands.executeCommand('vscode.open', vscode.Uri.parse('andrea-outline://outline/Directory Outline.md'), { preview: false })
         return
     }
     if (pick.value === 'pick-any') {

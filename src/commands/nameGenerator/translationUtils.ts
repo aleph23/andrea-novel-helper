@@ -3,82 +3,83 @@ import { translateTextWithClientLLM } from '../../typo/typoClientLLM';
 import { showTranslationStatus, hideTranslationStatus } from '../../typo/typoService';
 
 /**
- * 改进的姓名翻译函数，确保翻译结果符合目标语言习惯
+ * Improved name translation function to ensure translation results follow target language conventions
  */
 export async function translateTextWithLLM(text: string, targetLanguage: string): Promise<string> {
 	try {
-		// 构建改进的翻译提示词
-		const prompt = `请将以下姓名翻译为地道的${targetLanguage}姓名：
+		// Build improved translation prompt
+		const prompt = `Please translate the following name into an authentic ${targetLanguage} name:
 
-原文：${text}
+Original: ${text}
 
-翻译要求：
-1. 翻译结果必须完全使用${targetLanguage}
-2. 如果目标是中文，必须使用纯中文字符，不要出现日文、英文等其他文字
-3. 保持姓名的文化特色和含义
-4. 如果是日文姓名，翻译成中文时可以选择：
-   - 意译（保留含义）
-   - 音译（使用汉字发音）
-   - 既有中文姓氏又有中文名字
-5. 只返回翻译结果，不要任何解释
+Translation requirements:
+1. The translation result must completely use ${targetLanguage}
+2. If the target is Chinese, pure Chinese characters must be used; do not use Japanese, English, or other characters
+3. Maintain the cultural characteristics and meaning of the name
+4. If it is a Japanese name, when translating to Chinese, you can choose:
+   - Paraphrase (retain meaning)
+   - Transliterate (use Chinese character pronunciation)
+   - Combine both Chinese surname and Chinese first name
+5. Only return the translation result, no explanation needed
+6. If the target is a Western language, follow the convention of [First Name] [Surname]
 
-示例：
-- 安田アニー → 安田安妮 或 安田安倪
-- 佐藤誠 → 佐藤诚 或 左藤诚
-- Smith约翰 → 史密斯约翰
+Examples:
+- 安田アニー → 安田安妮 or 安田安倪
+- 佐藤誠 → 佐藤诚 or 左藤诚
+- Smith约翰 → John Smith
 
-请直接翻译：`;
+Please translate directly:`;
 
 		const result = await translateTextWithClientLLM(prompt, targetLanguage);
 
-		// 清理结果，只取第一行或第一个有效翻译
+		// Clean result, only take the first line or first valid translation
 		const cleanedResult = result.trim().split('\n')[0].trim();
-		return cleanedResult || text; // 如果翻译失败，返回原文
+		return cleanedResult || text; // If translation fails, return original text
 
 	} catch (error) {
-		console.error('姓名翻译失败:', error);
-		return text; // 翻译失败时返回原文
+		console.error('Name translation failed:', error);
+		return text; // Return original text on failure
 	}
 }
 
 /**
- * 将非罗马字姓名转换为罗马字转写
+ * Convert non-Roman names to Romanization
  */
 export async function generateRomanizedName(name: string, culture: string): Promise<string> {
 	try {
-		// 构建LLM提示词
-		const prompt = `请将以下${culture}姓名转换为罗马字转写（使用标准转写系统）：
+		// Build LLM prompt
+		const prompt = `Please convert the following ${culture} name to Romanization (using standard Romanization systems):
 
-姓名：${name}
+Name: ${name}
 
-要求：
-1. 使用标准的罗马字转写系统
-2. 中文使用汉语拼音，带声调符号
-3. 日文使用平文式罗马字
-4. 韩文使用 Revised Romanization of Korean
-5. 只返回转写结果，不要其他解释
+Requirements:
+1. Use standard Romanization systems
+2. Chinese uses Hanyu Pinyin with tone marks
+3. Japanese uses Hepburn Romanization
+4. Korean uses Revised Romanization of Korean
+5. Only return the Romanized result, no other explanation
 
-示例：
+Examples:
 - 张三 → Zhāng Sān
 - 佐藤誠 → Satō Makoto
 - 김철수 → Gim Cheol-su
 
-请直接返回转写结果：`;
+Please return the Romanized result directly:`;
 
-		const romanizedResult = await translateTextWithClientLLM(prompt, '英文');
+		const romanizedResult = await translateTextWithClientLLM(prompt, 'English');
 
-		// 清理结果，只取第一行或第一个有效转写
+		// Clean result, only take the first line or first valid Romanization
 		const cleanedResult = romanizedResult.trim().split('\n')[0].trim();
-		return cleanedResult || name; // 如果转写失败，返回原姓名
+		return cleanedResult || name; // If Romanization fails, return original name
 
 	} catch (error) {
-		console.error('罗马字转写失败:', error);
-		return name; // 转写失败时返回原姓名
+		console.error('Romanization failed:', error);
+		return name; // Return original name on failure
 	}
 }
 
 /**
- * 使用LLM将混合文化姓名映射回统一文化背景
+ * Use LLM to map mixed culture names back to a unified culture background
  */
 export async function mapMixedCultureNameWithLLM(
 	compositeName: string,
@@ -87,37 +88,37 @@ export async function mapMixedCultureNameWithLLM(
 	surnameCulture: string
 ): Promise<string> {
 	try {
-		// 构建LLM提示词
-		const prompt = `请将以下混合文化背景的姓名映射为${targetCulture === 'zh_CN' ? '中文' : targetCulture === 'ja' ? '日文' : targetCulture === 'ko' ? '韩文' : targetCulture}风格的姓名：
+		// Build LLM prompt
+		const prompt = `Please map the following mixed culture name to a ${targetCulture === 'zh_CN' ? 'Chinese' : targetCulture === 'ja' ? 'Japanese' : targetCulture === 'ko' ? 'Korean' : targetCulture} style name:
 
-姓名：${compositeName}
-姓氏文化：${surnameCulture}
-名字文化：${firstNameCulture}
+Name: ${compositeName}
+Surname Culture: ${surnameCulture}
+First Name Culture: ${firstNameCulture}
 
-要求：
-1. 保持姓名的识别度和记忆点
-2. 适配${targetCulture === 'zh_CN' ? '中文' : targetCulture === 'ja' ? '日文' : targetCulture === 'ko' ? '韩文' : targetCulture}姓名的命名习惯
-3. 如果是日韩姓名，可以保留部分原文特征
-4. 只返回映射后的姓名，不要其他解释
+Requirements:
+1. Maintain the recognizability and memory points of the name
+2. Adapt to the naming conventions of ${targetCulture === 'zh_CN' ? 'Chinese' : targetCulture === 'ja' ? 'Japanese' : targetCulture === 'ko' ? 'Korean' : targetCulture} names
+3. For Japanese or Korean names, you can retain some original features
+4. Only return the mapped name, no other explanation
 
-示例：
-- 御門マリア -> 御门玛丽 或 御门玛利亚
-- 李John -> 李约翰 或 李约翰逊
-- Smith明 -> 史密斯明 或 史密斯阿明
+Examples:
+- 御門マリア -> 御门玛丽 or 御门玛利亚
+- 李John -> 李约翰 or 李约翰逊
+- Smith明 -> 史密斯明 or 史密斯阿明
 
-请直接返回映射结果：`;
+Please return the mapping result directly:`;
 
-		showTranslationStatus('文化映射中');
-		const mappedResult = await translateTextWithClientLLM(prompt, targetCulture === 'zh_CN' ? '中文' : '日文');
+		showTranslationStatus('Mapping culture');
+		const mappedResult = await translateTextWithClientLLM(prompt, targetCulture === 'zh_CN' ? 'Chinese' : 'Japanese');
 		hideTranslationStatus();
 
-		// 清理结果，只取第一行或第一个有效姓名
+		// Clean result, only take the first line or first valid name
 		const cleanedResult = mappedResult.trim().split('\n')[0].trim();
-		return cleanedResult || compositeName; // 如果映射失败，返回原姓名
+		return cleanedResult || compositeName; // If mapping fails, return original name
 
 	} catch (error) {
 		hideTranslationStatus();
-		console.error('文化映射失败:', error);
-		return compositeName; // 映射失败时返回原姓名
+		console.error('Culture mapping failed:', error);
+		return compositeName; // Return original name on failure
 	}
 }

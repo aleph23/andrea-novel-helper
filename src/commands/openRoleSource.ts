@@ -7,22 +7,22 @@ export const OpenRoleSourceCommandId = 'andrea.openRoleSource';
 
 type ArgsTuple = [string, string]; // [roleName, fsPath]
 
-/** 解析命令入参，兼容多种形态 */
+/** Parse command input parameters, compatible with multiple forms */
 function parseArgs(args: any[]): { name?: string; fsPath?: string } {
     let name: string | undefined;
     let fsPath: string | undefined;
 
     const a0 = args[0];
 
-    // 1) 常见：数组作为第一个入参  [name, fsPath]
+    // 1) Common: Array as the first input parameter [name, fsPath]
     if (Array.isArray(a0) && typeof a0[0] === 'string') {
         [name, fsPath] = a0 as ArgsTuple;
     }
-    // 2) 也可能被还原成两个独立参数
+    // 2) Might also be restored as two independent parameters
     else if (typeof args[0] === 'string' && typeof args[1] === 'string') {
         [name, fsPath] = args as unknown as ArgsTuple;
     }
-    // 3) JSON 字符串
+    // 3) JSON string
     else if (typeof a0 === 'string') {
         try {
             const parsed = JSON.parse(a0);
@@ -33,7 +33,7 @@ function parseArgs(args: any[]): { name?: string; fsPath?: string } {
             }
         } catch { /* ignore */ }
     }
-    // 4) 单对象
+    // 4) Single object
     else if (a0 && typeof a0 === 'object') {
         name = a0.name ?? a0.roleName;
         fsPath = a0.fsPath ?? a0.path;
@@ -42,10 +42,10 @@ function parseArgs(args: any[]): { name?: string; fsPath?: string } {
     return { name, fsPath };
 }
 
-/** 注册 andrea.openRoleSource 命令 */
+/** Register andrea.openRoleSource command */
 export function registerOpenRoleSource(context: vscode.ExtensionContext) {
     const disp = vscode.commands.registerCommand(OpenRoleSourceCommandId, async (...args: any[]) => {
-        // 调试日志（可按需关闭）
+        // Debug logs (can be closed as needed)
         try { console.log('[andrea.openRoleSource] raw args:', JSON.stringify(args)); }
         catch { console.log('[andrea.openRoleSource] raw args (non-serializable):', args); }
 
@@ -53,20 +53,20 @@ export function registerOpenRoleSource(context: vscode.ExtensionContext) {
             let { name, fsPath } = parseArgs(args);
 
             if (!name || !fsPath) {
-                vscode.window.showErrorMessage('[andrea.openRoleSource] 参数缺失：需要 [name, fsPath]');
+                vscode.window.showErrorMessage('[andrea.openRoleSource] Missing parameters: [name, fsPath] required');
                 return;
             }
 
-            // 统一本地文件路径（Windows 分隔符更稳）
+            // Unify local file path (Windows separator is more stable)
             fsPath = vscode.Uri.file(fsPath).fsPath;
 
-            // 用最小 Role 信息计算定义位置
+            // Use minimal Role info to calculate definition position
             const roleStub = { name, sourcePath: fsPath } as unknown as Role;
             const loc =
                 findDefinitionInFile(roleStub, fsPath) ??
                 new vscode.Location(vscode.Uri.file(fsPath), new vscode.Position(0, 0));
 
-            // 打开并定位
+            // Open and locate
             const doc = await vscode.workspace.openTextDocument(loc.uri);
             const editor = await vscode.window.showTextDocument(doc, { preview: false });
             const p = loc.range?.start ?? new vscode.Position(0, 0);
@@ -74,7 +74,7 @@ export function registerOpenRoleSource(context: vscode.ExtensionContext) {
             editor.revealRange(new vscode.Range(p, p), vscode.TextEditorRevealType.InCenterIfOutsideViewport);
         } catch (err) {
             console.error('[andrea.openRoleSource] failed:', err);
-            vscode.window.showErrorMessage('[andrea.openRoleSource] 打开/定位失败，详见控制台日志。');
+            vscode.window.showErrorMessage('[andrea.openRoleSource] Open/locate failed, see console log for details.');
         }
     });
 

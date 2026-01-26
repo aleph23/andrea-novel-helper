@@ -5,11 +5,11 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { DatabaseFactory } from '../database/DatabaseFactory';
 
-/** ===== 路径工具：与数据管理器保持同样的“相对键”规范 ===== */
+/** ===== Path tools: maintain the same "relative key" specification as data manager ===== */
 function normCase(p: string) { return process.platform === 'win32' ? p.toLowerCase() : p; }
 function toPosix(p: string) { return p.replace(/\\/g, '/'); }
 
-/** 计算“相对键”：相对 workspaceRoot，分隔符 POSIX，Win 下小写；不在工作区内返回绝对（POSIX） */
+/** Calculate "relative key": relative to workspaceRoot, separator POSIX, lowercase under Win; return absolute (POSIX) if not in workspace */
 function relKey(absPath: string, workspaceRoot: string): string {
     const root = path.resolve(workspaceRoot);
     const abs = path.resolve(absPath);
@@ -22,7 +22,7 @@ function relKey(absPath: string, workspaceRoot: string): string {
     return process.platform === 'win32' ? rel.toLowerCase() : rel;
 }
 
-/** 用相对键还原绝对路径（键若本身绝对/含盘符/UNC，则原样转回本地分隔符） */
+/** Restore absolute path using relative key (if the key itself is absolute/contains drive letter/UNC, then convert back as-is with local separator) */
 function absFromKey(key: string, workspaceRoot: string): string {
     const localish = key.replace(/\//g, path.sep);
     if (path.isAbsolute(localish) || /^[a-z]:[\\/]/i.test(localish) || localish.startsWith('\\\\')) {
@@ -31,21 +31,21 @@ function absFromKey(key: string, workspaceRoot: string): string {
     return path.resolve(path.join(workspaceRoot, localish));
 }
 
-/** 是否位于 .git/ */
+/** Is located in .git/ */
 function isInGit(absPath: string, workspaceRoot: string): boolean {
     const gitDir = path.resolve(path.join(workspaceRoot, '.git'));
     const p = path.resolve(absPath);
     return p === gitDir || p.startsWith(gitDir + path.sep);
 }
 
-/** 是否位于本扩展的分片目录 novel-helper/.anh-fsdb/ */
+/** Is located in the extension's shard directory novel-helper/.anh-fsdb/ */
 function isInFsdb(absPath: string, workspaceRoot: string): boolean {
     const fsdb = path.resolve(path.join(workspaceRoot, 'novel-helper', '.anh-fsdb'));
     const p = path.resolve(absPath);
     return p === fsdb || p.startsWith(fsdb + path.sep);
 }
 
-/** 统计报告里显示相对路径（容忍大小写差异） */
+/** Display relative path in statistical reports (tolerate case differences) */
 function displayRel(absOrRel: string, workspaceRoot: string): string {
     try {
         const abs = path.isAbsolute(absOrRel) || /^[a-z]:[\\/]/i.test(absOrRel) ? absOrRel : absFromKey(absOrRel, workspaceRoot);
@@ -53,13 +53,13 @@ function displayRel(absOrRel: string, workspaceRoot: string): string {
     } catch { return absOrRel; }
 }
 
-/** ===== 现有命令：显示统计 ===== */
+/** ===== Existing command: show statistics ===== */
 export async function showFileTrackingStats(): Promise<void> {
     const status = getTrackingStatus();
     const stats = getTrackingStats();
 
     if (!status.isActive || !stats) {
-        vscode.window.showInformationMessage('文件追踪未激活或无数据');
+        vscode.window.showInformationMessage('File tracking not active or no data');
         return;
     }
 
@@ -67,22 +67,22 @@ export async function showFileTrackingStats(): Promise<void> {
     const wsRoot = status.workspaceRoot || '';
 
     const report = [
-        '# 文件追踪统计报告',
+        '# File Tracking Statistics Report',
         '',
-        `**工作区根目录**: ${wsRoot}`,
-        `**追踪状态**: ${status.isActive ? '✅ 活跃' : '❌ 非活跃'}`,
-        `**最后更新**: ${new Date(stats.lastUpdated).toLocaleString()}`,
+        `**Workspace Root**: ${wsRoot}`,
+        `**Tracking Status**: ${status.isActive ? '✅ Active' : '❌ Inactive'}`,
+        `**Last Updated**: ${new Date(stats.lastUpdated).toLocaleString()}`,
         '',
-        '## 文件统计',
-        `- **总文件数**: ${stats.totalFiles}`,
-        `- **总大小**: ${formatFileSize(stats.totalSize)}`,
+        '## File Statistics',
+        `- **Total Files**: ${stats.totalFiles}`,
+        `- **Total Size**: ${formatFileSize(stats.totalSize)}`,
         '',
-        '## 按文件类型分布',
+        '## Distribution by File Type',
         ...Object.entries(stats.filesByExtension).map(([ext, count]) =>
-            `- **${ext || '无扩展名'}**: ${count} 个文件`
+            `- **${ext || 'No extension'}**: ${count} files`
         ),
         '',
-        '## 最近修改的文件 (Top 10)',
+        '## Recently Modified Files (Top 10)',
         ...files
             .sort((a, b) => b.updatedAt - a.updatedAt)
             .slice(0, 10)
@@ -94,7 +94,7 @@ export async function showFileTrackingStats(): Promise<void> {
                 return `- \`${rel}\` (${sizeStr}, ${lastModified})${heading}`;
             }),
         '',
-        '## 写作统计 (有数据的文件)',
+        '## Writing Statistics (Files with data)',
         ...files
             .filter(f => f.writingStats && f.writingStats.totalMillis > 0)
             .sort((a, b) => (b.writingStats?.totalMillis || 0) - (a.writingStats?.totalMillis || 0))
@@ -103,7 +103,7 @@ export async function showFileTrackingStats(): Promise<void> {
                 const rel = displayRel(file.filePath, wsRoot);
                 const s = file.writingStats!;
                 const minutes = Math.floor(s.totalMillis / 60000);
-                return `- \`${rel}\`: ${minutes} 分钟, ${s.averageCPM} CPM, ${s.sessionsCount} 次会话`;
+                return `- \`${rel}\`: ${minutes} minutes, ${s.averageCPM} CPM, ${s.sessionsCount} sessions`;
             })
     ].join('\n');
 
@@ -111,11 +111,11 @@ export async function showFileTrackingStats(): Promise<void> {
     await vscode.window.showTextDocument(doc, { preview: false });
 }
 
-/** ===== 现有命令：清理缺失文件（保留） ===== */
+/** ===== Existing command: Clean up missing files (Retained) ===== */
 export async function cleanupMissingFiles(): Promise<void> {
     const tracker = getFileTracker();
     if (!tracker) {
-        vscode.window.showWarningMessage('文件追踪器未初始化');
+        vscode.window.showWarningMessage('File tracker not initialized');
         return;
     }
 
@@ -123,23 +123,23 @@ export async function cleanupMissingFiles(): Promise<void> {
         const dataManager = tracker.getDataManager();
         const removedFiles = await dataManager.cleanupMissingFiles();
         if (removedFiles.length > 0) {
-            vscode.window.showInformationMessage(`已清理 ${removedFiles.length} 个不存在的文件记录`);
+            vscode.window.showInformationMessage(`Cleaned up ${removedFiles.length} non-existent file records`);
         } else {
-            vscode.window.showInformationMessage('没有发现需要清理的文件');
+            vscode.window.showInformationMessage('No files found that need cleaning');
         }
     } catch (error) {
-        vscode.window.showErrorMessage(`清理文件时出错: ${error}`);
+        vscode.window.showErrorMessage(`Error cleaning files: ${error}`);
     }
 }
 
-/** ===== 现有命令：导出数据（显示路径更稳） ===== */
+/** ===== Existing command: Export data (Show path more stably) ===== */
 export async function exportTrackingData(): Promise<void> {
     const files = getAllTrackedFiles();
     const stats = getTrackingStats();
     const ws = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
 
     if (!stats || !ws) {
-        vscode.window.showWarningMessage('没有可导出的追踪数据或未打开工作区');
+        vscode.window.showWarningMessage('No tracking data to export or no workspace open');
         return;
     }
 
@@ -155,31 +155,31 @@ export async function exportTrackingData(): Promise<void> {
             writingStats: file.writingStats,
             createdAt: new Date(file.createdAt).toISOString(),
             updatedAt: new Date(file.updatedAt).toISOString(),
-            relPath: displayRel(file.filePath, ws)   // 新增：导出相对路径，便于跨机对齐
+            relPath: displayRel(file.filePath, ws)   // Added: Export relative path, convenient for cross-machine alignment
         }))
     };
 
     const exportPath = path.join(ws, 'novel-helper', `file-tracking-export-${Date.now()}.json`);
     try {
         await fs.promises.writeFile(exportPath, JSON.stringify(exportData, null, 2), 'utf8');
-        vscode.window.showInformationMessage(`数据已导出到: ${exportPath}`);
+        vscode.window.showInformationMessage(`Data exported to: ${exportPath}`);
         try { await vscode.commands.executeCommand('revealFileInOS', vscode.Uri.file(exportPath)); } catch { /* ignore */ }
     } catch (error) {
-        vscode.window.showErrorMessage(`导出失败: ${error}`);
+        vscode.window.showErrorMessage(`Export failed: ${error}`);
     }
 }
 
-/** ===== 新增命令：打开当前文件的 JSON 分片 ===== */
+/** ===== New command: Open JSON shard for the current file ===== */
 export async function openShardForFile(target?: vscode.Uri | { resourceUri?: vscode.Uri } | string): Promise<void> {
     const configBackend = DatabaseFactory.getCurrentBackendType();
     if (configBackend !== 'json') {
-        vscode.window.showInformationMessage('当前使用的数据库后端不是 JSON，未找到分片。');
+        vscode.window.showInformationMessage('The current database backend is not JSON, no shard found.');
         return;
     }
 
     const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
     if (!workspaceRoot) {
-        vscode.window.showWarningMessage('未找到工作区，无法定位分片。');
+        vscode.window.showWarningMessage('Workspace not found, cannot locate shard.');
         return;
     }
 
@@ -190,26 +190,26 @@ export async function openShardForFile(target?: vscode.Uri | { resourceUri?: vsc
         vscode.window.activeTextEditor?.document.uri.fsPath;
 
     if (!candidate) {
-        vscode.window.showWarningMessage('请先选中文件或在编辑器中激活一个文件。');
+        vscode.window.showWarningMessage('Please select a file first or activate a file in the editor.');
         return;
     }
 
     const filePath = path.resolve(candidate);
     const tracker = getFileTracker();
     if (!tracker) {
-        vscode.window.showWarningMessage('文件追踪器未初始化，无法定位分片。');
+        vscode.window.showWarningMessage('File tracker not initialized, cannot locate shard.');
         return;
     }
 
     const uuid = tracker.getFileUuid(filePath);
     if (!uuid) {
-        vscode.window.showWarningMessage('当前文件未被追踪，找不到对应的分片。');
+        vscode.window.showWarningMessage('Current file is not being tracked, corresponding shard not found.');
         return;
     }
 
     const shardPath = path.join(workspaceRoot, 'novel-helper', '.anh-fsdb', uuid.slice(0, 2), `${uuid}.json`);
     if (!fs.existsSync(shardPath)) {
-        vscode.window.showWarningMessage('未找到对应的分片文件（可能是缓存未落盘或已被清理）。');
+        vscode.window.showWarningMessage('Corresponding shard file not found (it might be that cache hasn\'t flushed to disk or it has been cleaned).');
         return;
     }
 
@@ -217,26 +217,26 @@ export async function openShardForFile(target?: vscode.Uri | { resourceUri?: vsc
         const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(shardPath));
         await vscode.window.showTextDocument(doc, { preview: false });
     } catch (e: any) {
-        vscode.window.showErrorMessage(`打开分片失败: ${e?.message || e}`);
+        vscode.window.showErrorMessage(`Failed to open shard: ${e?.message || e}`);
     }
 }
 
-/** ===== 新增命令：路径迁移（index 归一化 + 自动移除 .git / .anh-fsdb + 内存映射刷新） ===== */
+/** ===== New command: Path migration (Index normalization + auto remove .git / .anh-fsdb + memory map refresh) ===== */
 export async function migrateTrackingPaths(): Promise<void> {
     const tracker = getFileTracker();
     const status = getTrackingStatus();
     if (!tracker || !status.workspaceRoot) {
-        vscode.window.showWarningMessage('文件追踪器未初始化或无工作区');
+        vscode.window.showWarningMessage('File tracker not initialized or no workspace');
         return;
     }
     const wsRoot = status.workspaceRoot;
-    const dm: any = tracker.getDataManager(); // 这里用 any 访问内部字段，保持与现有 GC 写法一致
+    const dm: any = tracker.getDataManager(); // Use any here to access internal fields, keeping consistency with existing GC writing method
 
     const indexPath = path.join(wsRoot, 'novel-helper', '.anh-fsdb', 'index.json');
     let idxChanged = false;
     let removedByIndex = 0;
 
-    // 1) 迁移 index.json 的 p -> 相对键；并移除 .git / .anh-fsdb
+    // 1) Migrate p in index.json to relative key; and remove .git / .anh-fsdb
     try {
         if (fs.existsSync(indexPath)) {
             const raw = await fs.promises.readFile(indexPath, 'utf8');
@@ -249,12 +249,12 @@ export async function migrateTrackingPaths(): Promise<void> {
                 const u = ent.u; const p = ent.p; const d = ent.d;
                 if (!u || !p) { continue; }
 
-                // 兼容：p 可能是绝对或历史相对；都先转为绝对再算相对键
+                // Compatibility: p might be absolute or historical relative; both are converted to absolute first before calculating relative key
                 const abs = absFromKey(String(p), wsRoot);
                 if (isInGit(abs, wsRoot) || isInFsdb(abs, wsRoot)) {
                     idxChanged = true;
                     removedByIndex++;
-                    continue; // 直接从 index 移除
+                    continue; // Directly remove from index
                 }
                 const rel = relKey(abs, wsRoot);
                 if (p !== rel) { idxChanged = true; }
@@ -267,10 +267,10 @@ export async function migrateTrackingPaths(): Promise<void> {
             }
         }
     } catch (e) {
-        vscode.window.showWarningMessage(`迁移 index.json 失败：${e}`);
+        vscode.window.showWarningMessage(`Migration of index.json failed: ${e}`);
     }
 
-    // 2) 刷新内存 pathToUuid（统一相对键；同时剔除 .git / .anh-fsdb）
+    // 2) Refresh memory pathToUuid (unify relative keys; simultaneously exclude .git / .anh-fsdb)
     try {
         const orig: Record<string, string> = (dm?.database?.pathToUuid || {}) as Record<string, string>;
         const next: Record<string, string> = {};
@@ -279,7 +279,7 @@ export async function migrateTrackingPaths(): Promise<void> {
         for (const [key, uuid] of Object.entries(orig)) {
             const abs = absFromKey(key, wsRoot);
             if (isInGit(abs, wsRoot) || isInFsdb(abs, wsRoot)) {
-                // 内部目录：移除且尝试清理分片文件
+                // Internal directory: remove and attempt to clean shard files
                 removedByMap++;
                 try {
                     const shardDir = path.join(wsRoot, 'novel-helper', '.anh-fsdb', String(uuid).slice(0, 2));
@@ -300,19 +300,19 @@ export async function migrateTrackingPaths(): Promise<void> {
         }
 
         vscode.window.showInformationMessage(
-            `已迁移路径：index更改=${idxChanged ? '是' : '否'}，移除(索引)=${removedByIndex}，移除(映射)=${removedByMap}，迁移键=${migratedKeys}`
+            `Path migration complete: Index changed=${idxChanged ? 'Yes' : 'No'}, Removed (Index)=${removedByIndex}, Removed (Map)=${removedByMap}, Migrated Keys=${migratedKeys}`
         );
     } catch (e) {
-        vscode.window.showErrorMessage(`刷新内存映射失败：${e}`);
+        vscode.window.showErrorMessage(`Refreshing memory mapping failed: ${e}`);
     }
 }
 
-/** ===== 现有命令：GC（增强：自动剔除 .git 与 .anh-fsdb；修正绝对路径判断） ===== */
+/** ===== Existing command: GC (Enhanced: auto remove .git and .anh-fsdb; corrected absolute path judgment) ===== */
 export async function gcFileTracking(): Promise<void> {
     const tracker = getFileTracker();
     const status = getTrackingStatus();
     if (!tracker || !status.workspaceRoot) {
-        vscode.window.showWarningMessage('文件追踪器未初始化或无工作区');
+        vscode.window.showWarningMessage('File tracker not initialized or no workspace');
         return;
     }
     const wsRoot = status.workspaceRoot;
@@ -320,7 +320,7 @@ export async function gcFileTracking(): Promise<void> {
     const allKeys: string[] = Object.keys(dm?.database?.pathToUuid || {});
 
     if (allKeys.length === 0) {
-        vscode.window.showInformationMessage('追踪数据库为空');
+        vscode.window.showInformationMessage('Tracking database is empty');
         return;
     }
 
@@ -330,7 +330,7 @@ export async function gcFileTracking(): Promise<void> {
     const start = Date.now();
     await vscode.window.withProgress({
         location: vscode.ProgressLocation.Notification,
-        title: '文件追踪 GC',
+        title: 'File Tracking GC',
         cancellable: true
     }, async (progress, token) => {
         for (let i = 0; i < allKeys.length; i++) {
@@ -338,14 +338,14 @@ export async function gcFileTracking(): Promise<void> {
             const key = allKeys[i];
             const abs = absFromKey(key, wsRoot);
 
-            // 先剔除内部目录与 .git
+            // Exclude internal directories and .git first
             if (isInGit(abs, wsRoot) || isInFsdb(abs, wsRoot)) {
                 const uuid = dm.database.pathToUuid[key];
                 if (uuid) { delete dm.database.files[uuid]; }
                 delete dm.database.pathToUuid[key];
                 removed.push(key);
 
-                // 清 shard（可选）
+                // Clear shard (optional)
                 try {
                     const shardDir = path.join(wsRoot, 'novel-helper', '.anh-fsdb', String(uuid).slice(0, 2));
                     const shard = path.join(shardDir, `${uuid}.json`);
@@ -353,12 +353,12 @@ export async function gcFileTracking(): Promise<void> {
                 } catch { /* ignore */ }
 
                 if (i % 50 === 0) {
-                    progress.report({ message: `清理内部/版本控制目录 ${removed.length} 个`, increment: (50 / allKeys.length) * 100 });
+                    progress.report({ message: `Cleaning internal/version control directories ${removed.length}`, increment: (50 / allKeys.length) * 100 });
                 }
                 continue;
             }
 
-            // 正常文件存在性检查
+            // Normal file existence check
             try {
                 await fs.promises.access(abs);
             } catch {
@@ -370,7 +370,7 @@ export async function gcFileTracking(): Promise<void> {
 
             checked++;
             if (i % 50 === 0) {
-                progress.report({ message: `检查 ${i}/${allKeys.length}`, increment: (50 / allKeys.length) * 100 });
+                progress.report({ message: `Checking ${i}/${allKeys.length}`, increment: (50 / allKeys.length) * 100 });
             }
         }
 
@@ -382,13 +382,13 @@ export async function gcFileTracking(): Promise<void> {
 
     const dur = Date.now() - start;
     if (removed.length) {
-        vscode.window.showInformationMessage(`GC 完成：移除 ${removed.length} 项，用时 ${dur}ms`);
+        vscode.window.showInformationMessage(`GC complete: Removed ${removed.length} items, took ${dur}ms`);
     } else {
-        vscode.window.showInformationMessage(`GC 完成：无过期条目，用时 ${dur}ms`);
+        vscode.window.showInformationMessage(`GC complete: No expired entries, took ${dur}ms`);
     }
 }
 
-/** ===== 辅助：文件大小格式化 ===== */
+/** ===== Helper: file size formatting ===== */
 function formatFileSize(bytes: number): string {
     const units = ['B', 'KB', 'MB', 'GB'];
     let size = bytes;

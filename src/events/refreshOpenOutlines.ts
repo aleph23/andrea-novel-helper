@@ -10,17 +10,17 @@ export function refreshOpenOutlines() {
         return;
     }
 
-    // 惰性模式: 仅当存在已打开的 andrea-outline 编辑器时才真正生成/刷新大纲
+    // Lazy Mode: Only generate/refresh outline when there is an open andrea-outline editor
     const cfgLazy = vscode.workspace.getConfiguration('AndreaNovelHelper');
     const lazyMode = cfgLazy.get<boolean>('outline.lazyMode', true);
     if (lazyMode) {
         const anyOutlineVisible = vscode.window.visibleTextEditors.some(ed => ed.document.uri.scheme === 'andrea-outline');
         if (!anyOutlineVisible) {
-            return; // 未打开大纲视图, 跳过生成避免无谓磁盘写入/脏分片
+            return; // Outline view not open, skip generation to avoid pointless disk writing/dirty fragments
         }
     }
 
-    // —— 1) 复用 openDoubleOutline 逻辑，计算当前文件对应的两条 outline 相对路径 —— 
+    // —— 1) Reuse openDoubleOutline logic to calculate relative paths for the two outlines corresponding to the current file ——
     const cfg = vscode.workspace.getConfiguration('AndreaNovelHelper');
     const outlineRootRel = cfg.get<string>('outlinePath', 'novel-helper/outline');
     const wsFolders = vscode.workspace.workspaceFolders;
@@ -44,27 +44,27 @@ export function refreshOpenOutlines() {
     const fullFileName = path.basename(temp);
 
 
-    // 3. 确保物理文件存在
+    // 3. Ensure physical files exist
     const physFolderPath = path.join(outlineRoot, folderOutlineRel);
     const physFilePath = path.join(outlineRoot, fileOutlineRel);
     fs.mkdirSync(path.dirname(physFolderPath), { recursive: true });
     ensureOutlineFileExists(
         physFolderPath,
-        '📁目录大纲',
-        `目录：${folderKey}`
+        '📁Folder Outline',
+        `Folder: ${folderKey}`
     );
 
     ensureOutlineFileExists(
         physFilePath,
-        '📄文件大纲',
-        `文件：${fullFileName}`
+        '📄File Outline',
+        `File: ${fullFileName}`
     );
 
     if (outlineFS !== undefined) {
-        console.log(`[RefreshOutlines] 刷新大纲：${folderOutlineRel} & ${fileOutlineRel}`);
+        console.log(`[RefreshOutlines] Refreshing outline: ${folderOutlineRel} & ${fileOutlineRel}`);
         outlineFS.refreshByTraditionalRel(folderOutlineRel);
         outlineFS.refreshByTraditionalRel(fileOutlineRel);
     }else {
-        console.warn('[RefreshOutlines] outlineFS 未定义，无法刷新大纲');
+        console.warn('[RefreshOutlines] outlineFS undefined, cannot refresh outline');
     }
 }

@@ -9,17 +9,17 @@ export async function openDoubleOutline() {
     const outlineRootRel = cfg.get<string>('outlinePath', 'novel-helper/outline');
     const wsFolders = vscode.workspace.workspaceFolders;
     if (!wsFolders?.length) {
-        return vscode.window.showErrorMessage('请先打开一个工作区');
+        return vscode.window.showErrorMessage('Please open a workspace first');
     }
     const wsRoot = wsFolders[0].uri.fsPath;
     const outlineRoot = path.join(wsRoot, outlineRootRel);
 
     const editor = vscode.window.activeTextEditor;
     if (!editor) {
-        return vscode.window.showInformationMessage('请先打开一个文件');
+        return vscode.window.showInformationMessage('Please open a file first');
     }
 
-    // 1. 计算相对路径 & 目录层级
+    // 1. Calculate relative path & directory level
     const fileUri = editor.document.uri;
     const rel = path.relative(wsRoot, fileUri.fsPath);
     const parts = rel.split(path.sep);
@@ -29,7 +29,7 @@ export async function openDoubleOutline() {
         ? dirParts[dirParts.length - 1]
         : 'root';
 
-    // 2. 构造两份 outline 的相对路径
+    // 2. Construct relative paths for two outlines
     const outlineDirRel = dirParts.join('/');
     const folderOutlineRel = outlineDirRel
         ? `${outlineDirRel}/${folderKey}_dir_outline.md`
@@ -40,20 +40,20 @@ export async function openDoubleOutline() {
     const fullFileName = path.basename(fileUri.fsPath);
 
 
-    // 3. 确保物理文件存在
+    // 3. Ensure physical file exists
     const physFolderPath = path.join(outlineRoot, folderOutlineRel);
     const physFilePath = path.join(outlineRoot, fileOutlineRel);
     fs.mkdirSync(path.dirname(physFolderPath), { recursive: true });
     ensureOutlineFileExists(
         physFolderPath,
-        '📁目录大纲',
-        `目录：${folderKey}`
+        '📁Directory Outline',
+        `Directory: ${folderKey}`
     );
 
     ensureOutlineFileExists(
         physFilePath,
-        '📄文件大纲',
-        `文件：${fullFileName}`
+        '📄File Outline',
+        `File: ${fullFileName}`
     );
 
 
@@ -61,9 +61,9 @@ export async function openDoubleOutline() {
     outlineFS.refreshByTraditionalRel(folderOutlineRel);
     outlineFS.refreshByTraditionalRel(fileOutlineRel);
 
-    // 1) 在第二列打开“文件夹大纲”
+    // 1) Open "Directory Outline" in the second column
     if (!dir_outline_url || !file_outline_url) {
-        return vscode.window.showErrorMessage('大纲 URL 未正确设置，请检查配置或重启 VSCode');
+        return vscode.window.showErrorMessage('Outline URL not properly set, please check configuration or restart VS Code');
     }
     await vscode.commands.executeCommand(
         'vscode.open',
@@ -71,22 +71,22 @@ export async function openDoubleOutline() {
         { viewColumn: vscode.ViewColumn.Two, preview: false }
     );
 
-    // 2) 聚焦到第二列
+    // 2) Focus on the second column
     await vscode.commands.executeCommand('workbench.action.focusSecondEditorGroup');
 
-    // 3) 在第二列里分屏（上下分）
+    // 3) Split screen in the second column (top and bottom)
     await vscode.commands.executeCommand('workbench.action.splitEditorDown');
 
-    // 4) 把焦点移到下半屏
+    // 4) Move focus to the bottom split
     await vscode.commands.executeCommand('workbench.action.focusBelowGroup');
 
-    // 5) 打开“文件大纲”到下半屏（当前聚焦组）
+    // 5) Open "File Outline" in the bottom split (currently focused group)
     await vscode.commands.executeCommand(
         'vscode.open',
         vscode.Uri.parse(file_outline_url),
         { preview: false }
     );
-    // 6) 关闭下半屏中的文件夹大纲副本
+    // 6) Close the copy of Directory Outline in the bottom split
     const tabs = vscode.window.tabGroups.activeTabGroup.tabs;
     const folderTab = tabs.find(tab =>
         tab.input instanceof vscode.TabInputText &&

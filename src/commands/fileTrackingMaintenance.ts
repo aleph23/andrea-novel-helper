@@ -5,7 +5,7 @@ export function registerFileTrackingMaintenance(context: vscode.ExtensionContext
   context.subscriptions.push(
     vscode.commands.registerCommand('AndreaNovelHelper.fileTracking.cleanAbsolutePaths', async () => {
       const count = await cleanAbsolutePathEntries()
-      vscode.window.showInformationMessage(`已清理 ${count} 个绝对路径条目。`)
+      vscode.window.showInformationMessage(`Cleaned up ${count} absolute path entries.`)
     })
   )
 }

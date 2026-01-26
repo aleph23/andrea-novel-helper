@@ -12,7 +12,7 @@ import { registerFileChangeCallback, unregisterFileChangeCallback, FileChangeEve
 import { generateCustomFileName, generateDefaultFileName } from '../../utils/Parser/markdownParser';
 import { globalRelationshipManager } from '../../utils/globalRelationshipManager';
 
-// 解析文件名冲突：如果同名存在，则追加 _YYYYMMDD_HHmmss 或递增索引
+// Resolve filename conflict: if same name exists, append _YYYYMMDD_HHmmss or increment index
 function resolveFileConflict(dir: string, baseName: string, ext: string): { path: string; conflicted: boolean; } {
     let target = path.join(dir, baseName + ext);
     if (!fs.existsSync(target)) return { path: target, conflicted: false };
@@ -21,7 +21,7 @@ function resolveFileConflict(dir: string, baseName: string, ext: string): { path
     const ts = `${timestamp.getFullYear()}${pad(timestamp.getMonth()+1)}${pad(timestamp.getDate())}_${pad(timestamp.getHours())}${pad(timestamp.getMinutes())}${pad(timestamp.getSeconds())}`;
     let withTs = path.join(dir, `${baseName}_${ts}${ext}`);
     if (!fs.existsSync(withTs)) return { path: withTs, conflicted: true };
-    // 如果时间戳也冲突（极少），再加序号
+    // If timestamp also conflicts (extremely rare), add a sequence number
     let idx = 1;
     while (true) {
         const candidate = path.join(dir, `${baseName}_${ts}_${idx}${ext}`);
@@ -30,15 +30,15 @@ function resolveFileConflict(dir: string, baseName: string, ext: string): { path
     }
 }
 
-// 引用维护节点
+// Reference maintenance node
 class ReferenceMaintenanceNode extends vscode.TreeItem {
     constructor(public readonly workspaceRoot: string) {
-        super('引用维护和热力图', vscode.TreeItemCollapsibleState.None);
+        super('Reference Maintenance and Heatmap', vscode.TreeItemCollapsibleState.None);
         this.contextValue = 'referenceMaintenance';
         this.iconPath = new vscode.ThemeIcon('tools');
         this.command = {
             command: 'AndreaNovelHelper.showReferenceMaintenance',
-            title: '打开引用维护和热力图面板',
+            title: 'Open reference maintenance and heatmap panel',
             arguments: []
         };
     }
@@ -48,22 +48,22 @@ class NewFileNode extends vscode.TreeItem {
     public readonly resourceUri: vscode.Uri;
 
     /**
-     * @param baseDir 完整的 novel-helper 根目录路径
+     * @param baseDir Full novel-helper root directory path
      */
     constructor(public readonly baseDir: string) {
-        // 让 TreeItem 也有 resourceUri，指向根目录
+        // Give TreeItem resourceUri as well, pointing to the root directory
         super(vscode.Uri.file(baseDir), vscode.TreeItemCollapsibleState.None);
 
         this.resourceUri = vscode.Uri.file(baseDir);
         this.contextValue = 'newFile';
-        // 把 resourceUri 传给命令，就能在命令里直接用 node.resourceUri.fsPath
+        // Pass resourceUri to command, used to obtain node.resourceUri.fsPath
         this.command = {
             command: 'AndreaNovelHelper.createNewFile',
-            title: '创建新文件',
+            title: 'Create New File',
             arguments: [this],
         };
-        // 覆盖一下 label
-        this.label = '书籍根目录';
+        // Override label
+        this.label = 'Book Root Directory';
     }
 }
 /**
@@ -82,7 +82,7 @@ export class PackageNode extends vscode.TreeItem {
 
         // click to open files if not a directory
         if (!isDir) {
-            // 文件节点点击时使用决策命令（会根据全局或每文件偏好决定用角色卡管理器还是文本编辑器）
+            // File node uses decision command when clicked (determines whether to use role card manager or text editor based on global or per-file preferences)
             this.command = {
                 command: 'AndreaNovelHelper.openFile',
                 title: 'Open File',
@@ -99,17 +99,17 @@ export class PackageManagerProvider implements vscode.TreeDataProvider<PackageNo
     private _onDidChange = new vscode.EventEmitter<PackageNode | void>();
     readonly onDidChangeTreeData = this._onDidChange.event;
 
-    // 保存展开状态的键值对
+    // Key-value pairs of expansion states
     private expandedNodes = new Set<string>();
     private memento: vscode.Memento;
 
-    // 剪贴板（复制/剪切临时存放路径）
-    private copyClipboard: string[] | null = null; // 复制
-    private cutClipboard: string[] | null = null;  // 剪切
+    // Clipboard (copied/cut temporary paths)
+    private copyClipboard: string[] | null = null; // Copy
+    private cutClipboard: string[] | null = null;  // Cut
 
     constructor(private workspaceRoot: string, memento: vscode.Memento) {
         this.memento = memento;
-        // 从工作区状态恢复展开状态
+        // Restore expansion state from workspace state
         const savedState = this.memento.get<string[]>('packageManagerExpandedNodes', []);
         this.expandedNodes = new Set(savedState);
     }
@@ -119,46 +119,46 @@ export class PackageManagerProvider implements vscode.TreeDataProvider<PackageNo
     }
 
     /**
-     * 扫描外部文件夹，查找包含 __init__.ojson5 的文件夹
+     * Scan external folders for folders containing __init__.ojson5
      */
     private scanExternalRoleFolders(basePath: string, externalFolders: string[], workspaceRoot: string): void {
         try {
             if (!fs.existsSync(basePath)) return;
 
-            // 排除novel-helper目录（因为它会被单独处理）
+            // Exclude novel-helper directory (as it's handled separately)
             if (path.relative(workspaceRoot, basePath).startsWith('novel-helper')) {
                 return;
             }
 
-            // 获取忽略目录配置
+            // Get ignore directory configuration
             const cfg = vscode.workspace.getConfiguration('AndreaNovelHelper');
             const ignoredDirectories = cfg.get<string[]>('externalFolder.ignoredDirectories', [
                 '.git', '.vscode', '.idea', 'node_modules', 'dist', 'build', 'out', '.DS_Store', 'Thumbs.db'
             ]);
 
-            // 检查当前目录是否在忽略列表中
+            // Check if current directory is in ignore list
             const dirName = path.basename(basePath);
             if (ignoredDirectories.includes(dirName)) {
-                console.log(`[PackageManager][scan] 跳过忽略的目录: ${basePath}`);
+                console.log(`[PackageManager][scan] Skipping ignored directory: ${basePath}`);
                 return;
             }
 
-            // 检查当前目录是否包含 __init__.ojson5
+            // Check if current directory contains __init__.ojson5
             const initFilePath = path.join(basePath, '__init__.ojson5');
             if (fs.existsSync(initFilePath)) {
                 externalFolders.push(basePath);
-                return; // 如果找到init文件，不再扫描子目录
+                return; // If found init file, no longer scan subdirectories
             }
 
-            // 递归扫描子目录
+            // Recursively scan subdirectories
             const entries = fs.readdirSync(basePath, { withFileTypes: true });
             for (const entry of entries) {
                 if (entry.isDirectory()) {
                     const fullPath = path.join(basePath, entry.name);
 
-                    // 跳过忽略的目录
+                    // Skip ignored directories
                     if (ignoredDirectories.includes(entry.name)) {
-                        console.log(`[PackageManager][scan] 跳过忽略的子目录: ${fullPath}`);
+                        console.log(`[PackageManager][scan] Skipping ignored subdirectory: ${fullPath}`);
                         continue;
                     }
 
@@ -166,11 +166,11 @@ export class PackageManagerProvider implements vscode.TreeDataProvider<PackageNo
                 }
             }
         } catch (error) {
-            console.warn(`[PackageManager] 扫描外部文件夹时出错: ${basePath}`, error);
+            console.warn(`[PackageManager] Error scanning external folder: ${basePath}`, error);
         }
     }
 
-    // —— 剪贴板操作 ——
+    // —— Clipboard operations ——
     public setCopy(paths: string[] | null) { this.copyClipboard = paths && paths.length? [...paths]: null; }
     public setCut(paths: string[] | null) { this.cutClipboard = paths && paths.length? [...paths]: null; }
     public hasClipboard() { return (this.copyClipboard && this.copyClipboard.length) || (this.cutClipboard && this.cutClipboard.length); }
@@ -187,21 +187,21 @@ export class PackageManagerProvider implements vscode.TreeDataProvider<PackageNo
         for (const e of entries) {
             let dest = path.join(targetDir, e.base);
             if (fs.existsSync(dest)) {
-                // 防冲突：附加 (copy) 递增
+                // Conflict prevention: append (copy) increment
                 let idx=1; const baseName = path.basename(e.base, path.extname(e.base)); const ext = path.extname(e.base);
                 while (fs.existsSync(dest)) {
                     dest = path.join(targetDir, `${baseName} (${idx++})${ext}`);
                 }
             }
             if (this.copyClipboard && (!this.cutClipboard || !this.cutClipboard.includes(e.source))) {
-                // 复制
+                // Copy
                 await this.copyRecursive(e.source, dest);
             } else {
-                // 剪切或剪切优先
+                // Cut or cut priority
                 fs.renameSync(e.source, dest);
             }
         }
-        // 剪切后清空
+        // Empty after cutting
         if (this.cutClipboard) this.cutClipboard = null;
         this.refresh();
     }
@@ -217,18 +217,18 @@ export class PackageManagerProvider implements vscode.TreeDataProvider<PackageNo
         }
     }
 
-    // 保存展开状态到工作区
+    // Save expansion state to workspace
     private saveExpandedState(): void {
         this.memento.update('packageManagerExpandedNodes', Array.from(this.expandedNodes));
     }
 
-    // 处理节点展开
+    // Handle node expansion
     onDidExpandElement(node: PackageNode): void {
         this.expandedNodes.add(node.id!);
         this.saveExpandedState();
     }
 
-    // 处理节点折叠
+    // Handle node collapse
     onDidCollapseElement(node: PackageNode): void {
         this.expandedNodes.delete(node.id!);
         this.saveExpandedState();
@@ -239,16 +239,16 @@ export class PackageManagerProvider implements vscode.TreeDataProvider<PackageNo
     }
 
     async getChildren(node?: PackageNode): Promise<PackageNode[]> {
-        // 根节点：先展示引用维护，然后外部文件夹，最后novel-helper
+        // Root node: show reference maintenance first, then external folders, finally novel-helper
         if (!node) {
-            // 1）算出 novel-helper 根目录
+            // 1) Calculate novel-helper root directory
             const base = path.join(this.workspaceRoot, 'novel-helper');
-            // 2）创建引用维护节点
+            // 2) Create reference maintenance node
             const refMaintenanceNode = new ReferenceMaintenanceNode(this.workspaceRoot);
-            // 3）创建占位节点
+            // 3) Create placeholder node
             const newNode = new NewFileNode(base);
 
-            // 4) 查找外部包含 __init__.ojson5 的文件夹
+            // 4) Find external folders containing __init__.ojson5
             const externalRoleFolders: string[] = [];
             const folders = vscode.workspace.workspaceFolders;
             if (folders && folders.length) {
@@ -257,20 +257,20 @@ export class PackageManagerProvider implements vscode.TreeDataProvider<PackageNo
                     this.scanExternalRoleFolders(folderPath, externalRoleFolders, folderPath);
                 }
             }
-            console.log(`[PackageManager] 找到 ${externalRoleFolders.length} 个外部角色文件夹:`, externalRoleFolders);
+            console.log(`[PackageManager] Found ${externalRoleFolders.length} external role folders:`, externalRoleFolders);
 
             const result: PackageNode[] = [refMaintenanceNode as any];
 
-            // 添加外部文件夹节点
+            // Add external folder nodes
             for (const externalFolder of externalRoleFolders) {
                 const isExpanded = this.expandedNodes.has(externalFolder);
                 const externalNode = new PackageNode(
                     vscode.Uri.file(externalFolder),
                     isExpanded ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.Collapsed
                 );
-                // 标记为外部文件夹，用于后续拖放处理
+                // Mark as external folder for subsequent drag-and-drop processing
                 externalNode.contextValue = 'externalRoleFolder';
-                externalNode.tooltip = `外部角色文件夹: ${externalFolder}`;
+                externalNode.tooltip = `External Role Folder: ${externalFolder}`;
                 result.push(externalNode as any);
             }
 
@@ -279,7 +279,7 @@ export class PackageManagerProvider implements vscode.TreeDataProvider<PackageNo
                 return result;
             }
 
-            // 扫描真实子项
+            // Scan real children
             const children = fs.readdirSync(base).reduce<PackageNode[]>((nodes, name) => {
                 if (name === 'outline' || name === '.anh-fsdb' || name === 'typo' || name === 'comments') {
                     return nodes;
@@ -288,7 +288,7 @@ export class PackageManagerProvider implements vscode.TreeDataProvider<PackageNo
                 const stat = fs.statSync(full);
 
                 if (stat.isDirectory()) {
-                    // 根据保存的状态决定展开状态
+                    // Decide expansion state based on saved state
                     const isExpanded = this.expandedNodes.has(full);
                     nodes.push(
                         new PackageNode(
@@ -308,7 +308,7 @@ export class PackageManagerProvider implements vscode.TreeDataProvider<PackageNo
                             vscode.TreeItemCollapsibleState.None
                         );
                         if (!allowed.includes(ext)) {
-                            fileNode.label += ' (格式错误)';
+                            fileNode.label += ' (Invalid Format)';
                             fileNode.iconPath = new vscode.ThemeIcon('error');
                             fileNode.contextValue = 'resourceFileError';
                          }
@@ -318,12 +318,12 @@ export class PackageManagerProvider implements vscode.TreeDataProvider<PackageNo
                 return nodes;
             }, []);
 
-            // 添加novel-helper占位节点和子节点
+            // Add novel-helper placeholder node and child nodes
             result.push(newNode as any);
             return result.concat(children);
         }
 
-        // 子节点：扫描目录内容
+        // Child nodes: scan directory content
         const dir = node.resourceUri.fsPath;
         if (!fs.existsSync(dir)) {
             return [];
@@ -334,7 +334,7 @@ export class PackageManagerProvider implements vscode.TreeDataProvider<PackageNo
 
             if (stat.isDirectory()) {
                 if (name === '.anh-fsdb') { return nodes; }
-                // 根据保存的状态决定子目录展开状态
+                // Decide subdirectory expansion state based on saved state
                 const isExpanded = this.expandedNodes.has(full);
                 nodes.push(
                     new PackageNode(
@@ -343,33 +343,33 @@ export class PackageManagerProvider implements vscode.TreeDataProvider<PackageNo
                     )
                 );
             } else {
-                // 对于文件，分两类处理
+                // For files, process in two categories
                 const ext = path.extname(name).toLowerCase();
                 const isRoleOrRelationshipFile = ext === '.ojson5' || ext === '.rjson5' || ext === '.ojson' || ext === '.rjson';
                 const isTimelineFile = ext === '.tjson5';
 
                 if (isRoleOrRelationshipFile || isTimelineFile || /character-gallery|character|role|roles|sensitive-words|sensitive|vocabulary|vocab|regex-patterns|regex|-relationship|timeline/.test(name)) {
-                    // 角色相关文件：检查格式并标记错误
+                    // Role related files: check format and mark errors
                     const allowed = ['.json5', '.txt', '.md', '.ojson', '.rjson', '.rjson5', '.ojson5', '.tjson5'];
                     const fileNode = new PackageNode(
                         vscode.Uri.file(full),
                         vscode.TreeItemCollapsibleState.None
                     );
                     if (!allowed.includes(ext)) {
-                        fileNode.label += ' (格式错误)';
+                        fileNode.label += ' (Invalid Format)';
                         fileNode.iconPath = new vscode.ThemeIcon('error');
                         fileNode.contextValue = 'resourceFileError';
                     }
                     nodes.push(fileNode);
                 } else {
-                    // 其他资源文件：全部显示，设置为普通资源文件
+                    // Other resource files: display all, set as general resource files
                     const fileNode = new PackageNode(
                         vscode.Uri.file(full),
                         vscode.TreeItemCollapsibleState.None
                     );
-                    fileNode.contextValue = 'generalResourceFile'; // 普通资源文件，不被监视
+                    fileNode.contextValue = 'generalResourceFile'; // General resource file, not watched
 
-                    // 根据文件类型设置图标
+                    // Set icon based on file type
                     const ext = path.extname(name).toLowerCase();
                     if (['.png', '.jpg', '.jpeg', '.gif', '.bmp', '.svg', '.webp'].includes(ext)) {
                         fileNode.iconPath = new vscode.ThemeIcon('file-media');
@@ -401,7 +401,7 @@ export function registerPackageManagerView(context: vscode.ExtensionContext) {
     const rootFsPath = ws[0].uri.fsPath;
     const provider = new PackageManagerProvider(rootFsPath, context.workspaceState);
 
-    // 注册 TreeDataProvider
+    // Register TreeDataProvider
     const treeView = vscode.window.createTreeView('packageManagerView', {
         treeDataProvider: provider,
         showCollapseAll: true,
@@ -418,20 +418,20 @@ export function registerPackageManagerView(context: vscode.ExtensionContext) {
                     if (!urisRaw) return;
                     const uris = urisRaw.split(/\r?\n/).filter(Boolean).map(u=>vscode.Uri.parse(u));
 
-                    // 检查目标是否为外部文件夹
+                    // Check if target is external folder
                     if (target && target.contextValue === 'externalRoleFolder') {
                         const result = await vscode.window.showWarningMessage(
-                            `您即将文件/文件夹拖拽到外部角色文件夹 "${path.basename(target.resourceUri.fsPath)}" 中。`,
+                            `You are about to drag files/folders into the external role folder "${path.basename(target.resourceUri.fsPath)}".`,
                             { modal: true },
-                            '继续操作',
-                            '取消'
+                            'Continue',
+                            'Cancel'
                         );
 
-                        if (result !== '继续操作') {
+                        if (result !== 'Continue') {
                             return;
                         }
 
-                        // 外部文件夹允许拖拽，但使用特殊逻辑
+                        // External folders allow dragging, but use special logic
                         const toDir = target.resourceUri.fsPath;
                         const paths = uris.map(u=>u.fsPath);
                         provider.setCut(paths);
@@ -439,19 +439,19 @@ export function registerPackageManagerView(context: vscode.ExtensionContext) {
                         return;
                     }
 
-                    // 默认逻辑：拖拽到novel-helper或其他目录
+                    // Default logic: drag to novel-helper or other directory
                     const toDir = target && fs.existsSync(target.resourceUri.fsPath) && fs.statSync(target.resourceUri.fsPath).isDirectory()? target.resourceUri.fsPath : path.join(rootFsPath,'novel-helper');
                     const paths = uris.map(u=>u.fsPath);
                     provider.setCut(paths);
                     await provider.pasteInto(toDir);
                 } catch (err) {
-                    vscode.window.showErrorMessage('拖拽移动失败: '+err);
+                    vscode.window.showErrorMessage('Drag movement failed: '+err);
                 }
             }
         }
     });
 
-    // 监听树视图展开/折叠事件以保存状态
+    // Listen for tree view expand/collapse events to save state
     context.subscriptions.push(
         treeView.onDidExpandElement(e => {
             provider.onDidExpandElement(e.element);
@@ -466,10 +466,10 @@ export function registerPackageManagerView(context: vscode.ExtensionContext) {
     context.subscriptions.push(
         vscode.commands.registerCommand('AndreaNovelHelper.openFileWithDefault', async (uri: vscode.Uri) => {
             try {
-                // 使用 VS Code 的默认打开方式
+                // Use VS Code's default opening method
                 await vscode.commands.executeCommand('vscode.open', uri);
             } catch (error) {
-                vscode.window.showErrorMessage(`无法打开文件: ${error}`);
+                vscode.window.showErrorMessage(`Unable to open file: ${error}`);
             }
         })
     );
@@ -489,24 +489,24 @@ export function registerPackageManagerView(context: vscode.ExtensionContext) {
         })
     );
 
-    // —— 复制 / 剪切 / 粘贴 命令 ——
+    // —— Copy / Cut / Paste commands ——
     context.subscriptions.push(
         vscode.commands.registerCommand('AndreaNovelHelper.package.copy', (node: PackageNode | PackageNode[]) => {
             const nodes = Array.isArray(node)? node: treeView.selection.length? treeView.selection: [node];
             provider.setCopy(nodes.map(n=>n.resourceUri.fsPath));
             provider.setCut(null);
-            vscode.window.setStatusBarMessage(`已复制 ${nodes.length} 个项目`, 2000);
+            vscode.window.setStatusBarMessage(`Copied ${nodes.length} items`, 2000);
         }),
         vscode.commands.registerCommand('AndreaNovelHelper.package.cut', (node: PackageNode | PackageNode[]) => {
             const nodes = Array.isArray(node)? node: treeView.selection.length? treeView.selection: [node];
             provider.setCut(nodes.map(n=>n.resourceUri.fsPath));
             provider.setCopy(null);
-            vscode.window.setStatusBarMessage(`已剪切 ${nodes.length} 个项目`, 2000);
+            vscode.window.setStatusBarMessage(`Cut ${nodes.length} items`, 2000);
         }),
         vscode.commands.registerCommand('AndreaNovelHelper.package.paste', async (target?: PackageNode) => {
             const dir = target && fs.existsSync(target.resourceUri.fsPath) && fs.statSync(target.resourceUri.fsPath).isDirectory()? target.resourceUri.fsPath: path.join(rootFsPath,'novel-helper');
             await provider.pasteInto(dir);
-            vscode.window.setStatusBarMessage('粘贴完成', 2000);
+            vscode.window.setStatusBarMessage('Paste complete', 2000);
         })
     );
 
@@ -514,7 +514,7 @@ export function registerPackageManagerView(context: vscode.ExtensionContext) {
     context.subscriptions.push(
         vscode.commands.registerCommand('AndreaNovelHelper.openFile', async (uri: vscode.Uri | PackageNode) => {
             try {
-                // 如果传入的是 PackageNode，提取 resourceUri
+                // If passed a PackageNode, extract resourceUri
                 const fileUri = uri instanceof vscode.Uri ? uri : (uri as PackageNode).resourceUri;
 
                 // consult per-file preference and global config
@@ -547,12 +547,12 @@ export function registerPackageManagerView(context: vscode.ExtensionContext) {
                 await vscode.commands.executeCommand('vscode.open', fileUri);
                 return;
             } catch (error) {
-                vscode.window.showErrorMessage(`无法打开文件: ${error}`);
+                vscode.window.showErrorMessage(`Unable to open file: ${error}`);
             }
         })
     );
 
-        // 右键快速切换：是否使用角色卡管理器打开 JSON5 文件（全局布尔开关）
+        // Right-click quick toggle: whether to use role card manager to open JSON5 files (global boolean toggle)
         context.subscriptions.push(
             vscode.commands.registerCommand('AndreaNovelHelper.toggleRoleManagerOpenForFile', async (resource?: vscode.Uri) => {
                 try {
@@ -560,13 +560,13 @@ export function registerPackageManagerView(context: vscode.ExtensionContext) {
                     const key = 'andrea.roleJson5.openWithRoleManager';
                     const current = config.get<boolean>(key, true);
                     const target = !current;
-                    // 优先更新工作区设置（如果有工作区），否则用户设置
+                    // Prioritize updating workspace settings (if in a workspace), otherwise user settings
                     const targetScope = vscode.workspace.workspaceFolders && vscode.workspace.workspaceFolders.length ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global;
                     await config.update(key, target, targetScope);
-                    vscode.window.showInformationMessage(`已${target ? '启用' : '禁用'}：使用角色卡管理器打开 JSON5 文件（全局设置）`);
+                    vscode.window.showInformationMessage(`Successfully ${target ? 'enabled' : 'disabled'}: open JSON5 files with role card manager (global setting)`);
                 } catch (e) {
                     console.error('[ANH] toggleRoleManagerOpenForFile error', e);
-                    vscode.window.showErrorMessage('切换角色卡管理器打开方式失败，请在设置中手动修改。');
+                    vscode.window.showErrorMessage('Failed to toggle role card manager opening method, please modify manually in settings.');
                 }
             })
         );
@@ -577,37 +577,37 @@ export function registerPackageManagerView(context: vscode.ExtensionContext) {
             const filePath = node.resourceUri.fsPath;
             const fileName = path.basename(filePath);
 
-            // 直接调用 VS Code 的内置"打开方式"命令
+            // Call VS Code's built-in "Open With" command directly
             try {
                 await vscode.commands.executeCommand('explorer.openWith', node.resourceUri);
             } catch (error) {
-                // 如果上面的命令不可用，提供一个简化的选择菜单
+                // If the above command is unavailable, provide a simplified selection menu
                 const options = [
                     {
-                        label: 'VS Code 编辑器',
-                        description: '在当前编辑器中打开',
+                        label: 'VS Code Editor',
+                        description: 'Open in the current editor',
                         action: 'vscode'
                     },
                     {
-                        label: 'VS Code 新窗口',
-                        description: '在新的 VS Code 窗口中打开',
+                        label: 'VS Code New Window',
+                        description: 'Open in a new VS Code window',
                         action: 'vscode-new'
                     },
                     {
-                        label: '系统默认程序',
-                        description: '使用系统默认关联程序打开',
+                        label: 'System Default Program',
+                        description: 'Open with the system default associated program',
                         action: 'system-default'
                     },
                     {
-                        label: '文件资源管理器',
-                        description: '在文件资源管理器中显示',
+                        label: 'File Explorer',
+                        description: 'Show in file explorer',
                         action: 'explorer'
                     }
                 ];
 
                 const selected = await vscode.window.showQuickPick(options, {
-                    placeHolder: `选择打开 ${fileName} 的方式`,
-                    title: '打开方式'
+                    placeHolder: `Select how to open ${fileName}`,
+                    title: 'Open With'
                 });
 
                 if (selected) {
@@ -623,7 +623,7 @@ export function registerPackageManagerView(context: vscode.ExtensionContext) {
             try {
                 await vscode.commands.executeCommand('revealFileInOS', node.resourceUri);
             } catch (error) {
-                vscode.window.showErrorMessage(`无法在文件资源管理器中显示文件: ${error}`);
+                vscode.window.showErrorMessage(`Unable to show file in file explorer: ${error}`);
             }
         })
     );
@@ -642,7 +642,7 @@ export function registerPackageManagerView(context: vscode.ExtensionContext) {
         })
     );
 
-    // 统一创建命令：角色库 / 敏感词库 / 词汇库 （内部选择 json5 / txt / md）
+    // Unified creation commands: role library / sensitive word library / vocabulary library (internal selection of json5 / txt / md)
     context.subscriptions.push(
         vscode.commands.registerCommand('AndreaNovelHelper.createCharacterGallery', async (node: PackageNode | NewFileNode) => {
             const file = await promptForExtensionCustom(node.resourceUri.fsPath, { defaultBase: 'character-gallery', kind: 'character' });
@@ -658,7 +658,7 @@ export function registerPackageManagerView(context: vscode.ExtensionContext) {
         })
     );
 
-    // 新增：创建 ojson5 和 rjson5 文件的命令
+    // Added: commands to create ojson5 and rjson5 files
     context.subscriptions.push(
         vscode.commands.registerCommand('AndreaNovelHelper.createRoleFile', async (node: PackageNode | NewFileNode) => {
             const file = await createRoleFile(node.resourceUri.fsPath);
@@ -696,29 +696,29 @@ export function registerPackageManagerView(context: vscode.ExtensionContext) {
             async (node: PackageNode) => {
                 const stat = fs.statSync(node.resourceUri.fsPath);
                 if (stat.isDirectory()) {
-                    // 原有的包重命名逻辑
+                    // Original package rename logic
                     const oldName = node.label as string;
                     const newName = await vscode.window.showInputBox({
-                        prompt: `重命名包 ${oldName}`,
+                        prompt: `Rename package ${oldName}`,
                         value: oldName
                     });
                     if (!newName || newName === oldName) {
                         return;
                     }
 
-                    // 计算旧路径和新路径
+                    // Calculate old and new paths
                     const oldPath = node.resourceUri.fsPath;
                     const newPath = path.join(path.dirname(oldPath), newName);
                     if (fs.existsSync(newPath)) {
-                        vscode.window.showErrorMessage(`目标名称 "${newName}" 已存在`);
+                        vscode.window.showErrorMessage(`Target name "${newName}" already exists`);
                         return;
                     }
 
-                    // 重命名文件夹
+                    // Rename folder
                     fs.renameSync(oldPath, newPath);
                     provider.refresh();
                 } else {
-                    // 新的文件重命名逻辑
+                    // New file rename logic
                     const newFileName = await promptForFileRename(node);
                     if (newFileName) {
                         provider.refresh();
@@ -728,7 +728,7 @@ export function registerPackageManagerView(context: vscode.ExtensionContext) {
         )
     );
 
-    // 旧的单独 md / txt 创建命令已移除，避免菜单冗余
+    // Old separate md / txt creation commands have been removed to avoid menu redundancy
 
     // Command: create regex patterns file
     context.subscriptions.push(
@@ -738,41 +738,41 @@ export function registerPackageManagerView(context: vscode.ExtensionContext) {
         })
     );
 
-    // —— 使用全局文件追踪系统 ——
+    // —— Use global file tracking system ——
     const helperRoot = path.join(rootFsPath, 'novel-helper');
 
-    // 改进的过滤逻辑：只关注相关文件和目录
+    // Improved filtering logic: only focus on related files and directories
     const shouldRefresh = (filePath: string) => {
         const relativePath = path.relative(helperRoot, filePath);
 
-        // 排除 outline 目录
+        // Exclude outline directory
         if (relativePath.startsWith('outline' + path.sep) || relativePath === 'outline') {
             return false;
         }
-        // 排除内部数据库目录
+        // Exclude internal database directory
         if (relativePath === '.anh-fsdb' || relativePath.startsWith('.anh-fsdb' + path.sep)) {
             return false;
         }
-        // 排除 typo 和 comments 目录
+        // Exclude typo and comments directories
         if (relativePath.startsWith('typo' + path.sep) || relativePath === 'typo' ||
             relativePath.startsWith('comments' + path.sep) || relativePath === 'comments') {
             return false;
         }
 
-        // 如果是目录变化，总是刷新（用于显示结构变化）
+        // If it's a directory change, always refresh (used to display structural changes)
         try {
             if (fs.existsSync(filePath) && fs.statSync(filePath).isDirectory()) {
                 return true;
             }
         } catch (error) {
-            // 文件可能已被删除，仍需要刷新
+            // File might have been deleted, still need to refresh
         }
 
-        // 如果是文件，优先按扩展名判断：任意 .ojson5/.rjson5/.ojson/.rjson 均视为角色/关系文件，
-        // 否则使用关键词 + 扩展名组合判断（旧逻辑，兼容其他资源类型）
+        // If it's a file, prioritize judging by extension: any .ojson5/.rjson5/.ojson/.rjson is regarded as a role/relationship file,
+        // otherwise use keyword + extension combination judgment (old logic, compatible with other resource types)
         const fileName = path.basename(filePath);
         const ext = path.extname(fileName).toLowerCase();
-        // 仅允许 .ojson5 和 .rjson5 在无关键词时也被识别为角色/关系文件
+        // Only allow .ojson5 and .rjson5 to be identified as role/relationship files even without keywords
         const autoExts = new Set(['.ojson5', '.rjson5' ,'tjson5']);
 
         if (autoExts.has(ext)) {
@@ -785,7 +785,7 @@ export function registerPackageManagerView(context: vscode.ExtensionContext) {
         return hasKeywords && hasValidExtension;
     };
 
-    // 改进的角色数据更新判断：任意角色/关系扩展名均触发角色数据更新（即使文件名无关键词）
+    // Improved role data update judgment: any role/relationship extension triggers role data update (even if filename has no keywords)
     const shouldUpdateRoles = (filePath: string) => {
     const fileName = path.basename(filePath);
     const ext = path.extname(fileName).toLowerCase();
@@ -987,9 +987,9 @@ async function promptForFileRename(node: PackageNode): Promise<string | undefine
         // Generate new filename
         let newFileName: string;
         if (customName && customName.trim()) {
-            newFileName = generateCustomFileName(customName.trim(), roleType === 'Role' ? '角色' : roleType === 'Sensitive Words' ? '敏感词' : '词汇');
+            newFileName = generateCustomFileName(customName.trim(), roleType === 'Role' ? 'Role' : roleType === 'Sensitive Words' ? 'Sensitive' : 'Vocabulary');
         } else {
-            newFileName = generateDefaultFileName(roleType === 'Role' ? '角色' : roleType === 'Sensitive Words' ? '敏感词' : '词汇');
+            newFileName = generateDefaultFileName(roleType === 'Role' ? 'Role' : roleType === 'Sensitive Words' ? 'Sensitive' : 'Vocabulary');
         }
 
         const newPath = path.join(dir, `${newFileName}.md`);

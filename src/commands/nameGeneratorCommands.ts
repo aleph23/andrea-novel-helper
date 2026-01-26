@@ -7,37 +7,37 @@ import { showNameSelection } from './nameGenerator/selectionComponents';
 import { showStatsDialog } from './nameGenerator/statsDialog';
 
 /**
- * 注册名字生成相关的命令
+ * Register name generation related commands
  */
 export function registerNameGeneratorCommands(context: vscode.ExtensionContext): void {
 
-	// 生成随机名字命令
+	// Generate random names command
 	const generateNamesCommand = vscode.commands.registerCommand('andrea-novel-helper.generateRandomNames', async () => {
 		await showNameGenerationDialog();
 	});
 
-	// 快速生成名字命令（使用默认设置）
+	// Quick generate names command (using default settings)
 	const quickGenerateCommand = vscode.commands.registerCommand('andrea-novel-helper.quickGenerateName', async () => {
 		try {
 			const names = await nameGeneratorService.generateNames({ count: 5 });
 			await showNameSelection(names);
 		} catch (error) {
-			vscode.window.showErrorMessage(`生成名字失败: ${error}`);
+			vscode.window.showErrorMessage(`Failed to generate names: ${error}`);
 		}
 	});
 
-	// 显示名字生成统计命令
+	// Show name generation statistics command
 	const showStatsCommand = vscode.commands.registerCommand('andrea-novel-helper.showNameGeneratorStats', async () => {
 		const stats = nameGeneratorService.getStats();
 		await showStatsDialog(stats);
 	});
 
-	// 随机生成角色命令
+	// Randomly generate character command
 	const generateCharacterCommand = vscode.commands.registerCommand('andrea-novel-helper.generateRandomCharacter', async () => {
 		await generateRandomCharacterWorkflow();
 	});
 
-	// 分步随机生成角色命令 - 新增
+	// Step-by-step random character generation command - Added
 	const generateStepByStepCharacterCommand = vscode.commands.registerCommand('andrea-novel-helper.generateStepByStepCharacter', async () => {
 		await generateStepByStepCharacterWorkflow();
 	});
@@ -46,13 +46,13 @@ export function registerNameGeneratorCommands(context: vscode.ExtensionContext):
 }
 
 /**
- * 显示名字生成对话框
+ * Show name generation dialog
  */
 async function showNameGenerationDialog(): Promise<void> {
-	// 获取支持的文化列表
+	// Get supported culture list
 	const cultures = nameGeneratorService.getSupportedCultures();
 
-	// 获取语言的本地名称（语言自己的表述）
+	// Get native name for languages (language's own expression)
 	const getNativeNameForRegular = (cultureCode: string): string => {
 		const nativeNames: { [key: string]: string } = {
 			'zh_CN': '简体中文',
@@ -107,10 +107,10 @@ async function showNameGenerationDialog(): Promise<void> {
 		return nativeNames[cultureCode] || cultureCode;
 	};
 
-	// 根据当前界面语言决定显示格式
+	// Decide display format based on current UI language
 	const cultureOptions = cultures.map(c => {
 		const nativeName = getNativeNameForRegular(c.code);
-		const localizedName = c.displayName; // 已经是根据当前界面语言本地化的名称
+		const localizedName = c.displayName; // Already localized based on the current UI language
 		const label = `${nativeName} (${c.code}) [${localizedName}]`;
 
 		return {
@@ -120,9 +120,9 @@ async function showNameGenerationDialog(): Promise<void> {
 		};
 	});
 
-	// 文化选择
+	// Culture selection
 	const selectedCulture = await vscode.window.showQuickPick(cultureOptions, {
-		placeHolder: '选择文化背景',
+		placeHolder: 'Select cultural background',
 		canPickMany: false
 	});
 
@@ -130,16 +130,16 @@ async function showNameGenerationDialog(): Promise<void> {
 		return;
 	}
 
-	// 性别选择
+	// Gender selection
 	const genderOptions = [
-		{ label: '男性', value: 'male' as const },
-		{ label: '女性', value: 'female' as const },
-		{ label: '中性', value: 'neutral' as const },
-		{ label: '任意', value: 'any' as const }
+		{ label: 'Male', value: 'male' as const },
+		{ label: 'Female', value: 'female' as const },
+		{ label: 'Neutral', value: 'neutral' as const },
+		{ label: 'Any', value: 'any' as const }
 	];
 
 	const selectedGender = await vscode.window.showQuickPick(genderOptions, {
-		placeHolder: '选择性别',
+		placeHolder: 'Select gender',
 		canPickMany: false
 	});
 
@@ -147,7 +147,7 @@ async function showNameGenerationDialog(): Promise<void> {
 		return;
 	}
 
-	// 风格选择
+	// Style selection
 	const availableStyles = nameGeneratorService.getAvailableStyles(selectedCulture.culture);
 	const styleOptions = availableStyles.map(style => ({
 		label: getStyleDisplayName(style),
@@ -155,7 +155,7 @@ async function showNameGenerationDialog(): Promise<void> {
 	}));
 
 	const selectedStyle = await vscode.window.showQuickPick(styleOptions, {
-		placeHolder: '选择风格',
+		placeHolder: 'Select style',
 		canPickMany: false
 	});
 
@@ -163,23 +163,23 @@ async function showNameGenerationDialog(): Promise<void> {
 		return;
 	}
 
-	// 数量输入
+	// Quantity input
 	const count = await showCountInput();
 	if (!count) {
 		return;
 	}
 
-	// 是否包含姓氏
+	// Whether to include surname
 	const includeSurname = await showIncludeSurnameSelection();
 	if (includeSurname === undefined) {
 		return;
 	}
 
-	// 生成名字
+	// Generate names
 	try {
 		await vscode.window.withProgress({
 			location: vscode.ProgressLocation.Notification,
-			title: '正在生成名字...',
+			title: 'Generating names...',
 			cancellable: false
 		}, async (progress) => {
 			progress.report({ increment: 0 });
@@ -196,26 +196,27 @@ async function showNameGenerationDialog(): Promise<void> {
 
 			progress.report({ increment: 100 });
 
-			// 显示生成的名字
+			// Show generated names
 			await showNameSelection(names);
 		});
 	} catch (error) {
-		vscode.window.showErrorMessage(`名字生成失败: ${error}`);
+		vscode.window.showErrorMessage(`Failed to generate names: ${error}`);
 	}
 }
 
 /**
- * 获取风格的显示名称
+ * Get display name for style
  */
 function getStyleDisplayName(style: string): string {
 	const styleNames: Record<string, string> = {
-		'modern': '现代',
-		'classic': '经典',
-		'fantasy': '奇幻',
-		'sci-fi': '科幻',
-		'historical': '历史',
-		'high-fantasy': '高等奇幻',
-		'dark-fantasy': '黑暗奇幻'
+		'modern': 'Modern',
+		'classic': 'Classic',
+		'fantasy': 'Fantasy',
+		'sci-fi': 'Sci-Fi',
+		'historical': 'Historical',
+		'high-fantasy': 'High Fantasy',
+		'dark-fantasy': 'Dark Fantasy',
+		'romance': 'Romance'
 	};
 
 	return styleNames[style] || style;

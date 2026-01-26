@@ -6,13 +6,13 @@ import { showTranslationSelection, showTargetLanguageSelection } from './uiCompo
 import { showTranslationStatus, hideTranslationStatus } from '../../typo/typoService';
 
 /**
- * 显示姓氏选择界面
+ * Show surname selection interface
  */
 export async function showSurnameSelection(options: NameGenerationOptions, title?: string): Promise<GeneratedName | undefined> {
 	try {
 		await vscode.window.withProgress({
 			location: vscode.ProgressLocation.Notification,
-			title: '正在生成姓氏...',
+			title: 'Generating surnames...',
 			cancellable: false
 		}, async (progress) => {
 			progress.report({ increment: 0 });
@@ -24,15 +24,15 @@ export async function showSurnameSelection(options: NameGenerationOptions, title
 		const surnameOptions = surnames.map((surname, index) => ({
 			label: surname.fullName,
 			description: `${surname.culture} | ${surname.style}`,
-			detail: `姓氏: ${surname.fullName} | 起源: ${surname.origin}`,
+			detail: `Surname: ${surname.fullName} | Origin: ${surname.origin}`,
 			surname: surname
 		}));
 
-		surnameOptions.unshift({ label: '🎲 重新生成姓氏', value: 'regenerate' } as any);
+		surnameOptions.unshift({ label: '🎲 Regenerate Surnames', value: 'regenerate' } as any);
 
 		const selectedSurname = await vscode.window.showQuickPick(surnameOptions, {
-			placeHolder: '选择姓氏',
-			title: title || '选择姓氏'
+			placeHolder: 'Select surname',
+			title: title || 'Select Surname'
 		});
 
 		if (!selectedSurname) return undefined;
@@ -43,19 +43,19 @@ export async function showSurnameSelection(options: NameGenerationOptions, title
 
 		return 'surname' in selectedSurname ? selectedSurname.surname : undefined;
 	} catch (error) {
-		vscode.window.showErrorMessage(`姓氏生成失败: ${error}`);
+		vscode.window.showErrorMessage(`Surname generation failed: ${error}`);
 		return undefined;
 	}
 }
 
 /**
- * 显示名字选择界面
+ * Show first name selection interface
  */
 export async function showFirstNameSelection(options: NameGenerationOptions, title?: string): Promise<GeneratedName | undefined> {
 	try {
 		await vscode.window.withProgress({
 			location: vscode.ProgressLocation.Notification,
-			title: '正在生成名字...',
+			title: 'Generating first names...',
 			cancellable: false
 		}, async (progress) => {
 			progress.report({ increment: 0 });
@@ -67,15 +67,15 @@ export async function showFirstNameSelection(options: NameGenerationOptions, tit
 		const nameOptions = firstNames.map((firstName, index) => ({
 			label: firstName.fullName,
 			description: `${firstName.culture} | ${firstName.gender} | ${firstName.style}`,
-			detail: `名字: ${firstName.fullName} | 起源: ${firstName.origin}`,
+			detail: `First Name: ${firstName.fullName} | Origin: ${firstName.origin}`,
 			firstName: firstName
 		}));
 
-		nameOptions.unshift({ label: '🎲 重新生成名字', value: 'regenerate' } as any);
+		nameOptions.unshift({ label: '🎲 Regenerate Names', value: 'regenerate' } as any);
 
 		const selectedFirstName = await vscode.window.showQuickPick(nameOptions, {
-			placeHolder: '选择名字',
-			title: title || '选择名字'
+			placeHolder: 'Select first name',
+			title: title || 'Select First Name'
 		});
 
 		if (!selectedFirstName) return undefined;
@@ -86,13 +86,13 @@ export async function showFirstNameSelection(options: NameGenerationOptions, tit
 
 		return 'firstName' in selectedFirstName ? selectedFirstName.firstName : undefined;
 	} catch (error) {
-		vscode.window.showErrorMessage(`名字生成失败: ${error}`);
+		vscode.window.showErrorMessage(`First name generation failed: ${error}`);
 		return undefined;
 	}
 }
 
 /**
- * 显示角色名字选择界面（增强版，支持翻译和光标插入）
+ * Show character name selection interface (enhanced version, supports translation and cursor insertion)
  */
 export async function showCharacterNameSelection(
 	names: any[],
@@ -100,26 +100,26 @@ export async function showCharacterNameSelection(
 	wantTranslation?: { value: boolean },
 	targetLang?: string
 ): Promise<any | undefined> {
-	// 如果是第一次调用，需要询问翻译选项
+	// If first call, need to ask for translation options
 	if (wantTranslation === undefined) {
-		// 步骤1：询问是否需要翻译别名
-		wantTranslation = await showTranslationSelection('随机生成角色 - 步骤 4/6: 选择翻译选项');
+		// Step 1: Ask if translation aliases are needed
+		wantTranslation = await showTranslationSelection('Random Character Generation - Step 4/6: Select Translation Options');
 
 		if (!wantTranslation) return undefined;
 	}
 
-	// 步骤2：如果需要翻译且还没有选择目标语言，询问目标语言
+	// Step 2: If translation needed and target language not selected yet, ask for target language
 	if (wantTranslation.value && !targetLang) {
-		targetLang = await showTargetLanguageSelection('随机生成角色 - 步骤 5/6: 选择目标语言');
+		targetLang = await showTargetLanguageSelection('Random Character Generation - Step 5/6: Select Target Language');
 
 		if (!targetLang) return undefined;
 	}
 
-	// 步骤3：为所有名字生成翻译（如果需要）
+	// Step 3: Generate translation for all names (if needed)
 	const namesWithTranslations = [];
 	if (wantTranslation.value && targetLang) {
 		try {
-			showTranslationStatus('生成名字翻译');
+			showTranslationStatus('Generating name translations');
 			for (const name of names) {
 				try {
 					const translated = await translateTextWithLLM(name.fullName, targetLang);
@@ -128,7 +128,7 @@ export async function showCharacterNameSelection(
 						translatedName: translated.trim()
 					});
 				} catch {
-					// 如果单个名字翻译失败，使用空字符串
+					// If single name translation fails, use empty string
 					namesWithTranslations.push({
 						...name,
 						translatedName: ''
@@ -138,81 +138,81 @@ export async function showCharacterNameSelection(
 			hideTranslationStatus();
 		} catch (error) {
 			hideTranslationStatus();
-			vscode.window.showErrorMessage(`翻译失败: ${error}`);
+			vscode.window.showErrorMessage(`Translation failed: ${error}`);
 			return undefined;
 		}
 	} else {
-		// 不需要翻译，直接使用原名
+		// No translation needed, use original names directly
 		namesWithTranslations.push(...names.map(name => ({ ...name, translatedName: '' })));
 	}
 
-	// 步骤4：构建选择列表，第一项是重新生成
+	// Step 4: Build selection list, first item is regenerate
 	type NameOption = { label: string; description: string; detail: string; name: any; index: number } | { label: string; value: string };
 
 	const nameOptions: NameOption[] = [
-		{ label: '🎲 重新生成', value: 'regenerate' },
+		{ label: '🎲 Regenerate', value: 'regenerate' },
 		...namesWithTranslations.map((name, index) => ({
-			label: name.alternativeFullName || name.fullName, // 对于日语名字，显示带空格的版本
+			label: name.alternativeFullName || name.fullName, // For Japanese names, show version with space
 			description: `${name.culture} | ${name.gender} | ${name.style}`,
 			detail: wantTranslation.value && name.translatedName
-				? `翻译: ${name.translatedName} | 名: ${name.firstName}${name.lastName ? ` | 姓: ${name.lastName}` : ''} | 起源: ${name.origin}`
-				: `名: ${name.firstName}${name.lastName ? ` | 姓: ${name.lastName}` : ''} | 起源: ${name.origin}`,
+				? `Translation: ${name.translatedName} | First Name: ${name.firstName}${name.lastName ? ` | Surname: ${name.lastName}` : ''} | Origin: ${name.origin}`
+				: `First Name: ${name.firstName}${name.lastName ? ` | Surname: ${name.lastName}` : ''} | Origin: ${name.origin}`,
 			name: name,
 			index: index
 		}))
 	];
 
 	const selectedName = await vscode.window.showQuickPick(nameOptions, {
-		placeHolder: '选择要创建的角色名字（第一项可重新生成）',
-		title: `随机生成角色 - 步骤 6/6: 选择最终名字${wantTranslation.value ? ` (目标语言: ${targetLang})` : ''}`
+		placeHolder: 'Select character name to create (first item to regenerate)',
+		title: `Random Character Generation - Step 6/6: Select Final Name${wantTranslation.value ? ` (Target Language: ${targetLang})` : ''}`
 	});
 
 	if (!selectedName) return undefined;
 
 	if ('value' in selectedName && selectedName.value === 'regenerate') {
-		// 重新生成（保持之前的翻译选择，不重复询问）
+		// Regenerate (keep previous translation choice, don't ask again)
 		const newNames = await nameGeneratorService.generateNames(generationOptions);
 		return await showCharacterNameSelection(newNames, generationOptions, wantTranslation, targetLang);
 	}
 
-	// 步骤5：询问如何处理选中的名字
+	// Step 5: Ask how to handle selected name
 	const actionOptions = [
-		{ label: '创建角色文件', value: 'createRole' },
-		{ label: '插入名字到光标位置', value: 'insert' }
+		{ label: 'Create Role File', value: 'createRole' },
+		{ label: 'Insert Name at Cursor', value: 'insert' }
 	];
 
 	const action = await vscode.window.showQuickPick(actionOptions, {
-		placeHolder: '选择如何处理选中的名字',
-		title: '处理选中的名字'
+		placeHolder: 'Select how to handle the selected name',
+		title: 'Handle Selected Name'
 	});
 
 	if (!action) return undefined;
 
 	if (action.value === 'insert') {
-		// 直接插入到光标位置
+		// Insert directly at cursor
 		const editor = vscode.window.activeTextEditor;
 		if (!editor) {
-			vscode.window.showWarningMessage('没有活动的编辑器');
+			vscode.window.showWarningMessage('No active editor');
 			return undefined;
 		}
 
-		// 确保selectedName包含name属性
+		// Ensure selectedName has name property
 		if (!('name' in selectedName)) {
-			vscode.window.showErrorMessage('选择的名字格式错误');
+			vscode.window.showErrorMessage('Selected name format error');
 			return undefined;
 		}
 
-		// 对于日语名字，使用非空格版本进行插入
+		// For Japanese names, use non-space version for insertion
 		let finalName = selectedName.name.fullName;
 
 		if (wantTranslation.value && selectedName.name.translatedName) {
-			// 如果有翻译，询问使用哪个版本
+			// If translation exists, ask which version to use
 			const nameChoice = await vscode.window.showQuickPick([
-				{ label: `使用原名: ${finalName}`, value: 'original' },
-				{ label: `使用翻译: ${selectedName.name.translatedName}`, value: 'translated' },
-				{ label: `同时使用: ${finalName} (${selectedName.name.translatedName})`, value: 'both' }
+				{ label: `Use Original Name: ${finalName}`, value: 'original' },
+				{ label: `Use Translation: ${selectedName.name.translatedName}`, value: 'translated' },
+				{ label: `Use Both: ${finalName} (${selectedName.name.translatedName})`, value: 'both' }
 			], {
-				placeHolder: '选择要插入的名字版本'
+				placeHolder: 'Select name version to insert'
 			});
 
 			if (!nameChoice) return undefined;
@@ -234,48 +234,48 @@ export async function showCharacterNameSelection(
 			editBuilder.insert(position, finalName);
 		});
 
-		vscode.window.showInformationMessage(`已插入名字 "${finalName}" 到文档`);
-		return undefined; // 不创建角色文件
+		vscode.window.showInformationMessage(`Inserted name "${finalName}" into document`);
+		return undefined; // Don't create role file
 	}
 
-	// 默认行为：创建角色文件
-	// 确保selectedName包含name属性
+	// Default behavior: Create role file
+	// Ensure selectedName has name property
 	if (!('name' in selectedName)) {
-		vscode.window.showErrorMessage('选择的名字格式错误');
+		vscode.window.showErrorMessage('Selected name format error');
 		return undefined;
 	}
 	return selectedName.name;
 }
 
 /**
- * 显示名字选择界面
+ * Show name selection interface
  */
 export async function showNameSelection(names: any[]): Promise<void> {
 	if (names.length === 0) {
-		vscode.window.showInformationMessage('没有生成任何名字');
+		vscode.window.showInformationMessage('No names generated');
 		return;
 	}
 
 	const nameOptions = names.map((name, index) => ({
 		label: name.fullName,
 		description: `${name.culture} | ${name.gender} | ${name.style}`,
-		detail: `名: ${name.firstName}${name.lastName ? ` | 姓: ${name.lastName}` : ''} | 起源: ${name.origin}`,
+		detail: `First Name: ${name.firstName}${name.lastName ? ` | Surname: ${name.lastName}` : ''} | Origin: ${name.origin}`,
 		name: name
 	}));
 
 	const selected = await vscode.window.showQuickPick(nameOptions, {
-		placeHolder: `已生成 ${names.length} 个名字，选择要使用的名字`,
+		placeHolder: `Generated ${names.length} names, select names to use`,
 		canPickMany: true
 	});
 
 	if (selected && selected.length > 0) {
 		const selectedNames = selected.map(s => s.name.fullName);
 		const action = await vscode.window.showQuickPick([
-			{ label: '复制到剪贴板', value: 'clipboard' },
-			{ label: '插入到当前文档', value: 'insert' },
-			{ label: '显示详细选项', value: 'details' }
+			{ label: 'Copy to Clipboard', value: 'clipboard' },
+			{ label: 'Insert into Current Document', value: 'insert' },
+			{ label: 'Show Detailed Options', value: 'details' }
 		], {
-			placeHolder: '选择如何处理选中的名字',
+			placeHolder: 'Select how to handle the selected name',
 			canPickMany: false
 		});
 
@@ -283,7 +283,7 @@ export async function showNameSelection(names: any[]): Promise<void> {
 			switch (action.value) {
 				case 'clipboard':
 					await vscode.env.clipboard.writeText(selectedNames.join('\n'));
-					vscode.window.showInformationMessage(`已复制 ${selectedNames.length} 个名字到剪贴板`);
+					vscode.window.showInformationMessage(`Copied ${selectedNames.length} names to clipboard`);
 					break;
 
 				case 'insert':
@@ -299,12 +299,12 @@ export async function showNameSelection(names: any[]): Promise<void> {
 }
 
 /**
- * 将名字插入到当前文档
+ * Insert names into current document
  */
 async function insertNamesToDocument(names: string[]): Promise<void> {
 	const editor = vscode.window.activeTextEditor;
 	if (!editor) {
-		vscode.window.showWarningMessage('没有活动的编辑器');
+		vscode.window.showWarningMessage('No active editor');
 		return;
 	}
 
@@ -320,27 +320,27 @@ async function insertNamesToDocument(names: string[]): Promise<void> {
 		});
 	});
 
-	vscode.window.showInformationMessage(`已插入 ${names.length} 个名字到文档`);
+	vscode.window.showInformationMessage(`Inserted ${names.length} names into document`);
 }
 
 /**
- * 显示名字详细信息
+ * Show name detailed information
  */
 async function showNameDetails(names: any[]): Promise<void> {
 	const panel = vscode.window.createWebviewPanel(
 		'nameDetails',
-		'名字详情',
+		'Name Details',
 		vscode.ViewColumn.One,
 		{}
 	);
 
 	const html = `
 	<!DOCTYPE html>
-	<html lang="zh-CN">
+	<html lang="en">
 	<head>
 		<meta charset="UTF-8">
 		<meta name="viewport" content="width=device-width, initial-scale=1.0">
-		<title>名字详情</title>
+		<title>Name Details</title>
 		<style>
 			body { font-family: var(--vscode-font-family); padding: 20px; }
 			.name-item { margin-bottom: 20px; padding: 15px; border: 1px solid var(--vscode-panel-border); border-radius: 5px; }
@@ -350,17 +350,18 @@ async function showNameDetails(names: any[]): Promise<void> {
 		</style>
 	</head>
 	<body>
-		<h2>名字详情</h2>
-		${names.map(name => `
+		<h2>Name Details</h2>
+
+		<div class="stats-section">
 			<div class="name-item">
 				<div class="full-name">${name.fullName}</div>
 				<div class="details">
-					<div class="detail-item"><strong>名:</strong> ${name.firstName}</div>
-					${name.lastName ? `<div class="detail-item"><strong>姓:</strong> ${name.lastName}</div>` : ''}
-					<div class="detail-item"><strong>文化:</strong> ${name.culture}</div>
-					<div class="detail-item"><strong>性别:</strong> ${name.gender}</div>
-					<div class="detail-item"><strong>风格:</strong> ${name.style}</div>
-					<div class="detail-item"><strong>起源:</strong> ${name.origin}</div>
+					<div class="detail-item"><strong>First Name:</strong> ${name.firstName}</div>
+					${name.lastName ? `<div class="detail-item"><strong>Surname:</strong> ${name.lastName}</div>` : ''}
+					<div class="detail-item"><strong>Culture:</strong> ${name.culture}</div>
+					<div class="detail-item"><strong>Gender:</strong> ${name.gender}</div>
+					<div class="detail-item"><strong>Style:</strong> ${name.style}</div>
+					<div class="detail-item"><strong>Origin:</strong> ${name.origin}</div>
 				</div>
 			</div>
 		`).join('')}
@@ -372,7 +373,7 @@ async function showNameDetails(names: any[]): Promise<void> {
 }
 
 /**
- * 显示最终名字确认界面
+ * Show final name confirmation interface
  */
 export async function showFinalNameConfirmation(
 	finalName: string,
@@ -381,22 +382,22 @@ export async function showFinalNameConfirmation(
 	title?: string
 ): Promise<{ action: string, useTranslation?: boolean | string } | undefined> {
 	const displayOptions: Array<{ label: string, value: string, useTranslation: boolean | string }> = [
-		{ label: `创建角色文件: ${finalName}`, value: 'createRole', useTranslation: false },
-		{ label: `插入名字到光标位置: ${finalName}`, value: 'insert', useTranslation: false }
+		{ label: `Create Role File: ${finalName}`, value: 'createRole', useTranslation: false },
+		{ label: `Insert Name at Cursor: ${finalName}`, value: 'insert', useTranslation: false }
 	];
 
 	if (translatedName && translatedName.trim()) {
 		displayOptions.push(
-			{ label: `创建角色文件: ${finalName} (${translatedName})`, value: 'createRole', useTranslation: true },
-			{ label: `插入双语名字: ${finalName} (${translatedName})`, value: 'insert', useTranslation: true },
-			{ label: `仅使用翻译名: ${translatedName}`, value: 'createRole', useTranslation: 'onlyTranslation' },
-			{ label: `仅插入翻译名: ${translatedName}`, value: 'insert', useTranslation: 'onlyTranslation' }
+			{ label: `Create Role File: ${finalName} (${translatedName})`, value: 'createRole', useTranslation: true },
+			{ label: `Insert Bilingual Name: ${finalName} (${translatedName})`, value: 'insert', useTranslation: true },
+			{ label: `Use Translation Only: ${translatedName}`, value: 'createRole', useTranslation: 'onlyTranslation' },
+			{ label: `Insert Translation Only: ${translatedName}`, value: 'insert', useTranslation: 'onlyTranslation' }
 		);
 	}
 
 	const finalAction = await vscode.window.showQuickPick(displayOptions, {
-		placeHolder: '确认最终名字和处理方式',
-		title: title || '确认最终名字'
+		placeHolder: 'Confirm final name and handle method',
+		title: title || 'Confirm Final Name'
 	});
 
 	if (!finalAction) return undefined;

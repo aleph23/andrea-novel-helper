@@ -146,19 +146,19 @@ export function cleanRoles() {
 export let outlineFS: undefined | OutlineFSProvider | MemoryOutlineFSProvider = undefined;
 export let typstFS: undefined | TypstMemoryProvider = undefined;
 
-// 在 activate 最外层先定义一个变量，初始化成当前激活 editor 的 scheme
+// Define a variable at the outermost level of activate, initialized to the scheme of the current active editor
 export let lastEditorScheme = vscode.window.activeTextEditor?.document.uri.scheme;
 
-// 用于发布“角色列表已变更”的事件
+// For publishing "role list changed" events
 export const _onDidChangeRoles = new vscode.EventEmitter<void>();
 export const onDidChangeRoles = _onDidChangeRoles.event;
-// 角色全量加载完成事件（一次完整扫描结束时触发）
+// Role full load completion event (triggered when a full scan ends)
 export const _onDidFinishRoles = new vscode.EventEmitter<void>();
 export const onDidFinishRoles = _onDidFinishRoles.event;
 
-// 扩展主体激活状态追踪
+// Extension main activation status tracking
 export async function activate(context: vscode.ExtensionContext) {
-    // 初始化 i18n，优先使用vscode.l10n，fallback到手动加载
+    // Initialize i18n, prioritize using vscode.l10n, fallback to manual loading
     initI18n(context.extensionPath);
 
     const cfg1 = vscode.workspace.getConfiguration('AndreaNovelHelper');
@@ -821,7 +821,7 @@ export async function activate(context: vscode.ExtensionContext) {
             vscode.commands.registerCommand('AndreaNovelHelper.circlePacking.exportToJson', async () => {
                 try {
                     const json = await circlePackingDataProvider.exportToJson();
-                    // 创建一个新的未命名文档显示 JSON
+                    // Create a new untitled document to display JSON
                     const doc = await vscode.workspace.openTextDocument({
                         content: json,
                         language: 'json'
@@ -838,26 +838,26 @@ export async function activate(context: vscode.ExtensionContext) {
                 try {
                     const completeData = await circlePackingDataProvider.getCompleteDataset();
                     console.log('=== Circle Packing Data Stats ===');
-                    console.log('角色数量:', completeData.roleReferences.items.length);
-                    console.log('文件数量:', completeData.fileTimeline.totalFiles);
+                    console.log('Role count:', completeData.roleReferences.items.length);
+                    console.log('File count:', completeData.fileTimeline.totalFiles);
 
-                    // 输出前5个角色的详细信息
-                    console.log('\n前5个角色引用数据:');
+                    // Output details of the top 5 roles
+                    console.log('\nTop 5 role reference data:');
                     completeData.roleReferences.items.slice(0, 5).forEach((item, idx) => {
-                        console.log(`${idx + 1}. ${item.label} (${item.group}): ${item.count} 次引用`);
+                        console.log(`${idx + 1}. ${item.label} (${item.group}): ${item.count} references`);
                         if (item.timeSeriesData && item.timeSeriesData.length > 0) {
                             const hasData = item.timeSeriesData.filter(d => d.value > 0).length;
-                            console.log(`   出现在 ${hasData} 个文件中`);
+                            console.log(`   Appears in ${hasData} files`);
                         }
                     });
 
-                    // 输出前5个文件的信息
-                    console.log('\n前5个文件信息:');
+                    // Output information for the top 5 files
+                    console.log('\nTop 5 file info:');
                     completeData.fileTimeline.files.slice(0, 5).forEach((file, idx) => {
-                        console.log(`${idx + 1}. [${file.order}] ${file.label} (${file.wordCount} 字)`);
+                        console.log(`${idx + 1}. [${file.order}] ${file.label} (${file.wordCount} words)`);
                     });
 
-                    vscode.window.showInformationMessage('数据统计已输出到控制台 (Developer Tools)');
+                    vscode.window.showInformationMessage('Data statistics output to console (Developer Tools)');
                 } catch (error) {
                     vscode.window.showErrorMessage(`输出数据统计失败: ${error}`);
                     console.error('[CirclePacking] Failed to print stats:', error);
@@ -1027,7 +1027,7 @@ export async function activate(context: vscode.ExtensionContext) {
         if (folders1 && folders1.length) {
             const rootUri = folders1[0].uri;
 
-            // 监听 .gitignore 文件
+            // Watch .gitignore file
             const gitignoreWatcher = vscode.workspace.createFileSystemWatcher(
                 new vscode.RelativePattern(rootUri, '.gitignore')
             );
@@ -1045,7 +1045,7 @@ export async function activate(context: vscode.ExtensionContext) {
             });
             context.subscriptions.push(gitignoreWatcher);
 
-            // 监听 .wcignore 文件
+            // Watch .wcignore file
             const wcignoreWatcher = vscode.workspace.createFileSystemWatcher(
                 new vscode.RelativePattern(rootUri, '.wcignore')
             );
@@ -1164,16 +1164,16 @@ export async function activate(context: vscode.ExtensionContext) {
         let autoGitService: AutoGitService | undefined;
         if (wsRoot) {
             autoGitService = new AutoGitService(context, wsRoot);
-            // 将WebDAV同步服务传递给AutoGit服务
+            // Pass web dav sync service to auto git service
             const webdavSyncService = new WebDAVSyncService(context);
             autoGitService.setWebDAVSyncService(webdavSyncService);
 
-            // 启动AutoGit服务
+            // Start the auto git service
             autoGitService.start().catch(error => {
-                log('AutoGit服务启动失败:', error);
+                log('AutoGit Failed to start:', error);
             });
 
-            // 注册AutoGit相关命令
+            // Register auto git related commands
             context.subscriptions.push(
                 vscode.commands.registerCommand('andrea.autoGit.showStatus', async () => {
                     if (autoGitService) {
@@ -1309,25 +1309,25 @@ export function deactivate() {
     try { stopAllPreviewTTS(_previewManager); } catch { }
     try { disposeRoleUsageStore(); } catch { }
 
-    // 清理智能标签组锁定管理器
+    // Clean up smart tag group lock manager
     if (smartTabGroupLockManager) {
         smartTabGroupLockManager.dispose();
         smartTabGroupLockManager = undefined;
     }
 
-    // 清理智能分组锁状态栏
+    // Clean up the smart group lock status bar
     if (smartTabGroupLockStatusBar) {
         smartTabGroupLockStatusBar.dispose();
         smartTabGroupLockStatusBar = undefined;
     }
 
-    // 清理自动滚动提供器
+    // Clean up autoscroll provider
     if (autoScrollProvider) {
         autoScrollProvider.dispose();
         autoScrollProvider = undefined;
     }
 
-    // 清理lint系统资源
+    // Clean up lint system resources
     if (projectConfigLinter) {
         projectConfigLinter.dispose();
         projectConfigLinter = undefined;
@@ -1450,7 +1450,7 @@ function registerWordCountContextCommands(context: vscode.ExtensionContext, prov
             const om = (provider as any).getOrderManager?.();
             let before: string | undefined = undefined;
             if (om && om.isManual(dir)) {
-                // 基于当前 provider 排序
+                // Sort based on current provider
                 const parentItem = provider.getItemById?.(dir) || { resourceUri: vscode.Uri.file(dir) };
                 const children = await provider.getChildren(parentItem as any) as any[];
                 const linear = children.filter(c => !(c instanceof vscode.TreeItem && c.contextValue?.startsWith('wordCountNew')))

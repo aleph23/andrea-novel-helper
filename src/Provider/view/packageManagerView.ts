@@ -46,7 +46,7 @@ class ReferenceMaintenanceNode extends vscode.TreeItem {
 
 class NewFileNode extends vscode.TreeItem {
     public readonly resourceUri: vscode.Uri;
-    
+
     /**
      * @param baseDir 完整的 novel-helper 根目录路径
      */
@@ -98,7 +98,7 @@ export class PackageNode extends vscode.TreeItem {
 export class PackageManagerProvider implements vscode.TreeDataProvider<PackageNode> {
     private _onDidChange = new vscode.EventEmitter<PackageNode | void>();
     readonly onDidChangeTreeData = this._onDidChange.event;
-    
+
     // 保存展开状态的键值对
     private expandedNodes = new Set<string>();
     private memento: vscode.Memento;
@@ -107,7 +107,7 @@ export class PackageManagerProvider implements vscode.TreeDataProvider<PackageNo
     private copyClipboard: string[] | null = null; // 复制
     private cutClipboard: string[] | null = null;  // 剪切
 
-    constructor(private workspaceRoot: string, memento: vscode.Memento) { 
+    constructor(private workspaceRoot: string, memento: vscode.Memento) {
         this.memento = memento;
         // 从工作区状态恢复展开状态
         const savedState = this.memento.get<string[]>('packageManagerExpandedNodes', []);
@@ -300,7 +300,7 @@ export class PackageManagerProvider implements vscode.TreeDataProvider<PackageNo
                     const ext = path.extname(name).toLowerCase();
                     const isRoleOrRelationshipFile = ext === '.ojson5' || ext === '.rjson5' || ext === '.ojson' || ext === '.rjson';
                     const isTimelineFile = ext === '.tjson5';
-                    
+
                     if (isRoleOrRelationshipFile || isTimelineFile || /character-gallery|character|role|roles|sensitive-words|sensitive|vocabulary|vocab|regex-patterns|regex|-relationship/.test(name)) {
                         const allowed = ['.json5', '.txt', '.md', '.ojson', '.rjson', '.rjson5', '.ojson5', '.tjson5'];
                         const fileNode = new PackageNode(
@@ -347,7 +347,7 @@ export class PackageManagerProvider implements vscode.TreeDataProvider<PackageNo
                 const ext = path.extname(name).toLowerCase();
                 const isRoleOrRelationshipFile = ext === '.ojson5' || ext === '.rjson5' || ext === '.ojson' || ext === '.rjson';
                 const isTimelineFile = ext === '.tjson5';
-                
+
                 if (isRoleOrRelationshipFile || isTimelineFile || /character-gallery|character|role|roles|sensitive-words|sensitive|vocabulary|vocab|regex-patterns|regex|-relationship|timeline/.test(name)) {
                     // 角色相关文件：检查格式并标记错误
                     const allowed = ['.json5', '.txt', '.md', '.ojson', '.rjson', '.rjson5', '.ojson5', '.tjson5'];
@@ -368,7 +368,7 @@ export class PackageManagerProvider implements vscode.TreeDataProvider<PackageNo
                         vscode.TreeItemCollapsibleState.None
                     );
                     fileNode.contextValue = 'generalResourceFile'; // 普通资源文件，不被监视
-                    
+
                     // 根据文件类型设置图标
                     const ext = path.extname(name).toLowerCase();
                     if (['.png', '.jpg', '.jpeg', '.gif', '.bmp', '.svg', '.webp'].includes(ext)) {
@@ -382,7 +382,7 @@ export class PackageManagerProvider implements vscode.TreeDataProvider<PackageNo
                     } else {
                         fileNode.iconPath = new vscode.ThemeIcon('file');
                     }
-                    
+
                     nodes.push(fileNode);
                 }
             }
@@ -576,7 +576,7 @@ export function registerPackageManagerView(context: vscode.ExtensionContext) {
         vscode.commands.registerCommand('AndreaNovelHelper.openWith', async (node: PackageNode) => {
             const filePath = node.resourceUri.fsPath;
             const fileName = path.basename(filePath);
-            
+
             // 直接调用 VS Code 的内置"打开方式"命令
             try {
                 await vscode.commands.executeCommand('explorer.openWith', node.resourceUri);
@@ -738,13 +738,13 @@ export function registerPackageManagerView(context: vscode.ExtensionContext) {
         })
     );
 
-    // —— 使用全局文件追踪系统 —— 
+    // —— 使用全局文件追踪系统 ——
     const helperRoot = path.join(rootFsPath, 'novel-helper');
-    
+
     // 改进的过滤逻辑：只关注相关文件和目录
     const shouldRefresh = (filePath: string) => {
         const relativePath = path.relative(helperRoot, filePath);
-        
+
         // 排除 outline 目录
         if (relativePath.startsWith('outline' + path.sep) || relativePath === 'outline') {
             return false;
@@ -758,7 +758,7 @@ export function registerPackageManagerView(context: vscode.ExtensionContext) {
             relativePath.startsWith('comments' + path.sep) || relativePath === 'comments') {
             return false;
         }
-        
+
         // 如果是目录变化，总是刷新（用于显示结构变化）
         try {
             if (fs.existsSync(filePath) && fs.statSync(filePath).isDirectory()) {
@@ -767,7 +767,7 @@ export function registerPackageManagerView(context: vscode.ExtensionContext) {
         } catch (error) {
             // 文件可能已被删除，仍需要刷新
         }
-        
+
         // 如果是文件，优先按扩展名判断：任意 .ojson5/.rjson5/.ojson/.rjson 均视为角色/关系文件，
         // 否则使用关键词 + 扩展名组合判断（旧逻辑，兼容其他资源类型）
         const fileName = path.basename(filePath);
@@ -799,84 +799,84 @@ export function registerPackageManagerView(context: vscode.ExtensionContext) {
     return hasKeywords && hasValidExtension;
     };
 
-    // 统一的刷新处理函数
+    // Unified refresh handler function
     const handleFileChange = (event: FileChangeEvent) => {
         const filePath = event.filePath;
-        
-        // 只处理 novel-helper 目录下的文件
+
+        // Only process files under the novel-helper directory
         if (!filePath.startsWith(helperRoot)) {
             return;
         }
-        
+
         if (!shouldRefresh(filePath)) {
             return;
         }
 
-        console.log(`包管理器：检测到文件${event.type} ${filePath}`);
+        console.log(`Package Manager: detected file ${event.type} ${filePath}`);
         provider.refresh();
-        
-        // 只有角色相关文件才触发角色数据更新
+
+        // Only role-related files trigger role data update
         if (shouldUpdateRoles(filePath)) {
             try {
                 if (event.type === 'delete') {
-                    // 文件删除：强制完整刷新
+                    // File deletion: force full refresh
                     loadRoles(true);
                 } else {
-                    // 文件创建或修改：增量更新
+                    // File creation or modification: incremental update
                     loadRoles(false, [filePath]);
                 }
-                
-                // 触发装饰器更新
+
+                // Trigger decoration update
                 try {
                     updateDecorations();
                 } catch (error) {
-                    console.error(`装饰器更新失败: ${error}`);
+                    console.error(`Decoration update failed: ${error}`);
                 }
-                
-                // 显示用户通知
+
+                // Show user notification
                 const fileName = path.basename(filePath);
                 const changeTypeMap: { [key: string]: string } = {
-                    'create': '创建',
-                    'delete': '删除', 
-                    'change': '修改',
-                    'rename': '重命名'
+                    'create': 'created',
+                    'delete': 'deleted',
+                    'change': 'modified',
+                    'rename': 'renamed'
                 };
-                vscode.window.showInformationMessage(`检测到角色文件${changeTypeMap[event.type]}: ${fileName}`);
+                vscode.window.showInformationMessage(`Detected role file ${changeTypeMap[event.type]}: ${fileName}`);
             } catch (error) {
-                console.error(`角色数据更新失败: ${error}`);
+                console.error(`Role data update failed: ${error}`);
             }
         }
     };
 
-    // 注册全局文件追踪回调
+    // Register global file tracking callback
     registerFileChangeCallback('packageManager', handleFileChange);
 
-    // 额外监听文本文档保存事件（更精确的文件内容变化检测）
+    // Additionally listen for text document save events (more precise file content change detection)
     const saveWatcher = vscode.workspace.onDidSaveTextDocument((document) => {
         const filePath = document.uri.fsPath;
-        
-        // 检查是否在 novel-helper 目录下
+
+        // Check if under the novel-helper directory
         if (!filePath.startsWith(helperRoot)) {
             return;
         }
-        
+
         if (shouldRefresh(filePath)) {
-            console.log(`包管理器：检测到相关文件保存 ${filePath}`);
+            console.log(`Package Manager: detected related file save ${filePath}`);
             provider.refresh();
-            
-            // 只有角色相关文件才触发角色数据更新
+
+            // Only role-related files trigger role data update
             if (shouldUpdateRoles(filePath)) {
                 try {
                     loadRoles(false, [filePath]);
-                    
-                    // 触发装饰器更新
+
+                    // Trigger decoration update
                     try {
                         updateDecorations();
                     } catch (error) {
-                        console.error(`装饰器更新失败: ${error}`);
+                        console.error(`Decoration update failed: ${error}`);
                     }
                 } catch (error) {
-                    console.error(`角色数据更新失败: ${error}`);
+                    console.error(`Role data update failed: ${error}`);
                 }
             }
         }
@@ -884,7 +884,7 @@ export function registerPackageManagerView(context: vscode.ExtensionContext) {
 
     context.subscriptions.push(saveWatcher);
 
-    // 清理函数：取消注册文件追踪回调
+    // Cleanup function: unregister file tracking callback
     context.subscriptions.push({
         dispose: () => {
             unregisterFileChangeCallback('packageManager');
@@ -894,10 +894,10 @@ export function registerPackageManagerView(context: vscode.ExtensionContext) {
 
 interface ExtensionCustomOptions { defaultBase: string; kind: 'character' | 'sensitive' | 'vocabulary'; }
 async function promptForExtensionCustom(dir: string, opts: ExtensionCustomOptions): Promise<string | undefined> {
-    const baseInput = await vscode.window.showInputBox({ prompt: '输入基础文件名（不含扩展名，留空使用默认）', value: opts.defaultBase });
-    if (baseInput === undefined) return; // 取消
+    const baseInput = await vscode.window.showInputBox({ prompt: 'Enter base filename (without extension, leave empty for default)', value: opts.defaultBase });
+    if (baseInput === undefined) return; // Cancel
     const baseNameRaw = (baseInput.trim() || opts.defaultBase).replace(/\s+/g,'-');
-    const extPick = await vscode.window.showQuickPick(['json5','txt','md'], { placeHolder: '选择文件格式 (json5 / txt / md)' });
+    const extPick = await vscode.window.showQuickPick(['json5','txt','md'], { placeHolder: 'Select file format (json5 / txt / md)' });
     if (!extPick) return;
     const fileInfo = resolveFileConflict(dir, baseNameRaw, '.'+extPick);
     let initialContent = '';
@@ -905,37 +905,37 @@ async function promptForExtensionCustom(dir: string, opts: ExtensionCustomOption
         if (opts.kind === 'sensitive') initialContent = generateSensitiveWordsJson5();
         else if (opts.kind === 'vocabulary') initialContent = generateVocabularyJson5();
         else if (opts.kind === 'character') initialContent = generateCharacterGalleryJson5();
-        else initialContent = '[\n  // 新文件\n]';
+        else initialContent = '[\n  // New file\n]';
     } else if (extPick === 'txt') {
-        if (opts.kind === 'character') initialContent = '# 一行一个角色名称 (支持 # / // 注释)';
-        else if (opts.kind === 'sensitive') initialContent = '# 一行一个敏感词 (支持 # / // 注释)';
-        else if (opts.kind === 'vocabulary') initialContent = '# 一行一个词汇/术语 (支持 # / // 注释)';
+        if (opts.kind === 'character') initialContent = '# One role name per line (supports # / // comments)';
+        else if (opts.kind === 'sensitive') initialContent = '# One sensitive word per line (supports # / // comments)';
+        else if (opts.kind === 'vocabulary') initialContent = '# One vocabulary/term per line (supports # / // comments)';
     } else if (extPick === 'md') {
         if (opts.kind === 'character') initialContent = generateMarkdownRoleTemplate();
         else if (opts.kind === 'sensitive') initialContent = generateMarkdownSensitiveTemplate();
         else if (opts.kind === 'vocabulary') initialContent = generateMarkdownVocabularyTemplate();
-        else initialContent = '# 新文件\n';
+        else initialContent = '# New File\n';
     }
     fs.writeFileSync(fileInfo.path, initialContent + (initialContent.endsWith('\n')? '':'\n'), 'utf8');
-    // 自动打开新文件
+    // Auto-open new file
     try {
         const doc = await vscode.workspace.openTextDocument(fileInfo.path);
         await vscode.window.showTextDocument(doc, { preview: false });
     } catch (err) {
-        console.warn('自动打开新文件失败: ', err);
+        console.warn('Failed to auto-open new file: ', err);
     }
-    if (fileInfo.conflicted) vscode.window.showInformationMessage(`文件已存在，自动使用名称: ${path.basename(fileInfo.path)}`);
+    if (fileInfo.conflicted) vscode.window.showInformationMessage(`File already exists, automatically using name: ${path.basename(fileInfo.path)}`);
     return fileInfo.path;
 }
 
 async function createRegexPatternsFile(dir: string): Promise<string | undefined> {
-    // 询问自定义文件名
+    // Ask for custom filename
     const customName = await vscode.window.showInputBox({
-        prompt: '输入正则表达式文件的自定义名称（留空使用默认名称）',
-        placeHolder: '例如: 对话着色、特殊格式等'
+        prompt: 'Enter custom name for regex patterns file (leave empty for default)',
+        placeHolder: 'e.g.: dialogue highlighting, special formats, etc.'
     });
-    
-    // 生成文件名
+
+    // Generate filename
     let fileNameBase: string;
     if (customName && customName.trim()) {
         fileNameBase = `${customName.trim()}_regex-patterns`;
@@ -943,13 +943,13 @@ async function createRegexPatternsFile(dir: string): Promise<string | undefined>
         fileNameBase = 'regex-patterns';
     }
     const fileInfo = resolveFileConflict(dir, fileNameBase, '.json5');
-    
-    // 生成模板内容（从模板生成器导入）
+
+    // Generate template content (imported from template generators)
     const template = generateRegexPatternsTemplate();
     fs.writeFileSync(fileInfo.path, template, 'utf8');
     const document = await vscode.workspace.openTextDocument(fileInfo.path);
     await vscode.window.showTextDocument(document);
-    if (fileInfo.conflicted) vscode.window.showInformationMessage(`文件已存在，自动使用名称: ${path.basename(fileInfo.path)}`);
+    if (fileInfo.conflicted) vscode.window.showInformationMessage(`File already exists, automatically using name: ${path.basename(fileInfo.path)}`);
     return fileInfo.path;
 }
 
@@ -963,130 +963,121 @@ async function promptForFileRename(node: PackageNode): Promise<string | undefine
     const baseName = path.basename(oldName, ext);
     const dir = path.dirname(oldPath);
 
-    // 检测当前文件类型
-    let detectedType = '角色';
-    if (/sensitive-words|sensitive/i.test(baseName)) {
-        detectedType = '敏感词';
-    } else if (/vocabulary|vocab/i.test(baseName)) {
-        detectedType = '词汇';
-    } else if (/character-gallery|character|role|roles/i.test(baseName)) {
-        detectedType = '角色';
-    }
+    // Detect current file type
 
     if (ext === '.md') {
-        // Markdown 解析器函数已静态导入
-        
-        // 选择文件类型
+        // Markdown parser functions already statically imported
+
+        // Select file type
         const roleType = await vscode.window.showQuickPick(
-            ['角色', '敏感词', '词汇'], 
-            { 
-                placeHolder: '选择文件类型',
-                title: `重命名文件: ${oldName}`
+            ['Role', 'Sensitive Words', 'Vocabulary'],
+            {
+                placeHolder: 'Select file type',
+                title: `Rename file: ${oldName}`
             }
         );
         if (!roleType) return;
-        if (!roleType) return;
 
-        // 询问自定义文件名
+        // Ask for custom filename
         const customName = await vscode.window.showInputBox({
-            prompt: `输入${roleType}文件的自定义名称（留空使用默认名称）`,
-            placeHolder: '例如: 主要人物、禁用词汇等'
+            prompt: `Enter custom name for ${roleType} file (leave empty for default)`,
+            placeHolder: 'e.g.: major characters, forbidden words, etc.'
         });
-        
-        // 生成新文件名
+
+        // Generate new filename
         let newFileName: string;
         if (customName && customName.trim()) {
-            newFileName = generateCustomFileName(customName.trim(), roleType);
+            newFileName = generateCustomFileName(customName.trim(), roleType === 'Role' ? '角色' : roleType === 'Sensitive Words' ? '敏感词' : '词汇');
         } else {
-            newFileName = generateDefaultFileName(roleType);
+            newFileName = generateDefaultFileName(roleType === 'Role' ? '角色' : roleType === 'Sensitive Words' ? '敏感词' : '词汇');
         }
-        
+
         const newPath = path.join(dir, `${newFileName}.md`);
-        
+
         if (newPath === oldPath) {
-            return; // 没有变化
+            return; // No change
         }
-        
+
         if (fs.existsSync(newPath)) {
-            vscode.window.showErrorMessage(`文件 ${newFileName}.md 已存在`);
+            vscode.window.showErrorMessage(`File ${newFileName}.md already exists`);
             return;
         }
-        
-        // 重命名文件
+
+        // Rename file
         fs.renameSync(oldPath, newPath);
         return newPath;
-    } 
-    // 对于 .json5 和 .txt 文件，使用简化的重命名流程
+    }
+    // Simplified rename flow for .json5 and .txt files
     else if (ext === '.json5' || ext === '.txt') {
-        // 选择文件类型
+        // Select file type
         const roleType = await vscode.window.showQuickPick(
-            ['角色', '敏感词', '词汇'], 
-            { 
-                placeHolder: '选择文件类型',
-                title: `重命名文件: ${oldName}`
+            ['Role', 'Sensitive Words', 'Vocabulary'],
+            {
+                placeHolder: 'Select file type',
+                title: `Rename file: ${oldName}`
             }
         );
         if (!roleType) return;
 
-        // 询问自定义文件名前缀
+        // Ask for custom filename prefix
         const customName = await vscode.window.showInputBox({
-            prompt: `输入${roleType}文件的自定义名称（留空使用默认名称）`,
-            placeHolder: '例如: 主要人物、禁用词汇等'
+            prompt: `Enter custom name for ${roleType} file (leave empty for default)`,
+            placeHolder: 'e.g.: major characters, forbidden words, etc.'
         });
-        
-        // 生成新文件名
+
+        // Generate new filename
         let newFileName: string;
         if (customName && customName.trim()) {
-            // 生成格式：自定义名字_关键词
-            const keyword = roleType === '角色' ? 'character-gallery' : 
-                           roleType === '敏感词' ? 'sensitive-words' : 'vocabulary';
+            // Format: customName_keyword
+            const keyword = roleType === 'Role' ? 'character-gallery' :
+                           roleType === 'Sensitive Words' ? 'sensitive-words' : 'vocabulary';
             newFileName = `${customName.trim()}_${keyword}`;
         } else {
-            // 使用默认名称
-            newFileName = roleType === '角色' ? 'character-gallery' : 
-                         roleType === '敏感词' ? 'sensitive-words' : 'vocabulary';
+            // Use default name
+            newFileName = roleType === 'Role' ? 'character-gallery' :
+                         roleType === 'Sensitive Words' ? 'sensitive-words' : 'vocabulary';
         }
-        
+
         const newPath = path.join(dir, `${newFileName}${ext}`);
-        
+
         if (newPath === oldPath) {
-            return; // 没有变化
+            return; // No changes
         }
-        
+
         if (fs.existsSync(newPath)) {
-            vscode.window.showErrorMessage(`文件 ${newFileName}${ext} 已存在`);
+            vscode.window.showErrorMessage(`File ${newFileName}${ext} already exists`);
             return;
         }
-        
-        // 重命名文件
+
+        // Rename file
         fs.renameSync(oldPath, newPath);
         return newPath;
     } else {
-        // 对于其他文件类型，使用简单的重命名
+        // Simple rename for other file types
         const newName = await vscode.window.showInputBox({
-            prompt: `重命名文件 ${oldName}`,
+            prompt: `Rename file ${oldName}`,
             value: baseName
         });
-        
+
         if (!newName || newName === baseName) {
             return;
         }
-        
+
         const newPath = path.join(dir, `${newName}${ext}`);
-        
+
         if (fs.existsSync(newPath)) {
-            vscode.window.showErrorMessage(`文件 ${newName}${ext} 已存在`);
+            vscode.window.showErrorMessage(`File ${newName}${ext} already exists`);
             return;
         }
-        
-        // 重命名文件
+
+        // Rename file
         fs.renameSync(oldPath, newPath);
         return newPath;
     }
 }
 
 /**
- * 执行不同的打开操作
+ * Execute different open actions
  */
 async function executeOpenAction(action: string, uri: vscode.Uri): Promise<void> {
     try {
@@ -1105,211 +1096,208 @@ async function executeOpenAction(action: string, uri: vscode.Uri): Promise<void>
                 await vscode.commands.executeCommand('revealFileInOS', uri);
                 break;
             default:
-                vscode.window.showErrorMessage(`未知的打开方式: ${action}`);
+                vscode.window.showErrorMessage(`Unknown open method: ${action}`);
         }
     } catch (error) {
-        vscode.window.showErrorMessage(`打开文件失败: ${error}`);
+        vscode.window.showErrorMessage(`Failed to open file: ${error}`);
     }
 }
 
-/** 创建角色文件 (.ojson5) */
+/** Create role file (.ojson5) */
 async function createRoleFile(dir: string): Promise<string | undefined> {
-    const name = await vscode.window.showInputBox({ 
-        prompt: '输入角色文件名称',
-        placeHolder: '例如: main-characters'
+    const name = await vscode.window.showInputBox({
+        prompt: 'Enter role filename',
+        placeHolder: 'e.g.: main-characters'
     });
     if (!name) return;
 
     const fileName = name.endsWith('.ojson5') ? name : `${name}.ojson5`;
     const filePath = path.join(dir, fileName);
-    
+
     if (fs.existsSync(filePath)) {
-        vscode.window.showErrorMessage(`文件 ${fileName} 已存在`);
+        vscode.window.showErrorMessage(`File ${fileName} already exists`);
         return;
     }
 
-    // 生成角色文件初始内容
+    // Generate initial content for role file
     const initialContent = generateRoleFileTemplate();
-    
+
     fs.writeFileSync(filePath, initialContent, 'utf8');
-    
-    // 自动打开新文件
+
+    // Auto-open new file
     try {
         const doc = await vscode.workspace.openTextDocument(filePath);
         await vscode.window.showTextDocument(doc, { preview: false });
     } catch (err) {
-        console.warn('自动打开新文件失败: ', err);
+        console.warn('Failed to auto-open new file: ', err);
     }
-    
-    vscode.window.showInformationMessage(`角色文件 ${fileName} 创建成功`);
+
+    vscode.window.showInformationMessage(`Role file ${fileName} created successfully`);
     return filePath;
 }
-
-/** 创建关系文件 (.rjson5) */
+/** Create relationship file (.rjson5) */
 async function createRelationshipFile(dir: string): Promise<string | undefined> {
-    const name = await vscode.window.showInputBox({ 
-        prompt: '输入关系文件名称',
-        placeHolder: '例如: character-relationships'
+    const name = await vscode.window.showInputBox({
+        prompt: 'Enter relationship filename',
+        placeHolder: 'e.g.: character-relationships'
     });
     if (!name) return;
 
     const fileName = name.endsWith('.rjson5') ? name : `${name}.rjson5`;
     const filePath = path.join(dir, fileName);
-    
+
     if (fs.existsSync(filePath)) {
-        vscode.window.showErrorMessage(`文件 ${fileName} 已存在`);
+        vscode.window.showErrorMessage(`File ${fileName} already exists`);
         return;
     }
 
-    // 生成关系文件初始内容
+    // Generate initial content for relationship file
     const initialContent = generateRelationshipFileTemplate();
-    
+
     fs.writeFileSync(filePath, initialContent, 'utf8');
-    
-    // 自动打开新文件
+
+    // Auto-open new file
     try {
         const doc = await vscode.workspace.openTextDocument(filePath);
         await vscode.window.showTextDocument(doc, { preview: false });
     } catch (err) {
-        console.warn('自动打开新文件失败: ', err);
+        console.warn('Failed to auto-open new file: ', err);
     }
-    
-    vscode.window.showInformationMessage(`关系文件 ${fileName} 创建成功`);
+
+    vscode.window.showInformationMessage(`Relationship file ${fileName} created successfully`);
     return filePath;
 }
-
-/** 生成角色文件模板 */
+/** Generate role file template */
 function generateRoleFileTemplate(): string {
     const id = generateUUIDv7();
     return `[
-    // === 示例角色（可删除或修改）===
+    // === Example Role (can be deleted or modified) ===
     {
         uuid: "${id}",
-        name: "示例角色",
-        type: "主角",
-        affiliation: "示例阵营",
-        aliases: ["示例"],
+        name: "Example Role",
+        type: "Protagonist",
+        affiliation: "Example Affiliation",
+        aliases: ["Example"],
         color: "#FFA500",
-        description: "这是一个示例角色，用于说明角色文件格式。",
+        description: "This is an example role to illustrate the role file format.",
         age: 25,
-        gender: "未知",
-        occupation: "示例职业"
+        gender: "Unknown",
+        occupation: "Example Occupation"
     }
 ]`;
 }
 
-/** 生成关系文件模板 */
+/** Generate relationship file template */
 function generateRelationshipFileTemplate(): string {
     const src = generateUUIDv7();
     const tgt = generateUUIDv7();
     return `{
-    // === 角色关系配置文件 ===
+    // === Character Relationship Configuration File ===
     "relationships": [
-        // 示例关系（可删除或修改）
+        // Example relationship (can be deleted or modified)
         {
             "sourceRoleUuid": "${src}",
-            "targetRoleUuid": "${tgt}", 
-            "relationshipType": "朋友",
-            "description": "从小一起长大的好朋友",
+            "targetRoleUuid": "${tgt}",
+            "relationshipType": "Friend",
+            "description": "Good friends who grew up together",
             "strength": 8,
             "isPublic": true,
-            "tags": ["友情", "童年"],
+            "tags": ["Friendship", "Childhood"],
             "metadata": {
                 "startChapter": 1,
-                "developmentStage": "稳定期"
+                "developmentStage": "Stable"
             }
         }
     ]
 }`;
 }
 
-/** 创建时间线文件 (.tjson5) */
+/** Create timeline file (.tjson5) */
 async function createTimelineFile(dir: string): Promise<string | undefined> {
-    const name = await vscode.window.showInputBox({ 
-        prompt: '输入时间线文件名称',
-        placeHolder: '例如: story-timeline'
+    const name = await vscode.window.showInputBox({
+        prompt: 'Enter timeline filename',
+        placeHolder: 'e.g.: story-timeline'
     });
     if (!name) return;
 
     const fileName = name.endsWith('.tjson5') ? name : `${name}.tjson5`;
     const filePath = path.join(dir, fileName);
-    
+
     if (fs.existsSync(filePath)) {
-        vscode.window.showErrorMessage(`文件 ${fileName} 已存在`);
+        vscode.window.showErrorMessage(`File ${fileName} already exists`);
         return;
     }
 
-    // 生成时间线文件初始内容
+    // Generate initial content for timeline file
     const initialContent = generateTimelineFileTemplate();
-    
+
     fs.writeFileSync(filePath, initialContent, 'utf8');
-    
-    // 自动打开新文件
+
+    // Auto-open new file
     try {
         const doc = await vscode.workspace.openTextDocument(filePath);
         await vscode.window.showTextDocument(doc, { preview: false });
     } catch (err) {
-        console.warn('自动打开新文件失败: ', err);
+        console.warn('Failed to auto-open new file: ', err);
     }
-    
-    vscode.window.showInformationMessage(`时间线文件 ${fileName} 创建成功`);
+
+    vscode.window.showInformationMessage(`Timeline file ${fileName} created successfully`);
     return filePath;
 }
-
-/** 生成时间线文件模板 */
+/** Generate timeline file template */
 function generateTimelineFileTemplate(): string {
     return `{
-    // === 时间线配置文件 ===
+    // === Timeline Configuration File ===
     "events": [],
     "connections": []
 }`;
 }
 
-// 显示引用维护面板
+// Show reference maintenance panel
 async function showReferenceMaintenancePanel(workspaceRoot: string) {
     try {
-        // 获取角色和引用统计信息
+        // Get role and reference statistics
         const stats = await getReferenceStats(workspaceRoot);
 
-        // 创建快速选择面板
+        // Create quick pick panel
         const options: vscode.QuickPickItem[] = [
             {
-                label: '$(database) 清理数据库中的绝对路径',
-                description: '清理角色文件中的绝对路径，避免路径依赖问题',
-                detail: '扫描所有角色文件，将绝对路径转换为相对路径'
+                label: '$(database) Clean absolute paths in database',
+                description: 'Clean absolute paths in role files to avoid path dependency issues',
+                detail: 'Scan all role files and convert absolute paths to relative paths'
             },
             {
-                label: '$(refresh) 重建角色引用索引',
-                description: '重新分析并建立角色之间的引用关系',
-                detail: '扫描角色文件，更新引用关系数据库'
+                label: '$(refresh) Rebuild role reference index',
+                description: 'Re-analyze and establish reference relationships between roles',
+                detail: 'Scan role files and update the reference relationship database'
             },
             {
-                label: '$(graph) 打开角色引用热力图',
-                description: '可视化查看角色之间的引用关系强度',
-                detail: '在图表中显示角色引用的热力分布'
+                label: '$(graph) Open role reference heatmap',
+                description: 'Visually view the strength of reference relationships between roles',
+                detail: 'Display the heat distribution of role references in a chart'
             }
         ];
 
         const selected = await vscode.window.showQuickPick(options, {
-            placeHolder: `当前统计：${stats.roleCount} 个角色，${stats.referenceCount} 个引用`,
-            title: '引用维护操作'
+            placeHolder: `Current Stats: ${stats.roleCount} roles, ${stats.referenceCount} references`,
+            title: 'Reference Maintenance Operations'
         });
 
         if (selected) {
             await executeReferenceMaintenanceAction(selected.label, workspaceRoot);
         }
     } catch (error) {
-        vscode.window.showErrorMessage(`显示引用维护面板失败: ${error}`);
+        vscode.window.showErrorMessage(`Failed to show reference maintenance panel: ${error}`);
     }
 }
 
-// 获取角色和引用统计信息
+// Get role and reference status information
 async function getReferenceStats(workspaceRoot: string): Promise<{ roleCount: number; referenceCount: number }> {
     try {
-        // 从全局关系管理器获取角色数量
+        // Get role count from global relationship manager
         const roleCount = globalRelationshipManager.getAllRoles().size;
 
-        // 执行命令获取角色引用数据统计
+        // Execute command to get role reference data statistics
         const roleReferenceData = await vscode.commands.executeCommand<any>('AndreaNovelHelper.circlePacking.getRoleReferenceData');
         let referenceCount = 0;
 
@@ -1319,47 +1307,47 @@ async function getReferenceStats(workspaceRoot: string): Promise<{ roleCount: nu
 
         return { roleCount, referenceCount };
     } catch (error) {
-        console.error('获取引用统计失败:', error);
-        // 如果获取引用统计失败，至少返回角色数量
+        console.error('Failed to get reference stats:', error);
+        // If getting reference stats fails, at least return role count
         try {
             const roleCount = globalRelationshipManager.getAllRoles().size;
             return { roleCount, referenceCount: 0 };
         } catch (roleError) {
-            console.error('获取角色数量也失败:', roleError);
+            console.error('Failed to get role count as well:', roleError);
             return { roleCount: 0, referenceCount: 0 };
         }
     }
 }
 
-// 执行引用维护操作
+// Execute reference maintenance action
 async function executeReferenceMaintenanceAction(actionLabel: string, workspaceRoot: string): Promise<void> {
     try {
         await vscode.window.withProgress({
             location: vscode.ProgressLocation.Notification,
-            title: '执行引用维护操作',
+            title: 'Executing reference maintenance operation',
             cancellable: true
         }, async (progress, token) => {
-            progress.report({ increment: 0, message: `正在执行: ${actionLabel}` });
+            progress.report({ increment: 0, message: `Executing: ${actionLabel}` });
 
-            if (actionLabel.includes('清理数据库中的绝对路径')) {
-                progress.report({ increment: 20, message: '清理绝对路径...' });
+            if (actionLabel.includes('Clean absolute paths in database')) {
+                progress.report({ increment: 20, message: 'Cleaning absolute paths...' });
                 await vscode.commands.executeCommand('AndreaNovelHelper.cleanAbsolutePaths');
-                progress.report({ increment: 80, message: '绝对路径清理完成' });
-            } else if (actionLabel.includes('重建角色引用索引')) {
-                progress.report({ increment: 20, message: '重建引用索引...' });
+                progress.report({ increment: 80, message: 'Absolute path cleaning complete' });
+            } else if (actionLabel.includes('Rebuild role reference index')) {
+                progress.report({ increment: 20, message: 'Rebuilding reference index...' });
                 await vscode.commands.executeCommand('AndreaNovelHelper.rebuildRoleIndex');
-                progress.report({ increment: 80, message: '引用索引重建完成' });
-            } else if (actionLabel.includes('打开角色引用热力图')) {
-                progress.report({ increment: 20, message: '准备热力图数据...' });
+                progress.report({ increment: 80, message: 'Reference index rebuild complete' });
+            } else if (actionLabel.includes('Open role reference heatmap')) {
+                progress.report({ increment: 20, message: 'Preparing heatmap data...' });
                 await vscode.commands.executeCommand('AndreaNovelHelper.openRoleHeatmap');
-                progress.report({ increment: 80, message: '热力图已打开' });
+                progress.report({ increment: 80, message: 'Heatmap opened' });
             }
 
-            progress.report({ increment: 100, message: '操作完成' });
+            progress.report({ increment: 100, message: 'Operation complete' });
         });
 
-        vscode.window.showInformationMessage(`引用维护操作完成: ${actionLabel}`);
+        vscode.window.showInformationMessage(`Reference maintenance operation complete: ${actionLabel}`);
     } catch (error) {
-        vscode.window.showErrorMessage(`执行引用维护操作失败: ${error}`);
+        vscode.window.showErrorMessage(`Failed to execute reference maintenance operation: ${error}`);
     }
 }

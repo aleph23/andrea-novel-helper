@@ -105,42 +105,41 @@ import { registerFileTrackingMaintenance } from './commands/fileTrackingMaintena
 import { registerSettingsView } from './Provider/view/settingView'
 import { registerEditorSettingsPage } from './Provider/editor/editorSettingsPageProvider'
 
-// 避免重复注册相同命令
+// Avoid duplicate registration of the same command
 let gitCommandRegistered = false;
 
-// 全局变量存储lint系统实例
+// Global variable to store lint system instance
 let projectConfigLinter: ProjectConfigLinter | undefined;
 let projectConfigDecorator: ProjectConfigDecorator | undefined;
 
-// 智能标签组锁定管理器
+// Smart tab group lock manager
 let smartTabGroupLockManager: SmartTabGroupLockManager | undefined;
 let smartTabGroupLockStatusBar: SmartTabGroupLockStatusBar | undefined;
 
-// 自动滚动提供器
+// Auto-scroll provider
 let autoScrollProvider: AutoScrollProvider | undefined;
-
 
 export let dir_outline_url = 'andrea-outline://outline/outline_dir.md';
 export let file_outline_url = 'andrea-outline://outline/outline_file.md';
 
-// 全局角色列表
+// Global role list
 export let roles: Role[] = [];
-// 敏感词库源文件集合（包含 json5 / md / txt 自定义命名）
+// Collection of sensitive word library source files (contains json5 / md / txt custom names)
 export const sensitiveSourceFiles = new Set<string>();
 
-// 存储当前文档中每个角色出现的范围和对应角色
+// Stores the appearance range and corresponding role for each role in the current document
 export let hoverRanges: { range: vscode.Range; role: Role }[] = [];
 
 export function setHoverRanges(ranges: { range: vscode.Range; role: Role }[]) {
     hoverRanges = ranges;
 }
 
-// editor 装饰类型存储
+// editor decoration type storage
 export let decorationTypes: Map<string, vscode.TextEditorDecorationType> =
     new Map();
 
 export function cleanRoles() {
-    // 改为就地清空，确保引用在异步增量加载过程中保持
+    // Changed to clear in-place to ensure references are maintained during asynchronous incremental loading
     roles.length = 0;
 }
 
@@ -172,8 +171,8 @@ export async function activate(context: vscode.ExtensionContext) {
         vscode.commands.registerCommand('andrea.refreshMaioStatus', async () => {
             const available = refreshMaioAvailability();
             const msg = available
-                ? '已检测到 Markdown All in One（MAIO），智能回车将优先转发给 MAIO。'
-                : '未检测到 Markdown All in One（MAIO），将回退至 VS Code 原生回车。';
+                ? 'Markdown All in One (MAIO) detected, smart enter will prioritize forwarding to MAIO.'
+                : 'Markdown All in One (MAIO) not detected, falling back to VS Code native enter.';
             vscode.window.showInformationMessage(msg);
         })
     );
@@ -181,12 +180,12 @@ export async function activate(context: vscode.ExtensionContext) {
         const next = refreshMaioAvailability();
         if (next !== maioAvailable) {
             maioAvailable = next;
-            console.log(`[ANH] 检测到 Markdown All in One 状态变更：${next ? '已安装/启用' : '未安装或已禁用'}。`);
+            console.log(`[ANH] Markdown All in One status changed: ${next ? 'Installed/Enabled' : 'Not installed or disabled'}.`);
         }
     });
     context.subscriptions.push(maioExtWatcher);
 
-    // 当使用 VSCode 托管的禁用系统时，跳过内部禁用检查
+    // Skip internal disable check when using VSCode-managed disabling system
     if (!useVsCodeManagedDisabling) {
         const wsDisabledInspect = cfg1.inspect<boolean>('workspaceDisabled');
         let wsDisabled = wsDisabledInspect?.workspaceFolderValue;
@@ -197,67 +196,67 @@ export async function activate(context: vscode.ExtensionContext) {
             wsDisabled = wsDisabledInspect?.globalValue;
         }
 
-        // 确保启用/禁用命令始终可用（即使后续提前返回）
+        // Ensure enable/disable commands are always available (even if returning early later)
         context.subscriptions.push(
             vscode.commands.registerCommand('AndreaNovelHelper.disableWorkspace', async () => {
                 await vscode.workspace.getConfiguration('AndreaNovelHelper').update('workspaceDisabled', true, vscode.ConfigurationTarget.Workspace);
                 await vscode.commands.executeCommand('setContext', 'andrea.anh.enabled', false);
-                vscode.window.showInformationMessage('已禁用小说助手（本工作区），重新加载窗口后生效。');
+                vscode.window.showInformationMessage('Novel Helper disabled (current workspace), effective after reloading the window.');
             }),
             vscode.commands.registerCommand('AndreaNovelHelper.enableWorkspace', async () => {
                 await vscode.workspace.getConfiguration('AndreaNovelHelper').update('workspaceDisabled', false, vscode.ConfigurationTarget.Workspace);
                 await vscode.commands.executeCommand('setContext', 'andrea.anh.enabled', true);
-                vscode.window.showInformationMessage('已启用小说助手（本工作区），重新加载窗口后生效。');
+                vscode.window.showInformationMessage('Novel Helper enabled (current workspace), effective after reloading the window.');
             })
         );
 
         if (wsDisabled === undefined) {
-        // 仅在工作区未设置时弹窗
+        // Only show popup when workspace is not set
         const pick = await vscode.window.showInformationMessage(
-            '是否在当前工作区启用 Andrea Novel Helper？（可随时在设置或命令面板切换）',
+            'Enable Andrea Novel Helper in the current workspace? (Can be toggled at any time in settings or command palette)',
             { modal: false, },
-            '启用本工作区', '禁用本工作区'
+            'Enable this workspace', 'Disable this workspace'
         );
-        if (pick === '禁用本工作区') {
+        if (pick === 'Disable this workspace') {
             await cfg1.update('workspaceDisabled', true, vscode.ConfigurationTarget.Workspace);
             await vscode.commands.executeCommand('setContext', 'andrea.anh.enabled', false);
-            vscode.window.showInformationMessage('已禁用小说助手（本工作区），重新加载窗口后生效。');
+            vscode.window.showInformationMessage('Novel Helper disabled (current workspace), effective after reloading the window.');
             return;
         } else {
-            // 默认或选择“启用”都视为启用
+            // Default or selecting "Enable" are both considered enabled
             await cfg1.update('workspaceDisabled', false, vscode.ConfigurationTarget.Workspace);
             await vscode.commands.executeCommand('setContext', 'andrea.anh.enabled', true);
         }
     } else if (wsDisabled) {
-        console.log('[ANH] workspaceDisabled=true 跳过激活主体');
+        console.log('[ANH] workspaceDisabled=true skipping active body');
         await vscode.commands.executeCommand('setContext', 'andrea.anh.enabled', false);
 
-        // 工作区禁用时，注册削弱版智能回车（转发给 Maio 或原生回车）
+        // Register weakened smart enter when workspace is disabled (forward to Maio or native enter)
         context.subscriptions.push(
             vscode.commands.registerCommand('andrea.smartEnter', forwardEnterToMaioOrNative)
         );
 
-        // 注册禁用状态下的快速设置命令
+        // Register quick settings command in disabled state
         context.subscriptions.push(
             vscode.commands.registerCommand('andrea.quickSettings', async () => {
                 const choice = await vscode.window.showInformationMessage(
-                    '小说助手已在此工作区禁用。要启用设置功能，请先启用扩展。',
-                    '启用扩展'
+                    'Novel Helper is disabled in this workspace. To enable settings features, please enable the extension first.',
+                    'Enable Extension'
                 );
-                if (choice === '启用扩展') {
+                if (choice === 'Enable Extension') {
                     await vscode.commands.executeCommand('AndreaNovelHelper.enableWorkspace');
                 }
             })
         );
 
-        // 命令现在在 registerEditorSettingsPage 中注册
+        // Commands are now registered in registerEditorSettingsPage
 
         return;
     }
     }
 
     await vscode.commands.executeCommand('setContext', 'andrea.anh.enabled', true);
-    // 输出通道用于调试激活阶段错误/栈
+    // Output channel used for debugging activation phase errors/stacks
     const logChannel = vscode.window.createOutputChannel('Andrea Novel Helper');
     setWordCounterContext(context);
     setAsyncRoleMatcherContext(context);
@@ -320,7 +319,7 @@ export async function activate(context: vscode.ExtensionContext) {
     const outlineRel = cfg1.get<string>('outlinePath', 'novel-helper/outline');
     const ws = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
 
-    const uiLang = vscode.env.language;  // 当前 UI 语言代码
+    const uiLang = vscode.env.language;  // Current UI language code
 
     if (uiLang.startsWith('zh')) {
         dir_outline_url = 'andrea-outline://outline/目录大纲.md';
@@ -331,54 +330,54 @@ export async function activate(context: vscode.ExtensionContext) {
         dir_outline_url = 'andrea-outline://outline/outline_dir.md';
         file_outline_url = 'andrea-outline://outline/outline_file.md';
     }
-    //TODO工作区里的多个文件夹兼容没做(要命)
+    //TODO: Compatibility for multiple folders in workspace not implemented (critical)
     if (!ws) {
-        // 没有工作区时，询问是否从WebDAV还原
+        // When there's no workspace, ask whether to restore project from WebDAV
         const choice = await vscode.window.showInformationMessage(
-            '检测到没有打开的工作区。是否要从WebDAV还原项目？',
-            '是',
-            '否'
+            'No workspace detected. Do you want to restore the project from WebDAV?',
+            'Yes',
+            'No'
         );
-        if (choice === '是') {
+        if (choice === 'Yes') {
             await vscode.commands.executeCommand('andrea-novel-helper.webdav.restore');
         }
         return;
     }
     const wsFolders = vscode.workspace.workspaceFolders;
-    // 兼容后续旧代码引用
+    // Compatibility for subsequent legacy code references
     const folders1 = wsFolders;
     if (!wsFolders?.length) {
-        vscode.window.showErrorMessage('请先打开一个工作区');
+        vscode.window.showErrorMessage('Please open a workspace first');
         return;
     }
     const wsRoot = wsFolders[0].uri.fsPath;
-    // 提前注册 Git 向导命令（即使后续激活流程出错也可用）
+    // Register Git wizard commands in advance (available even if subsequent activation fails)
     if (!gitCommandRegistered) {
-        try { registerGitConfigCommand(context); gitCommandRegistered = true; log('Git 配置命令已注册'); } catch (e) { log('注册 Git 配置命令失败', e); }
-    } else { log('Git 配置命令已存在，跳过注册'); }
-    // 注册测试下载链接命令
-    try { registerGitDownloadTestCommand(context); log('Git 下载测试命令已注册'); } catch (e) { log('注册 Git 下载测试命令失败', e); }
-    try { registerGitSimulateNoGitCommand(context); log('Git 未安装模拟命令已注册'); } catch (e) { log('注册 Git 未安装模拟命令失败', e); }
-    try { registerSetupWizardCommands(context); log('配置向导命令已注册'); } catch (e) { log('注册 配置向导命令 失败', e); }
-    try { registerProjectInitWizard(context); log('项目初始化向导命令已注册'); } catch (e) { log('注册 项目初始化向导命令 失败', e); }
-    // 将后续复杂初始化包裹在 try/catch 内，避免单点异常导致整个扩展未激活（从而命令缺失）
+        try { registerGitConfigCommand(context); gitCommandRegistered = true; log('Git configuration commands registered'); } catch (e) { log('Failed to register Git configuration commands', e); }
+    } else { log('Git configuration commands already exist, skipping registration'); }
+    // Register test download link command
+    try { registerGitDownloadTestCommand(context); log('Git download test command registered'); } catch (e) { log('Failed to register Git download test command', e); }
+    try { registerGitSimulateNoGitCommand(context); log('Git not installed simulation command registered'); } catch (e) { log('Failed to register Git not installed simulation command', e); }
+    try { registerSetupWizardCommands(context); log('Setup wizard command registered'); } catch (e) { log('Failed to register Setup wizard command', e); }
+    try { registerProjectInitWizard(context); log('Project initialization wizard command registered'); } catch (e) { log('Failed to register Project initialization wizard command', e); }
+    // Enclose subsequent complex initialization in try/catch to avoid single point of failure from causing the entire extension to not activate (missing commands)
     try {
-        log('开始执行主初始化');
-        // 统一由独立模块检测并可提示初始化
+        log('Starting main initialization');
+        // Detection and prompt for initialization by independent module
         maybePromptProjectInit();
-        
-        // 检查并创建项目配置文件
+
+        // Check and create project configuration file
         const projectConfigManager = new ProjectConfigManager(ws);
         if (!projectConfigManager.exists()) {
-            // 如果配置文件不存在，可以选择创建默认配置
-            // 这里暂时不自动创建，让用户通过命令手动创建
+            // If configuration file doesn't exist, can choose to create default configuration
+            // Currently not creating automatically, let users create manually through command
         }
-        
-        // 初始化lint系统
+
+        // Initialize lint system
         projectConfigLinter = new ProjectConfigLinter(context);
         projectConfigDecorator = new ProjectConfigDecorator(context, projectConfigLinter);
-        
-        // 注册补全提供器
+
+        // Register completion provider
         const completionProvider = new ProjectConfigCompletionProvider();
         context.subscriptions.push(
             vscode.languages.registerCompletionItemProvider(
@@ -389,17 +388,17 @@ export async function activate(context: vscode.ExtensionContext) {
         // outlineFS = new OutlineFSProvider(path.join(wsRoot, outlineRel));
         outlineFS = new MemoryOutlineFSProvider(path.join(wsRoot, outlineRel));
         if (!outlineFS) {
-            vscode.window.showErrorMessage('无法初始化大纲文件系统提供器');
-            log('outlineFS 初始化失败: outlineFS 为空');
+            vscode.window.showErrorMessage('Unable to initialize outline file system provider');
+            log('outlineFS initialization failed: outlineFS is null');
             return;
         }
 
-        // 注册 andrea-outline:// 文件系统提供器
+        // Register andrea-outline:// file system provider
         context.subscriptions.push(
             vscode.workspace.registerFileSystemProvider('andrea-outline', outlineFS, { isReadonly: false })
         );
 
-        // 注册刷新命令
+        // Register refresh commands
         context.subscriptions.push(
             vscode.commands.registerCommand('AndreaNovelHelper.refreshOutlineDir', () => {
                 if (!outlineFS) { return; }
@@ -411,34 +410,34 @@ export async function activate(context: vscode.ExtensionContext) {
             })
         );
 
-        // 初始化 Typst 内存文件系统提供器
+        // Initialize Typst memory file system provider
         typstFS = new TypstMemoryProvider();
         if (!typstFS) {
-            vscode.window.showErrorMessage('无法初始化Typst文件系统提供器');
-            log('typstFS 初始化失败: typstFS 为空');
+            vscode.window.showErrorMessage('Unable to initialize Typst file system provider');
+            log('typstFS initialization failed: typstFS is null');
             return;
         }
 
-        // 将typstFS引用设置到exportService中，供mapTypstToMemory使用
+        // Set typstFS reference to exportService for mapTypstToMemory
         setTypstFS(typstFS);
 
-        // 注册 andrea-typst:// 文件系统提供器
+        // Register andrea-typst:// file system provider
         context.subscriptions.push(
             vscode.workspace.registerFileSystemProvider('andrea-typst', typstFS, { isReadonly: false })
         );
 
-        // 初始化Typst预览状态栏
+        // Initialize Typst preview status bar
         const typstPreviewStatusBar = new TypstPreviewStatusBar();
         typstPreviewStatusBar.activate(context);
         setTypstPreviewStatusBar(typstPreviewStatusBar);
 
-        // 注册Typst预览相关命令
+        // Register Typst preview related commands
         registerTypstPreviewCommands(context, typstFS, log);
 
-        // 注册注入按键配置命令
+        // Register inject key configuration command
         registerEnsureEnterOverridesCommand(context);
 
-        // 注册“打开双大纲”命令
+        // Register "Open Double Outline" command
         context.subscriptions.push(
             vscode.commands.registerCommand(
                 'AndreaNovelHelper.openDoubleOutline',
@@ -466,7 +465,7 @@ export async function activate(context: vscode.ExtensionContext) {
         registerTimelineEditor(context);
         registerRelationshipCommands(context);
 
-        // 注册原生模块加载检查（macOS 安全策略处理）
+        // Register native module loading check (macOS security policy handling)
         registerNativeModuleCheckup(context);
 
         registerAutoPairs(context);
@@ -475,22 +474,22 @@ export async function activate(context: vscode.ExtensionContext) {
         registerFormatWithBlanks(context);
 
         const { refresh } = registerLayoutStatusBar(context);
-        
-        // 注册快速设置（此时主扩展已激活）
+
+        // Register quick settings (main extension is now active)
         registerQuickSettings(context, refresh);
-        
-        // 注册typo快速设置
+
+        // Register typo quick settings
         registerTypoQuickSettings(context);
-        
+
         registerFontManager(context, refresh);
         const previewManager: PreviewManager = registerPreviewPane(context);
-        (globalThis as any).__anhPreviewManager = previewManager; // 调试/备用
-        _previewManager = previewManager; // 模块级保存
+        (globalThis as any).__anhPreviewManager = previewManager; // Debug/Backup
+        _previewManager = previewManager; // Module level save
         registerTypstExport(context)
         registerExplorerTypstExport(context)
         try { templateRegistry.init(context) } catch {}
         context.subscriptions.push(vscode.commands.registerCommand('andrea.typst.refreshTemplates', () => { try { (templateRegistry as any).scan?.() } catch {} }))
-        // 批注专用面板与装饰
+        // Annotation specialized panel and decorations
         let commentsController: any;
         try { commentsController = registerCommentsFeature(context); } catch (e) { console.warn('[ANH] registerCommentsFeature failed', e); }
         if (commentsController) {
@@ -501,7 +500,7 @@ export async function activate(context: vscode.ExtensionContext) {
             }
         }
 
-        // 启动完成后，若非惰性模式或已有大纲编辑器可见，再做一次初始刷新
+        // After startup, if not in lazy mode or an outline editor is already visible, perform an initial refresh
         setTimeout(() => {
             const cfgLazyBoot = vscode.workspace.getConfiguration('AndreaNovelHelper');
             const lazyMode = cfgLazyBoot.get<boolean>('outline.lazyMode', true);
@@ -515,7 +514,7 @@ export async function activate(context: vscode.ExtensionContext) {
                     !doc.uri.fsPath.endsWith('_outline.md')
                 ) {
                     refreshOpenOutlines();
-                    break; // 找到一个就行了，退出循环
+                    break; // Found one, exit loop
                 }
             }
         }, 200);
@@ -524,14 +523,14 @@ export async function activate(context: vscode.ExtensionContext) {
 
         context.subscriptions.push(
             vscode.window.onDidChangeActiveTextEditor(editor => {
-                // editor === undefined 时肯定不是我们关心的内容文件，直接跳过
+                // editor === undefined means it's definitely not a content file we care about, skip directly
                 if (!editor) {
                     return;
                 }
 
                 const isContentFile = isContentEditor(editor);
 
-                // 只有在 “上一个也是内容文件” → “这次也是内容文件” 时，才刷新
+                // Only refresh if "previous was a content file" → "this is also a content file"
                 if (lastWasContentFile && isContentFile) {
                     const cfgLazyEvt = vscode.workspace.getConfiguration('AndreaNovelHelper');
                     const lazyMode = cfgLazyEvt.get<boolean>('outline.lazyMode', true);
@@ -541,12 +540,12 @@ export async function activate(context: vscode.ExtensionContext) {
                     }
                 }
 
-                // 不管有没有触发，都更新状态给下次用
+                // Regardless of whether it was triggered, update status for next use
                 lastWasContentFile = isContentFile;
             }),
 
             vscode.workspace.onDidSaveTextDocument(doc => {
-                // 保存时，只要是普通文件就刷新
+                // When saving, refresh as long as it's a normal file
                 if (doc.uri.scheme === 'file'
                     && ['markdown', 'plaintext'].includes(doc.languageId)
                     && !doc.uri.fsPath.endsWith('_outline.md')) {
@@ -561,7 +560,7 @@ export async function activate(context: vscode.ExtensionContext) {
         );
 
 
-        /** 判断这个 editor 是不是“真实的内容文件” */
+        /** Determine if this editor is a "real content file" */
         function isContentEditor(editor?: vscode.TextEditor): boolean {
             if (!editor) return false;
             const doc = editor.document;
@@ -572,8 +571,8 @@ export async function activate(context: vscode.ExtensionContext) {
             );
         }
 
-        // 轮询相关状态
-        const pollingInterval = 1000; // 毫秒
+        // Polling related status
+        const pollingInterval = 1000; // ms
 
         const handle = setInterval(() => {
 
@@ -595,7 +594,7 @@ export async function activate(context: vscode.ExtensionContext) {
             // console.log('lastActiveUri:', outline_2raw_file_dir, ' current:', now_fsPath);
             if (now_fsPath !== outline_2raw_file_dir) {
 
-                // 如果新激活的是“内容文件”，就刷新
+                // If newly activated is a "content file", refresh
                 if (
                     editor.document.uri.scheme === 'file' &&
                     (editor.document.languageId === 'markdown' ||
@@ -625,43 +624,43 @@ export async function activate(context: vscode.ExtensionContext) {
         registerSettingsView(context);
         registerEditorSettingsPage(context);
 
-        // 初始化 AhoCorasick 管理器
+        // Initialize AhoCorasick manager
         initAhoCorasickManager(context);
 
-        // 注册缺省角色库缺失提示（避免与项目初始化向导重复）
+        // Register default role library missing prompt (avoid duplication with project initialization wizard)
         registerMissingRolesBootstrap(context);
 
-        // 注册名字生成功能
+        // Register name generation feature
         registerNameGeneratorCommands(context);
 
-        // 角色文件监听：已在 packageManagerView 中实现更全面的 watcher（含目录/文件/保存逻辑与 UI 刷新），
-        // 这里移除原简化 watcher，避免重复触发 loadRoles / _onDidChangeRoles 造成双重扫描与事件抖动。
-        // 若未来需要独立于包管理器的精简模式，可在设置中加开关再恢复。
+        // Role file monitoring: a more comprehensive watcher has been implemented in packageManagerView (including directory/file/save logic and UI refresh),
+        // remove the original simplified watcher here to avoid duplicate triggers of loadRoles / _onDidChangeRoles causing double scans and event jitter.
+        // If a streamlined mode independent of package manager is needed in the future, it can be restored with a setting toggle.
 
-        // 首次激活：强制全量刷新（清空缓存）再做异步批次扫描，避免潜在遗留缓存/过滤导致的初次缺失
-        loadRoles(true); // 不阻塞激活；内部仍按批次异步触发 _onDidChangeRoles / 完成事件
+        // First activation: force full refresh (clear cache) then do asynchronous batch scan, avoid potential初次缺失 caused by legacy cache/filtering
+        loadRoles(true); // Don't block activation; internal batches still trigger _onDidChangeRoles / completion event asynchronously
         initAutomaton();
 
-        // 防抖更新
+        // Debounced update
         let timer: ReturnType<typeof setTimeout> | undefined;
         const scheduleUpdate = () => {
             if (timer) clearTimeout(timer);
             timer = setTimeout(() => updateDecorations(), 200);
         };
 
-        // 角色库变化后：去抖重建自动机 + 刷新装饰（Hover 已在自身模块监听 onDidChangeRoles，无需额外处理；Def 依赖 hoverRangesMap 也会间接更新）
+        // After role library changes: debounced automaton rebuild + refresh decorations (Hover already watches onDidChangeRoles, no extra handling needed; Def indirectly updates through hoverRangesMap)
         let acRebuildTimer: ReturnType<typeof setTimeout> | undefined;
         const onRolesChanged = onDidChangeRoles(() => {
             if (acRebuildTimer) clearTimeout(acRebuildTimer);
             acRebuildTimer = setTimeout(() => {
                 try {
-                    initAutomaton(); // 重建 AC 自动机（包含别名）
+                    initAutomaton(); // Rebuild AC automaton (includes aliases)
                 } catch (e) { console.warn('[ANH] initAutomaton after roles change failed', e); }
                 try { clearAllRoleMatchCache(); } catch {/* ignore */ }
 
-                // 重新加载jieba自定义词典
+                // Reload jieba custom dictionary
                 try {
-                    // 使用 eval 来绕过 ESLint 的 require 检查
+                    // Use eval to bypass ESLint require check
                     // eslint-disable-next-line no-eval
                     const segmenter = eval('require')('./utils/segmenter');
                     if (segmenter.reloadCustomDict) {
@@ -669,19 +668,19 @@ export async function activate(context: vscode.ExtensionContext) {
                     }
                 } catch (e) { console.warn('[ANH] reload jieba dict after roles change failed', e); }
 
-                scheduleUpdate(); // 触发装饰刷新
+                scheduleUpdate(); // Trigger decoration refresh
             }, 150);
         });
         context.subscriptions.push(onRolesChanged);
 
-        // 最终一次全量加载完成后：立即重建 & 立即刷新（不再二次防抖），确保拿到完整 roles 状态至少跑一次
+        // After final full load completion: rebuild immediately & refresh immediately (no more debouncing), ensuring complete roles state is run at least once
         const onRolesFinishedDisp = onDidFinishRoles(() => {
             try { initAutomaton(); } catch (e) { console.warn('[ANH] initAutomaton after roles FINISH failed', e); }
             try { clearAllRoleMatchCache(); } catch {/* ignore */ }
 
-            // 重新加载jieba自定义词典
+            // Reload jieba custom dictionary
             try {
-                // 使用 eval 来绕过 ESLint 的 require 检查
+                // Use eval to bypass ESLint require check
                 // eslint-disable-next-line no-eval
                 const segmenter = eval('require')('./utils/segmenter');
                 if (segmenter.reloadCustomDict) {
@@ -689,32 +688,32 @@ export async function activate(context: vscode.ExtensionContext) {
                 }
             } catch (e) { console.warn('[ANH] reload jieba dict after roles FINISH failed', e); }
 
-            // 直接调用而非 schedule，避免再等待 200ms
+            // Direct call instead of schedule to avoid waiting another 200ms
             updateDecorations();
-//todo 先注释掉，等测试稳定了再放开 自动加载角色调用索引
-            // // 角色加载完成后，自动构建角色引用索引
+//todo: commented out for now, wait until test is stable before re-enabling automatic role usage index loading
+            // // Automatic building of role reference index after role loading is complete
             // setTimeout(async () => {
             //     try {
-            //         console.log('[ANH] 角色加载完成，开始自动构建角色引用索引');
+            //         console.log('[ANH] Role loading complete, starting automatic building of role reference index');
             //         await rebuildRoleUsageIndex();
             //     } catch (e) {
-            //         console.warn('[ANH] 自动构建角色引用索引失败', e);
+            //         console.warn('[ANH] Automatic building of role reference index failed', e);
             //     }
-            // }, 500); // 延迟500ms，避免阻塞启动流程
+            // }, 500); // 500ms delay to avoid blocking startup process
         });
         context.subscriptions.push(onRolesFinishedDisp);
 
         context.subscriptions.push(
-            // 编辑器切换 / 文档变动 / 保存 文件触发
+            // Editor switch / Document change / Save file triggers
             vscode.window.onDidChangeActiveTextEditor(scheduleUpdate),
             vscode.workspace.onDidChangeTextDocument(scheduleUpdate),
             vscode.workspace.onDidSaveTextDocument(scheduleUpdate)
         );
 
-        // 首次执行
+        // First execution
         scheduleUpdate();
 
-        // 配置变更监听
+        // Configuration change monitoring
         context.subscriptions.push(
             vscode.workspace.onDidChangeConfiguration((e) => {
                 if (
@@ -728,7 +727,7 @@ export async function activate(context: vscode.ExtensionContext) {
             })
         );
 
-        // 注册命令
+        // Register commands
         context.subscriptions.push(
             vscode.commands.registerCommand(
                 'AndreaNovelHelper.addRoleFromSelection',
@@ -752,28 +751,28 @@ export async function activate(context: vscode.ExtensionContext) {
 
         registerLanguageFeatures(context);
 
-        // Markdown 工具条
+        // Markdown toolbar
         activateMarkdownToolbar(context);
 
 
-    // 确保 openWith 命令注册一次
+    // Ensure openWith command is registered once
     ensureRegisterOpenWith(context);
-    // 确保 andrea.openFileAt 命令注册一次，用于稳定的文件打开并定位
+    // Ensure andrea.openFileAt command is registered once, used for stable file opening and positioning
     ensureRegisterOpenFileAt(context);
     registerOpenRoleSource(context);
         // Typo feature (stateful, per-paragraph scanning + quick fixes)
         registerTypoFeature(context);
 
-        // 提前初始化全局文件追踪（供 WordCount/Comments 等功能写入/读取数据库）
-        // 注意：timeStats 也依赖该初始化，保持在其之前
+        // Early initialize global file tracking (for WordCount/Comments etc. to read/write database)
+        // Note: timeStats also depends on this initialization, keep it before that
         try { initializeGlobalFileTracking(context); } catch (e) { console.warn('[ANH] initializeGlobalFileTracking early failed', e); }
 
-        // Word Count 树视图
-        // 手动排序管理器
+        // Word Count tree view
+        // Manual sorting manager
         let orderManager: WordCountOrderManager | null = null;
         if (folders1 && folders1.length) {
             orderManager = new WordCountOrderManager(folders1[0].uri.fsPath);
-            // 应用用户配置
+            // Apply user configuration
             const cfg = vscode.workspace.getConfiguration();
             orderManager.setOptions({
                 step: cfg.get<number>('AndreaNovelHelper.wordCount.order.step', 10),
@@ -784,17 +783,17 @@ export async function activate(context: vscode.ExtensionContext) {
         const wordCountProvider = new WordCountProvider(context.workspaceState, orderManager || undefined);
         setWordCounterGitGuard(wordCountProvider.gitGuard);
 
-        // 创建 Circle Packing 数据提供者
+        // Create Circle Packing data provider
         const circlePackingDataProvider = createCirclePackingDataProvider(roles, wordCountProvider);
-        
-        // 注册 Circle Packing 数据获取命令（供 webview 调用）
+
+        // Register Circle Packing data retrieval command (for webview calls)
         context.subscriptions.push(
             vscode.commands.registerCommand('AndreaNovelHelper.circlePacking.getRoleReferenceData', async () => {
                 try {
                     const dataset = await circlePackingDataProvider.getRoleReferenceDataset();
                     return dataset;
                 } catch (error) {
-                    vscode.window.showErrorMessage(`获取角色引用数据失败: ${error}`);
+                    vscode.window.showErrorMessage(`Failed to get role reference data: ${error}`);
                     console.error('[CirclePacking] Failed to get role reference data:', error);
                     throw error;
                 }
@@ -804,7 +803,7 @@ export async function activate(context: vscode.ExtensionContext) {
                     const timeline = await circlePackingDataProvider.getFileTimelineData();
                     return timeline;
                 } catch (error) {
-                    vscode.window.showErrorMessage(`获取文件时间线数据失败: ${error}`);
+                    vscode.window.showErrorMessage(`Failed to get file timeline data: ${error}`);
                     console.error('[CirclePacking] Failed to get file timeline data:', error);
                     throw error;
                 }
@@ -814,7 +813,7 @@ export async function activate(context: vscode.ExtensionContext) {
                     const completeData = await circlePackingDataProvider.getCompleteDataset();
                     return completeData;
                 } catch (error) {
-                    vscode.window.showErrorMessage(`获取完整数据集失败: ${error}`);
+                    vscode.window.showErrorMessage(`Failed to get complete dataset: ${error}`);
                     console.error('[CirclePacking] Failed to get complete dataset:', error);
                     throw error;
                 }
@@ -828,20 +827,20 @@ export async function activate(context: vscode.ExtensionContext) {
                         language: 'json'
                     });
                     await vscode.window.showTextDocument(doc);
-                    vscode.window.showInformationMessage('数据已导出到新文档');
+                    vscode.window.showInformationMessage('Data exported to new document');
                 } catch (error) {
-                    vscode.window.showErrorMessage(`导出数据失败: ${error}`);
+                    vscode.window.showErrorMessage(`Failed to export data: ${error}`);
                     console.error('[CirclePacking] Failed to export data:', error);
                 }
             }),
-            // 调试命令：在控制台输出数据统计信息
+            // Debug command: output data statistics to console
             vscode.commands.registerCommand('AndreaNovelHelper.circlePacking.debugPrintStats', async () => {
                 try {
                     const completeData = await circlePackingDataProvider.getCompleteDataset();
                     console.log('=== Circle Packing Data Stats ===');
                     console.log('角色数量:', completeData.roleReferences.items.length);
                     console.log('文件数量:', completeData.fileTimeline.totalFiles);
-                    
+
                     // 输出前5个角色的详细信息
                     console.log('\n前5个角色引用数据:');
                     completeData.roleReferences.items.slice(0, 5).forEach((item, idx) => {
@@ -851,13 +850,13 @@ export async function activate(context: vscode.ExtensionContext) {
                             console.log(`   出现在 ${hasData} 个文件中`);
                         }
                     });
-                    
+
                     // 输出前5个文件的信息
                     console.log('\n前5个文件信息:');
                     completeData.fileTimeline.files.slice(0, 5).forEach((file, idx) => {
                         console.log(`${idx + 1}. [${file.order}] ${file.label} (${file.wordCount} 字)`);
                     });
-                    
+
                     vscode.window.showInformationMessage('数据统计已输出到控制台 (Developer Tools)');
                 } catch (error) {
                     vscode.window.showErrorMessage(`输出数据统计失败: ${error}`);
@@ -866,7 +865,7 @@ export async function activate(context: vscode.ExtensionContext) {
             })
         );
 
-        // 拖拽排序控制器（需在 createTreeView 选项中声明才能真正启用）
+        // Drag and drop sorting controller (must be declared in createTreeView options to be truly enabled)
         const dndController: vscode.TreeDragAndDropController<any> = {
             dragMimeTypes: ['application/vnd.andrea.wordcount.item'],
             dropMimeTypes: ['application/vnd.andrea.wordcount.item'],
@@ -887,63 +886,63 @@ export async function activate(context: vscode.ExtensionContext) {
                     if (!om) return;
                     const manual = om.isManual(parentDir);
 
-                    // 判定是否是“同一父目录内部重排”
+                    // Determine if it is a "reorder within the same parent directory"
                     const originalParents = new Set(moved.map(p => path.dirname(p)));
                     const isPureReorder = originalParents.size === 1 && originalParents.has(parentDir);
 
-                    // 如果是跨目录移动，执行物理移动；如果是同目录且自动模式，则提示是否启用手动；否则直接重排
+                    // If it is moving across directories, execute physical move; if it is in the same directory and in automatic mode, prompt whether to enable manual; otherwise reorder directly
                     if (isPureReorder) {
                         if (!manual) {
-                            const choice = await vscode.window.showInformationMessage('当前为自动排序。启用手动排序以调整顺序？', '启用', '取消');
-                            if (choice !== '启用') return; // 取消
+                            const choice = await vscode.window.showInformationMessage('Currently in automatic sorting. Enable manual sorting to adjust order?', 'Enable', 'Cancel');
+                            if (choice !== 'Enable') return; // Cancel
                             om.toggleManual(parentDir);
                         }
                     }
 
-                    // 计算目标插入参考（如果 target 是文件，表示插入其后；如果 target 是目录表达放入该目录末尾）。
+                    // Calculate target insertion reference (if target is a file, indicates insertion after it; if target is a directory, indicates placement at the end of that directory).
                     const targetIsDir = targetPath && fs.existsSync(targetPath) && fs.statSync(targetPath).isDirectory();
 
-                    // 跨目录移动：物理移动文件/文件夹
+                    // Cross-directory move: physically move file/folder
                     if (!isPureReorder) {
                         for (const p of moved) {
                             const baseName = path.basename(p);
                             let dest = targetIsDir ? path.join(parentDir, baseName) : path.join(parentDir, baseName);
-                            if (dest === p) continue; // 同路径无需移动
-                            // 防止移动到子目录造成递归
+                            if (dest === p) continue; // Same path no need to move
+                            // Prevent moving to subdirectory to avoid recursion
                             if (p.startsWith(dest + path.sep)) {
-                                vscode.window.showWarningMessage(`无法将 ${baseName} 移动到其自身的子目录中`);
+                                vscode.window.showWarningMessage(`Cannot move ${baseName} to its own subdirectory`);
                                 continue;
                             }
                             if (fs.existsSync(dest)) {
-                                vscode.window.showWarningMessage(`目标已存在: ${baseName}，已跳过`);
+                                vscode.window.showWarningMessage(`Target already exists: ${baseName}, skipped`);
                                 continue;
                             }
-                            try { fs.renameSync(p, dest); } catch (e) { vscode.window.showErrorMessage(`移动失败: ${e}`); continue; }
-                            // 更新 moved 集合中的路径以便后续排序
+                            try { fs.renameSync(p, dest); } catch (e) { vscode.window.showErrorMessage(`Move failed: ${e}`); continue; }
+                            // Update path in moved set for subsequent sorting
                             const idx = moved.indexOf(p);
                             if (idx >= 0) moved[idx] = dest;
                         }
                     }
 
-                    // 排序/索引处理：仅当 parentDir 为手动模式才写入索引
+                    // Sorting/Index processing: only write index when parentDir is in manual mode
                     if (om.isManual(parentDir)) {
-                        // 获取当前 children（移动后状态）
+                        // Get current children (state after move)
                         const parentItem = wordCountProvider.getItemById?.(parentDir) || { resourceUri: vscode.Uri.file(parentDir) };
                         const children = await wordCountProvider.getChildren(parentItem as any) as any[];
                         let order = children.filter(c => c.resourceUri && fs.existsSync(c.resourceUri.fsPath) && !c.id?.includes('__new')).map(c => c.resourceUri.fsPath);
-                        // 移除已移动项（它们可能旧位置）
+                        // Remove moved items (they might be in old locations)
                         order = order.filter(p => !moved.includes(p));
                         let insertIndex = -1;
                         if (targetPath && !targetIsDir) {
                             insertIndex = order.indexOf(targetPath);
                         } else {
-                            insertIndex = order.length - 1; // 末尾
+                            insertIndex = order.length - 1; // End
                         }
                         order.splice(insertIndex + 1, 0, ...moved);
                         om.rewriteSequential(parentDir, order);
                     }
 
-                    // 对原始父目录若为手动且发生了跨目录移动，需要刷新原父目录索引
+                    // For original parent directory, if it was manual and cross-directory move occurred, original parent directory index needs refreshing
                     if (!isPureReorder) {
                         for (const op of originalParents) {
                             if (op !== parentDir && om.isManual(op) && fs.existsSync(op)) {
@@ -957,7 +956,7 @@ export async function activate(context: vscode.ExtensionContext) {
 
                     wordCountProvider.refresh();
                 } catch (e) {
-                    vscode.window.showErrorMessage('拖拽排序失败: ' + e);
+                    vscode.window.showErrorMessage('Drag and drop sorting failed: ' + e);
                 }
             }
         };
@@ -968,8 +967,8 @@ export async function activate(context: vscode.ExtensionContext) {
             dragAndDropController: dndController
         });
         context.subscriptions.push(treeView);
-        
-        // 设置 TreeView 引用，用于更新标题栏显示
+
+        // Set TreeView reference, used to update title bar display
         wordCountProvider.setTreeView(treeView);
 
         registerWordCountPlainTextCommands(context, wordCountProvider);
@@ -977,9 +976,9 @@ export async function activate(context: vscode.ExtensionContext) {
         registerWordCountClipboard(context, wordCountProvider, treeView)
         registerDefCompletions(context)
 
-        // —— 文件/目录 复制 剪切 粘贴 —— 迁移至 src/commands/wordCountClipboard.ts
+        // —— File/directory copy cut paste —— Migrated to src/commands/wordCountClipboard.ts
 
-        // 监听配置变化动态更新排序参数
+        // Listen for configuration changes to dynamically update sorting parameters
         context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(e => {
             if (!orderManager) return;
             let changed = false;
@@ -994,14 +993,14 @@ export async function activate(context: vscode.ExtensionContext) {
                 changed = true;
             }
             if (affects('AndreaNovelHelper.wordCount.order.showIndexInLabel')) {
-                changed = true; // 仅刷新视图
+                changed = true; // Only refresh view
             }
             if (changed) {
                 wordCountProvider.refresh();
             }
         }));
 
-        // 监听树视图展开/折叠事件以保存状态
+        // Listen for tree view expand/collapse events to save state
         context.subscriptions.push(
             treeView.onDidExpandElement(e => {
                 const el: any = e.element;
@@ -1016,15 +1015,15 @@ export async function activate(context: vscode.ExtensionContext) {
                 }
             }),
             treeView,
-            // 确保 WordCountProvider 能正确清理
+            // Ensure WordCountProvider can be properly cleaned up
             { dispose: () => wordCountProvider.dispose() }
         );
 
-        // 状态栏提供器 - 已禁用，使用 timeStats 中的状态栏
+        // Status bar provider - disabled, uses status bar in timeStats
         // const statusBarProvider = new StatusBarProvider(wordCountProvider);
         // statusBarProvider.activate(context);
 
-        // 监听 .gitignore 和 .wcignore 文件变化，刷新字数统计
+        // Listen for .gitignore and .wcignore file changes, refresh word count statistics
         if (folders1 && folders1.length) {
             const rootUri = folders1[0].uri;
 
@@ -1034,15 +1033,15 @@ export async function activate(context: vscode.ExtensionContext) {
             );
             gitignoreWatcher.onDidChange(() => {
                 wordCountProvider.refreshIgnoreParser();
-                vscode.window.showInformationMessage('检测到 .gitignore 变化，已刷新字数统计');
+                vscode.window.showInformationMessage('Detected .gitignore change, word count statistics refreshed');
             });
             gitignoreWatcher.onDidCreate(() => {
                 wordCountProvider.refreshIgnoreParser();
-                vscode.window.showInformationMessage('检测到 .gitignore 创建，已刷新字数统计');
+                vscode.window.showInformationMessage('Detected .gitignore creation, word count statistics refreshed');
             });
             gitignoreWatcher.onDidDelete(() => {
                 wordCountProvider.refreshIgnoreParser();
-                vscode.window.showInformationMessage('检测到 .gitignore 删除，已刷新字数统计');
+                vscode.window.showInformationMessage('Detected .gitignore deletion, word count statistics refreshed');
             });
             context.subscriptions.push(gitignoreWatcher);
 
@@ -1052,15 +1051,15 @@ export async function activate(context: vscode.ExtensionContext) {
             );
             wcignoreWatcher.onDidChange(() => {
                 wordCountProvider.refreshIgnoreParser();
-                vscode.window.showInformationMessage('检测到 .wcignore 变化，已刷新字数统计');
+                vscode.window.showInformationMessage('Detected .wcignore change, word count statistics refreshed');
             });
             wcignoreWatcher.onDidCreate(() => {
                 wordCountProvider.refreshIgnoreParser();
-                vscode.window.showInformationMessage('检测到 .wcignore 创建，已刷新字数统计');
+                vscode.window.showInformationMessage('Detected .wcignore creation, word count statistics refreshed');
             });
             wcignoreWatcher.onDidDelete(() => {
                 wordCountProvider.refreshIgnoreParser();
-                vscode.window.showInformationMessage('检测到 .wcignore 删除，已刷新字数统计');
+                vscode.window.showInformationMessage('Detected .wcignore deletion, word count statistics refreshed');
             });
             context.subscriptions.push(wcignoreWatcher);
         }
@@ -1071,13 +1070,13 @@ export async function activate(context: vscode.ExtensionContext) {
             }),
             vscode.commands.registerCommand('AndreaNovelHelper.wordCount.forceRecountAll', () => {
                 wordCountProvider.forceRecountAll();
-                vscode.window.showInformationMessage('已强制重算所有字数缓存');
+                vscode.window.showInformationMessage('Forced recalculation of all word count caches');
             }),
             vscode.commands.registerCommand('AndreaNovelHelper.wordCount.forceRecountHere', (node: any) => {
                 const p = node?.resourceUri?.fsPath || vscode.window.activeTextEditor?.document.uri.fsPath;
-                if (!p) { vscode.window.showWarningMessage('未找到目标路径'); return; }
+                if (!p) { vscode.window.showWarningMessage('Target path not found'); return; }
                 wordCountProvider.forceRecountPath(p);
-                vscode.window.showInformationMessage('已强制重算: ' + p);
+                vscode.window.showInformationMessage('Forced recalculation: ' + p);
             }),
             vscode.window.onDidChangeActiveTextEditor(async (editor) => {
                 if (!editor || !treeView.visible) return;
@@ -1085,27 +1084,27 @@ export async function activate(context: vscode.ExtensionContext) {
                 try {
                     await treeView.reveal(stub, { expand: true, select: true, focus: false });
                 } catch {
-                    // 忽略
+                    // Ignore
                 }
-                // 有 Git 仓库情况下，对刚切换的文件做一次缓存校验（异步）
+                // In case of a Git repository, perform a cache validation for the newly switched file (asynchronous)
                 if (editor?.document?.uri?.scheme === 'file') {
                     wordCountProvider.verifyFileCache(editor.document.uri.fsPath).catch(() => { });
                 }
             })
         );
 
-        // 注册字数统计视图的右键菜单命令
+        // Register context menu commands for word count statistics view
         registerWordCountContextCommands(context, wordCountProvider);
 
-        // 初始化全局文件追踪（已提前初始化；此处保留但不重复执行）
-        // 注意：必须在 timeStats 之前初始化，因为 timeStats 依赖于全局文件追踪
+        // Initialize global file tracking (already early initialized; kept here but not re-executed)
+        // Note: Must be initialized before timeStats, as timeStats depends on global file tracking
         // initializeGlobalFileTracking(context);
 
         activateTimeStats(context);
         activateHeatmap(context, circlePackingDataProvider);
 
 
-        // 注册文件追踪相关命令
+        // Register file tracking related commands
         context.subscriptions.push(
             vscode.commands.registerCommand('AndreaNovelHelper.showFileTrackingStats', showFileTrackingStats),
             vscode.commands.registerCommand('AndreaNovelHelper.cleanupMissingFiles', cleanupMissingFiles),
@@ -1114,19 +1113,19 @@ export async function activate(context: vscode.ExtensionContext) {
             vscode.commands.registerCommand('AndreaNovelHelper.fileTracker.openShardForFile', openShardForFile)
         );
 
-        // 注册数据库管理命令
+        // Register database management commands
         registerDatabaseCommands(context);
 
-        // WebDAV：账户管理与同步命令
+        // WebDAV: account management and synchronization commands
         context.subscriptions.push(
             vscode.commands.registerCommand('andrea.webdav.manageAccounts', async () => {
                 const mgr = new WebDAVAccountManager(context);
                 const action = await vscode.window.showQuickPick([
-                    { label: '➕ 新增账户', action: 'add' },
-                    { label: '✏️ 编辑账户', action: 'edit' },
-                    { label: '🗑️ 删除账户', action: 'delete' },
-                    { label: '📃 查看账户列表', action: 'list' }
-                ], { placeHolder: 'WebDAV 账户管理' });
+                    { label: '➕ Add Account', action: 'add' },
+                    { label: '✏️ Edit Account', action: 'edit' },
+                    { label: '🗑️ Delete Account', action: 'delete' },
+                    { label: '📃 View Account List', action: 'list' }
+                ], { placeHolder: 'WebDAV Account Management' });
                 if (!action) return;
                 if ((action as any).action === 'add') {
                     await mgr.addOrEdit({});
@@ -1137,7 +1136,7 @@ export async function activate(context: vscode.ExtensionContext) {
                     await mgr.remove();
                 } else if ((action as any).action === 'list') {
                     const list = await mgr.listAccounts();
-                    if (!list.length) { vscode.window.showInformationMessage('尚无账户'); return; }
+                    if (!list.length) { vscode.window.showInformationMessage('No accounts yet'); return; }
                     const lines = list.map(a => `${a.name}  (${a.username}@${a.url}${a.rootPath ? a.rootPath : ''})`);
                     vscode.window.showInformationMessage(lines.join('\n'), { modal: true });
                 }
@@ -1145,48 +1144,48 @@ export async function activate(context: vscode.ExtensionContext) {
             vscode.commands.registerCommand('andrea.webdav.syncNow', async () => {
                 const svc = new WebDAVSyncService(context);
                 const pick = await vscode.window.showQuickPick([
-                    { label: '双向同步（较新者覆盖）', v: 'two-way' },
-                    { label: '仅推送（本地覆盖远端）', v: 'push' },
-                    { label: '仅拉取（远端覆盖本地）', v: 'pull' }
-                ], { placeHolder: '选择同步方向' });
+                    { label: 'Two-way sync (newer overwrites older)', v: 'two-way' },
+                    { label: 'Push only (local overwrites remote)', v: 'push' },
+                    { label: 'Pull only (remote overwrites local)', v: 'pull' }
+                ], { placeHolder: 'Select sync direction' });
                 if (!pick) return;
                 await svc.syncNow((pick as any).v);
             })
         );
 
-        // 注册WebDAV面板和TreeView
+        // Register WebDAV panel and TreeView
         registerWebDAVPanel(context);
         const webdavTreeProvider = registerWebDAVTreeView(context);
-        
-        // 注册AutoGit面板和TreeView
+
+        // Register AutoGit panel and TreeView
         const autoGitTreeProvider = registerAutoGitTreeView(context);
-        
-        // 初始化AutoGit服务
+
+        // Initialize AutoGit service
         let autoGitService: AutoGitService | undefined;
         if (wsRoot) {
             autoGitService = new AutoGitService(context, wsRoot);
             // 将WebDAV同步服务传递给AutoGit服务
             const webdavSyncService = new WebDAVSyncService(context);
             autoGitService.setWebDAVSyncService(webdavSyncService);
-            
+
             // 启动AutoGit服务
             autoGitService.start().catch(error => {
                 log('AutoGit服务启动失败:', error);
             });
-            
+
             // 注册AutoGit相关命令
             context.subscriptions.push(
                 vscode.commands.registerCommand('andrea.autoGit.showStatus', async () => {
                     if (autoGitService) {
                         const status = await autoGitService.getStatus();
                         const statusText = [
-                            `AutoGit状态: ${status.enabled ? '已启用' : '已禁用'}`,
-                            `监听器运行: ${status.monitorRunning ? '是' : '否'}`,
-                            `最后检查: ${status.lastCheck ? status.lastCheck.toLocaleString() : '未检查'}`,
-                            status.gitStatus ? `Git状态: ${status.gitStatus.hasChanges ? '有变更' : '无变更'}` : '',
-                            status.lastCommit ? `最后提交: ${status.lastCommit.message} (${status.lastCommit.date.toLocaleString()})` : ''
+                            `AutoGit status: ${status.enabled ? 'Enabled' : 'Disabled'}`,
+                            `Monitor running: ${status.monitorRunning ? 'Yes' : 'No'}`,
+                            `Last check: ${status.lastCheck ? status.lastCheck.toLocaleString() : 'Not checked'}`,
+                            status.gitStatus ? `Git status: ${status.gitStatus.hasChanges ? 'Has changes' : 'No changes'}` : '',
+                            status.lastCommit ? `Last commit: ${status.lastCommit.message} (${status.lastCommit.date.toLocaleString()})` : ''
                         ].filter(Boolean).join('\n');
-                        
+
                         vscode.window.showInformationMessage(statusText, { modal: true });
                     }
                 }),
@@ -1204,25 +1203,25 @@ export async function activate(context: vscode.ExtensionContext) {
                     const config = vscode.workspace.getConfiguration('AndreaNovelHelper.autoGit');
                     const currentEnabled = config.get('enabled', false);
                     await config.update('enabled', !currentEnabled, vscode.ConfigurationTarget.Workspace);
-                    vscode.window.showInformationMessage(`AutoGit已${!currentEnabled ? '启用' : '禁用'}`);
+                    vscode.window.showInformationMessage(`AutoGit has been ${!currentEnabled ? 'enabled' : 'disabled'}`);
                 }),
                 vscode.commands.registerCommand('andrea.toggleAutoGitCompact', async () => {
                     const cfg = vscode.workspace.getConfiguration('AndreaNovelHelper.autoGit');
                     const cur = cfg.get<boolean>('compactStatus', false);
                     await cfg.update('compactStatus', !cur, vscode.ConfigurationTarget.Workspace);
-                    vscode.window.showInformationMessage(`ANH:Sync 简洁模式已${!cur ? '启用' : '禁用'}`);
+                    vscode.window.showInformationMessage(`ANH:Sync compact mode has been ${!cur ? 'enabled' : 'disabled'}`);
                 }),
                 vscode.commands.registerCommand('andrea.autoGit.setupRemote', async () => {
                     const remoteUrl = await vscode.window.showInputBox({
-                        prompt: '请输入Git远程仓库地址',
+                        prompt: 'Please enter Git remote repository address',
                         placeHolder: 'https://github.com/username/repository.git',
                         validateInput: (value) => {
                             if (!value) {
-                                return '请输入远程仓库地址';
+                                return 'Please enter remote repository address';
                             }
-                            // 简单的URL验证
+                            // Simple URL validation
                             if (!value.match(/^https?:\/\/.+\.git$/) && !value.match(/^git@.+:.+\.git$/)) {
-                                return '请输入有效的Git仓库地址（如：https://github.com/user/repo.git）';
+                                return 'Please enter a valid Git repository address (e.g.: https://github.com/user/repo.git)';
                             }
                             return null;
                         }
@@ -1231,18 +1230,18 @@ export async function activate(context: vscode.ExtensionContext) {
                     if (remoteUrl && autoGitService) {
                         try {
                             await autoGitService.setupRemoteRepository(remoteUrl);
-                            vscode.window.showInformationMessage('远程仓库设置成功！');
-                            // 刷新TreeView
+                            vscode.window.showInformationMessage('Remote repository set successfully!');
+                            // Refresh TreeView
                             autoGitTreeProvider.refresh();
                         } catch (error) {
-                            vscode.window.showErrorMessage(`设置远程仓库失败: ${error}`);
+                            vscode.window.showErrorMessage(`Failed to set remote repository: ${error}`);
                         }
                     }
                 })
             );
         }
-        
-        // 注册WebDAV文件系统提供器
+
+        // Register WebDAV file system provider
         const webdavFileSystemProvider = new WebDAVFileSystemProvider(context);
         context.subscriptions.push(
             vscode.workspace.registerFileSystemProvider('anh-webdav', webdavFileSystemProvider, {
@@ -1250,20 +1249,20 @@ export async function activate(context: vscode.ExtensionContext) {
                 isReadonly: false
             })
         );
-        
-        // 重新注册openFile命令以使用文件系统提供器
+
+        // Re-register openFile command to use file system provider
         context.subscriptions.push(
             vscode.commands.registerCommand('andrea.webdav.openFile', async (fileItem: any) => {
                 if (fileItem.type === 'file' && fileItem.accountId) {
-                    // 确保路径以/开头
+                    // Ensure path starts with /
                     const normalizedPath = fileItem.path.startsWith('/') ? fileItem.path : '/' + fileItem.path;
                     const uri = vscode.Uri.parse(`anh-webdav://${fileItem.accountId}${normalizedPath}`);
                     try {
                         const document = await vscode.workspace.openTextDocument(uri);
                         await vscode.window.showTextDocument(document);
                     } catch (error) {
-                        vscode.window.showErrorMessage(`打开文件失败: ${error}`);
-                        console.error('WebDAV文件打开错误:', error);
+                        vscode.window.showErrorMessage(`Failed to open file: ${error}`);
+                        console.error('WebDAV file open error:', error);
                     }
                 }
             })
@@ -1272,32 +1271,32 @@ export async function activate(context: vscode.ExtensionContext) {
         context.subscriptions.push(
         );
 
-        // 初始化智能标签组锁定管理器
+        // Initialize smart tab group lock manager
         smartTabGroupLockManager = new SmartTabGroupLockManager(context);
-        
-        // 初始化智能分组锁状态栏
+
+        // Initialize smart group lock status bar
         smartTabGroupLockStatusBar = new SmartTabGroupLockStatusBar();
         smartTabGroupLockStatusBar.activate(context, smartTabGroupLockManager);
 
-        // 初始化自动滚动提供器
+        // Initialize auto-scroll provider
         autoScrollProvider = new AutoScrollProvider();
         autoScrollProvider.activate(context);
 
-        // 启动后异步检查（避免阻塞激活）
+        // Asynchronous check after startup (avoid blocking activation)
         setTimeout(() => {
             if (projectInitWizardRunning) { return; }
             const wsRoot2 = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-            if (wsRoot2) { log('开始异步检查 Git 配置'); checkGitConfigAndGuide(wsRoot2, { silentIfConfigured: true }).catch(e => log('Git 配置向导执行异常', e)); }
+            if (wsRoot2) { log('Starting asynchronous check of Git configuration'); checkGitConfigAndGuide(wsRoot2, { silentIfConfigured: true }).catch(e => log('Git configuration wizard execution exception', e)); }
         }, 800);
-        log('激活流程结束');
+        log('Activation flow ended');
     } catch (e) {
-        const msg = 'Andrea Novel Helper 激活过程出现错误，部分功能可能不可用：' + (e instanceof Error ? e.message : String(e));
-        vscode.window.showErrorMessage(msg, '查看日志').then(sel => { if (sel === '查看日志') { logChannel.show(true); } });
-        log('激活致命错误', e);
+        const msg = 'An error occurred during Andrea Novel Helper activation, some features may be unavailable: ' + (e instanceof Error ? e.message : String(e));
+        vscode.window.showErrorMessage(msg, 'View Logs').then(sel => { if (sel === 'View Logs') { logChannel.show(true); } });
+        log('Activation fatal error', e);
         console.error('[AndreaNovelHelper][activate] Fatal init error:', e);
-        // 兜底再次尝试注册 Git 命令（若前面失败）
+        // Fallback to try registering Git commands again (if failed previously)
         if (!gitCommandRegistered) {
-            try { registerGitConfigCommand(context); gitCommandRegistered = true; log('兜底重新注册 Git 命令完成'); } catch (e2) { log('兜底注册 Git 命令仍失败', e2); }
+            try { registerGitConfigCommand(context); gitCommandRegistered = true; log('Fallback re-registration of Git commands complete'); } catch (e2) { log('Fallback registration of Git commands still failed', e2); }
         }
     }
 }
@@ -1309,25 +1308,25 @@ export function deactivate() {
     deactivateHeatmap();
     try { stopAllPreviewTTS(_previewManager); } catch { }
     try { disposeRoleUsageStore(); } catch { }
-    
+
     // 清理智能标签组锁定管理器
     if (smartTabGroupLockManager) {
         smartTabGroupLockManager.dispose();
         smartTabGroupLockManager = undefined;
     }
-    
+
     // 清理智能分组锁状态栏
     if (smartTabGroupLockStatusBar) {
         smartTabGroupLockStatusBar.dispose();
         smartTabGroupLockStatusBar = undefined;
     }
-    
+
     // 清理自动滚动提供器
     if (autoScrollProvider) {
         autoScrollProvider.dispose();
         autoScrollProvider = undefined;
     }
-    
+
     // 清理lint系统资源
     if (projectConfigLinter) {
         projectConfigLinter.dispose();
@@ -1343,7 +1342,7 @@ let _previewManager: PreviewManager | undefined;
 
 export { loadRoles };
 
-// —— 新增：注册 WordCount 视图上下文命令 ——
+// —— Added: register WordCount view context commands ——
 function registerWordCountContextCommands(context: vscode.ExtensionContext, provider: WordCountProvider) {
     const ensureDir = (dir: string) => {
         if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
@@ -1354,24 +1353,24 @@ function registerWordCountContextCommands(context: vscode.ExtensionContext, prov
         const type = await vscode.window.showQuickPick([
             { label: 'Markdown (.md)', ext: '.md' },
             { label: 'Text (.txt)', ext: '.txt' }
-        ], { placeHolder: '选择新文章格式' });
+        ], { placeHolder: 'Select new article format' });
         if (!type) return;
-        const name = await vscode.window.showInputBox({ prompt: '输入文件名（不含扩展名）', value: '未命名' });
+        const name = await vscode.window.showInputBox({ prompt: 'Enter filename (without extension)', value: 'Untitled' });
         if (!name) return;
         const full = path.join(baseDir, `${name}${type.ext}`);
         if (fs.existsSync(full)) {
-            vscode.window.showErrorMessage('文件已存在');
+            vscode.window.showErrorMessage('File already exists');
             return;
         }
         fs.writeFileSync(full, '');
-        // 确保文件被文件追踪系统立刻追踪以生成稳定 UUID（避免使用 p: 路径键）
+        // Ensure the file is immediately tracked by the file tracking system to generate a stable UUID (avoid using p: path key)
         try {
             const tracker = getFileTracker?.();
             if (tracker?.handleFileCreated) {
                 await tracker.handleFileCreated(full);
             }
-        } catch (e) { /* 静默，失败时后续仍会有迁移兜底 */ }
-        // 兜底：稍后再尝试一次单文件键迁移（若当下仍是 p:）
+        } catch (e) { /* silent, fallback will happen later if it fails */ }
+        // Fallback: try one more single file key migration later (if it's still p:)
         try {
             const om2 = (provider as any).getOrderManager?.();
             if (om2?.upgradeFileKey) {
@@ -1379,7 +1378,7 @@ function registerWordCountContextCommands(context: vscode.ExtensionContext, prov
                 setTimeout(() => { try { om2.migrateAllFileKeys?.(); } catch { } }, 1500);
             }
         } catch { /* ignore */ }
-        // 分配索引
+        // Allocate index
         const om = (provider as any).getOrderManager?.();
         if (om) {
             const parent = baseDir;
@@ -1390,7 +1389,7 @@ function registerWordCountContextCommands(context: vscode.ExtensionContext, prov
                     const afterIdx = hintPathForIndex.after ? om.getIndex(hintPathForIndex.after) : undefined;
                     idx = om.allocateBetween(parent, beforeIdx, afterIdx);
                 } else {
-                    // 普通新增放在末尾
+                    // Normal addition placed at the end
                     const siblings = fs.readdirSync(parent).map(n => path.join(parent, n));
                     idx = om.nextIndex(parent, siblings);
                 }
@@ -1404,15 +1403,15 @@ function registerWordCountContextCommands(context: vscode.ExtensionContext, prov
 
     const createFolder = async (baseDir: string, hintPathForIndex?: { before?: string; after?: string }) => {
         ensureDir(baseDir);
-        const name = await vscode.window.showInputBox({ prompt: '输入文件夹名称', value: '新建文件夹' });
+        const name = await vscode.window.showInputBox({ prompt: 'Enter folder name', value: 'New Folder' });
         if (!name) return;
         const full = path.join(baseDir, name);
         if (fs.existsSync(full)) {
-            vscode.window.showErrorMessage('文件夹已存在');
+            vscode.window.showErrorMessage('Folder already exists');
             return;
         }
         fs.mkdirSync(full);
-        // 分配索引
+        // Allocate index
         const om = (provider as any).getOrderManager?.();
         if (om) {
             const parent = baseDir;
@@ -1433,7 +1432,7 @@ function registerWordCountContextCommands(context: vscode.ExtensionContext, prov
     };
 
     context.subscriptions.push(
-        // 列表末尾按钮点击
+        // List end button click
         vscode.commands.registerCommand('AndreaNovelHelper.wordCount.createNewFile', (node: any) => {
             const base = node?.baseDir ?? vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
             if (!base) return;
@@ -1445,7 +1444,7 @@ function registerWordCountContextCommands(context: vscode.ExtensionContext, prov
             createFolder(base);
         }),
 
-        // 右键菜单：在此处上方/下方新建
+        // Context menu: create new above/below here
         vscode.commands.registerCommand('AndreaNovelHelper.wordCount.insertFileAbove', async (node: any) => {
             const dir = path.dirname(node.resourceUri.fsPath);
             const om = (provider as any).getOrderManager?.();
@@ -1508,11 +1507,11 @@ function registerWordCountContextCommands(context: vscode.ExtensionContext, prov
             await createFolder(dir, { before: node.resourceUri.fsPath, after });
         }),
 
-        // 基础：打开/在资源管理器显示/重命名/删除
+        // Basic: open/reveal in explorer/rename/delete
         vscode.commands.registerCommand('AndreaNovelHelper.wordCount.open', async (node: any) => {
             const uri = node.resourceUri as vscode.Uri;
             if (!uri) return;
-            if (fs.existsSync(uri.fsPath) && fs.statSync(uri.fsPath).isDirectory()) return; // 目录无需打开
+            if (fs.existsSync(uri.fsPath) && fs.statSync(uri.fsPath).isDirectory()) return; // Directory no need to open
             await vscode.commands.executeCommand('vscode.open', uri);
         }),
         vscode.commands.registerCommand('AndreaNovelHelper.wordCount.revealInOS', async (node: any) => {
@@ -1524,15 +1523,15 @@ function registerWordCountContextCommands(context: vscode.ExtensionContext, prov
             const p = node.resourceUri.fsPath as string;
             const isDir = fs.statSync(p).isDirectory();
             const oldName = path.basename(p);
-            const input = await vscode.window.showInputBox({ prompt: `重命名${isDir ? '文件夹' : '文件'}`, value: oldName });
+            const input = await vscode.window.showInputBox({ prompt: `Rename ${isDir ? 'folder' : 'file'}`, value: oldName });
             if (!input || input === oldName) return;
             const newPath = path.join(path.dirname(p), input);
             if (fs.existsSync(newPath)) {
-                vscode.window.showErrorMessage('目标名称已存在');
+                vscode.window.showErrorMessage('Target name already exists');
                 return;
             }
             fs.renameSync(p, newPath);
-            // 迁移索引
+            // Migrate index
             const om = (provider as any).getOrderManager?.();
             if (om) om.renamePath(p, newPath);
             provider.refresh();
@@ -1540,8 +1539,8 @@ function registerWordCountContextCommands(context: vscode.ExtensionContext, prov
         vscode.commands.registerCommand('AndreaNovelHelper.wordCount.delete', async (node: any) => {
             const p = node.resourceUri.fsPath as string;
             const isDir = fs.existsSync(p) && fs.statSync(p).isDirectory();
-            const confirm = await vscode.window.showWarningMessage(`确定删除${isDir ? '文件夹' : '文件'} ${path.basename(p)}?`, { modal: true }, '确定');
-            if (confirm !== '确定') return;
+            const confirm = await vscode.window.showWarningMessage(`Are you sure you want to delete ${isDir ? 'folder' : 'file'} ${path.basename(p)}?`, { modal: true }, 'Confirm');
+            if (confirm !== 'Confirm') return;
             try {
                 if (isDir) fs.rmSync(p, { recursive: true, force: true });
                 else fs.unlinkSync(p);
@@ -1549,17 +1548,17 @@ function registerWordCountContextCommands(context: vscode.ExtensionContext, prov
                 if (om) om.removePath(p);
                 provider.refresh();
             } catch (e) {
-                vscode.window.showErrorMessage(`删除失败: ${e}`);
+                vscode.window.showErrorMessage(`Delete failed: ${e}`);
             }
         }),
-        // 切换手动排序
+        // Toggle manual ordering
         vscode.commands.registerCommand('AndreaNovelHelper.wordCount.toggleManualOrdering', async (node: any) => {
             const om = (provider as any).getOrderManager?.();
             if (!om) return;
             const folder = node.resourceUri.fsPath as string;
             const wasManual = om.isManual(folder);
             if (!wasManual) {
-                // 准备启用：先获取当前“自动模式”下的可见顺序快照
+                // Prepare to enable: first capture current "automatic mode" visible order snapshot
                 let snapshot: string[] = [];
                 try {
                     const children = await provider.getChildren(node) as any[];
@@ -1567,78 +1566,78 @@ function registerWordCountContextCommands(context: vscode.ExtensionContext, prov
                         .filter(c => c?.resourceUri && fs.existsSync(c.resourceUri.fsPath) && !c.contextValue?.startsWith('wordCountNew'))
                         .map(c => c.resourceUri.fsPath);
                 } catch { /* ignore */ }
-                const enabled = om.toggleManual(folder); // 现在切换到手动
+                const enabled = om.toggleManual(folder); // Now switch to manual
                 if (enabled) {
-                    // 按自动排序时看到的顺序重新写全量索引（覆盖旧值，保证一致）
+                    // Rewrite full index based on order seen in automatic sorting (overwrite old values to ensure consistency)
                     const step = om['options']?.step || 10;
                     let seq = step;
                     for (const p of snapshot) {
                         om.setIndex(p, seq);
                         seq += step;
                     }
-                    // 延迟刷新以批量呈现
+                    // Debounce refresh for batch presentation
                     setTimeout(() => provider.refresh(), 150);
-                    vscode.window.showInformationMessage(`手动排序已启用并按当前自动顺序生成索引: ${path.basename(folder)}`);
+                    vscode.window.showInformationMessage(`Manual sorting enabled and index generated based on current automatic sequence: ${path.basename(folder)}`);
                     return;
                 }
             } else {
-                // 已是手动 -> 切换回自动
-                const enabled = om.toggleManual(folder); // 关闭
-                vscode.window.showInformationMessage(`手动排序已${enabled ? '启用' : '关闭'}: ${path.basename(folder)}`);
+                // Already manual -> switch back to automatic
+                const enabled = om.toggleManual(folder); // Off
+                vscode.window.showInformationMessage(`Manual sorting ${enabled ? 'enabled' : 'disabled'}: ${path.basename(folder)}`);
                 provider.refresh();
             }
         }),
-        // 根据文件名生成索引（提取数字）
+        // Generate index from filename (extract numbers)
         vscode.commands.registerCommand('AndreaNovelHelper.wordCount.generateIndexFromName', async (node: any) => {
             const om = (provider as any).getOrderManager?.();
             if (!om) return;
             const p = node.resourceUri.fsPath as string;
             const idx = om.generateIndexFromName(p);
             if (idx !== undefined) {
-                vscode.window.showInformationMessage(`已为 ${path.basename(p)} 生成索引 ${idx}`);
+                vscode.window.showInformationMessage(`Index ${idx} generated for ${path.basename(p)}`);
             } else {
                 vscode.window.showWarningMessage('未在名称中找到数字，未生成索引');
             }
             provider.refresh();
         }),
-        // 清除索引
+        // Clear index
         vscode.commands.registerCommand('AndreaNovelHelper.wordCount.clearIndex', async (node: any) => {
             const om = (provider as any).getOrderManager?.();
             if (!om) return;
             const p = node.resourceUri.fsPath as string;
             om.clearIndex(p);
-            vscode.window.showInformationMessage(`已清除索引: ${path.basename(p)}`);
+            vscode.window.showInformationMessage(`Index cleared: ${path.basename(p)}`);
             provider.refresh();
         }),
-        // 手动输入索引
+        // Manual input of index
         vscode.commands.registerCommand('AndreaNovelHelper.wordCount.setIndexManual', async (node: any) => {
             const om = (provider as any).getOrderManager?.();
             if (!om) return;
             const p = node.resourceUri.fsPath as string;
             const old = om.getIndex(p);
-            const input = await vscode.window.showInputBox({ prompt: '输入新的索引数字', value: old !== undefined ? String(old) : '' });
+            const input = await vscode.window.showInputBox({ prompt: 'Enter new index number', value: old !== undefined ? String(old) : '' });
             if (!input) return;
             const num = Number(input);
             if (!Number.isFinite(num)) {
-                vscode.window.showErrorMessage('请输入有效数字');
+                vscode.window.showErrorMessage('Please enter a valid number');
                 return;
             }
             om.setIndex(p, num);
             provider.refresh();
         }),
-        // 为文件夹内所有项目按当前名称顺序批量生成索引（重建）
+        // Batch generate indices for all items in the folder according to the current name order (rebuild)
         vscode.commands.registerCommand('AndreaNovelHelper.wordCount.bulkGenerateIndices', async (node: any) => {
             const om = (provider as any).getOrderManager?.();
             if (!om) return;
             const folder = node.resourceUri.fsPath as string;
-            const manualEnabled = om.isManual(folder) || om.toggleManual(folder); // 确保开启
+            const manualEnabled = om.isManual(folder) || om.toggleManual(folder); // Ensure it's enabled
             const entries = fs.readdirSync(folder).map(n => path.join(folder, n));
             let idx = 10;
             for (const p of entries) {
                 om.setIndex(p, idx);
                 idx += 10;
             }
-            vscode.window.showInformationMessage(`已为 ${path.basename(folder)} 重新生成索引`);
+            vscode.window.showInformationMessage(`Indices regenerated for ${path.basename(folder)}`);
             provider.refresh();
         })
     );

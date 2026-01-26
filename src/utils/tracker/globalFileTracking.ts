@@ -5,15 +5,15 @@ export { getFileTracker, FileChangeEvent } from './fileTracker';
 import { FileMetadata } from './fileTrackingData';
 
 /**
- * 全局文件追踪管理器
- * 统一管理项目中所有文件的变化追踪，为备份、统计等功能提供基础
+ * Global File Tracking Manager
+ * Unified management of change tracking for all files in the project, providing a foundation for backup, statistics, and other features.
  */
 
-// 文件追踪回调注册表
+// File tracking callback registry
 const callbackRegistry = new Map<string, Set<(event: FileChangeEvent) => void>>();
 
 /**
- * 初始化全局文件追踪
+ * Initialize global file tracking
  */
 export function initializeGlobalFileTracking(context: vscode.ExtensionContext): void {
     const ws = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
@@ -21,19 +21,19 @@ export function initializeGlobalFileTracking(context: vscode.ExtensionContext): 
         return;
     }
 
-    // 获取配置
+    // Get configuration
     const config = vscode.workspace.getConfiguration('AndreaNovelHelper.fileTracker');
     const respectWcignore = config.get<boolean>('respectWcignore', false);
 
-    // 初始化文件追踪器
+    // Initialize file tracker
     const fileTracker = initializeFileTracker({
         workspaceRoot: ws,
         respectWcignore: respectWcignore
     });
 
-    // 添加全局事件分发器
+    // Add global event dispatcher
     fileTracker.addCallback((event: FileChangeEvent) => {
-        // 分发给所有注册的回调
+        // Dispatch to all registered callbacks
         for (const [moduleName, callbacks] of callbackRegistry) {
             for (const callback of callbacks) {
                 try {
@@ -45,35 +45,35 @@ export function initializeGlobalFileTracking(context: vscode.ExtensionContext): 
         }
     });
 
-    // 启动追踪
+    // Start tracking
     fileTracker.start();
 
-    // 监听文件系统事件（用于处理删除和重命名）
+    // Listen for filesystem events (used to handle deletion and renaming)
     const workspaceRoot = vscode.workspace.workspaceFolders?.[0];
     if (workspaceRoot) {
-        // 监听文件删除
+        // Listen for file deletion
         const deleteWatcher = vscode.workspace.createFileSystemWatcher('**/*');
         deleteWatcher.onDidDelete(async (uri) => {
             const filePath = uri.fsPath;
             const dataManager = fileTracker.getDataManager();
             if (!dataManager) { return; }
-            // 统一过滤：只处理允许类型
+            // Unified filtering: only process allowed types
             if (fileTracker.isFileIgnored(filePath)) {
                 return;
             }
             if (await dataManager.handleFileDeleted(filePath)) {
-                console.log(`文件删除事件处理: ${filePath}`);
+                console.log(`File deletion event handled: ${filePath}`);
             }
         });
 
         context.subscriptions.push(deleteWatcher);
 
-        // 监听文件重命名（通过创建事件检测）
+        // Listen for file renaming (detected via creation event)
         deleteWatcher.onDidCreate(async (uri) => {
             const filePath = uri.fsPath;
             const dataManager = fileTracker.getDataManager();
             if (!dataManager) { return; }
-            // 统一过滤：只处理允许类型
+            // Unified filtering: only process allowed types
             if (fileTracker.isFileIgnored(filePath)) {
                 return;
             }
@@ -81,29 +81,29 @@ export function initializeGlobalFileTracking(context: vscode.ExtensionContext): 
                 try {
                     await fileTracker.handleFileCreated(filePath);
                 } catch (error) {
-                    console.error(`处理文件创建事件时出错: ${filePath}`, error);
+                    console.error(`Error processing file creation event: ${filePath}`, error);
                 }
             }, 100);
         });
     }
 
-    // 监听配置变化
+    // Listen for configuration changes
     const configWatcher = vscode.workspace.onDidChangeConfiguration(e => {
         if (e.affectsConfiguration('AndreaNovelHelper.fileTracker')) {
             const newConfig = vscode.workspace.getConfiguration('AndreaNovelHelper.fileTracker');
             const newRespectWcignore = newConfig.get<boolean>('respectWcignore', false);
-            
+
             fileTracker.updateConfig({
                 respectWcignore: newRespectWcignore
             });
-            
-            vscode.window.showInformationMessage('文件追踪配置已更新');
+
+            vscode.window.showInformationMessage('File tracking configuration updated');
         }
     });
 
     context.subscriptions.push(configWatcher);
 
-    // 清理函数
+    // Cleanup function
     context.subscriptions.push({
         dispose: () => {
             try { fileTracker.getDataManager()?.writeStartupSnapshot(); } catch { /* ignore */ }
@@ -114,9 +114,9 @@ export function initializeGlobalFileTracking(context: vscode.ExtensionContext): 
 }
 
 /**
- * 为模块注册文件变化回调
- * @param moduleName 模块名称（用于调试和错误处理）
- * @param callback 文件变化回调函数
+ * Register file change callback for a module
+ * @param moduleName Module name (used for debugging and error handling)
+ * @param callback File change callback function
  */
 export function registerFileChangeCallback(moduleName: string, callback: (event: FileChangeEvent) => void): void {
     if (!callbackRegistry.has(moduleName)) {
@@ -126,9 +126,9 @@ export function registerFileChangeCallback(moduleName: string, callback: (event:
 }
 
 /**
- * 取消模块的文件变化回调
- * @param moduleName 模块名称
- * @param callback 要取消的回调函数（可选，不指定则清除该模块的所有回调）
+ * Unregister file change callback for a module
+ * @param moduleName Module name
+ * @param callback The callback function to unregister (optional, clears all callbacks for the module if not specified)
  */
 export function unregisterFileChangeCallback(moduleName: string, callback?: (event: FileChangeEvent) => void): void {
     const callbacks = callbackRegistry.get(moduleName);
@@ -147,7 +147,7 @@ export function unregisterFileChangeCallback(moduleName: string, callback?: (eve
 }
 
 /**
- * 获取当前追踪状态
+ * Get current tracking status
  */
 export function getTrackingStatus(): {
     isActive: boolean;
@@ -166,13 +166,13 @@ export function getTrackingStatus(): {
     const ws = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
     return {
         isActive: tracker.isTracking(),
-        trackedFiles: 0, // TODO: 可以添加计数逻辑
+        trackedFiles: 0, // TODO: Add counting logic
         workspaceRoot: ws || null
     };
 }
 
 /**
- * 手动扫描所有文件（用于初始化或重新同步）
+ * Manually scan all files (used for initialization or re-synchronization)
  */
 export async function scanAllFiles(): Promise<FileChangeEvent[]> {
     const tracker = getFileTracker();
@@ -184,7 +184,7 @@ export async function scanAllFiles(): Promise<FileChangeEvent[]> {
 }
 
 /**
- * 为备份功能提供的便捷接口：获取所有被追踪的文件列表
+ * Convenient interface for backup: get the list of all tracked files
  */
 export async function getTrackedFileList(): Promise<string[]> {
     const tracker = getFileTracker();
@@ -198,8 +198,8 @@ export async function getTrackedFileList(): Promise<string[]> {
 }
 
 /**
- * 获取所有被追踪文件的相对路径列表（性能优化版本，跳过绝对路径转换）
- * @returns 相对路径数组（POSIX 格式，Windows 下小写）
+ * Get the list of relative paths for all tracked files (performance optimized version, skips absolute path conversion)
+ * @returns Array of relative paths (POSIX format, lowercase on Windows)
  */
 export function getTrackedRelativeKeys(): string[] {
     const tracker = getFileTracker();
@@ -212,9 +212,9 @@ export function getTrackedRelativeKeys(): string[] {
 }
 
 /**
- * 通过相对键批量获取文件元数据（性能优化版本）
- * @param relKeys 相对键数组
- * @returns 文件元数据数组（filePath 字段为相对路径）
+ * Batch get file metadata by relative keys (performance optimized version)
+ * @param relKeys Array of relative keys
+ * @returns Array of file metadata (filePath field is relative path)
  */
 export function getFilesByRelativeKeys(relKeys: string[]): FileMetadata[] {
     const tracker = getFileTracker();
@@ -227,9 +227,9 @@ export function getFilesByRelativeKeys(relKeys: string[]): FileMetadata[] {
 }
 
 /**
- * 将绝对路径转换为相对键
- * @param absolutePath 绝对路径
- * @returns 相对键（POSIX 格式，Windows 下小写）
+ * Convert absolute path to relative key
+ * @param absolutePath Absolute path
+ * @returns Relative key (POSIX format, lowercase on Windows)
  */
 export function toRelativeKey(absolutePath: string): string {
     const tracker = getFileTracker();
@@ -242,9 +242,9 @@ export function toRelativeKey(absolutePath: string): string {
 }
 
 /**
- * 将相对键转换为绝对路径
- * @param relKey 相对键
- * @returns 绝对路径
+ * Convert relative key to absolute path
+ * @param relKey Relative key
+ * @returns Absolute path
  */
 export function toAbsolutePath(relKey: string): string {
     const tracker = getFileTracker();
@@ -257,9 +257,9 @@ export function toAbsolutePath(relKey: string): string {
 }
 
 /**
- * 获取所有原始的 path 到 UUID 的映射（不进行路径转换）
- * 用于诊断和清理绝对路径条目
- * @returns Map<原始path键, uuid>
+ * Get all raw path to UUID mappings (without path conversion)
+ * Used for diagnostics and cleaning up absolute path entries
+ * @returns Map<raw path key, uuid>
  */
 export async function getRawPathMappings(): Promise<Map<string, string>> {
     const tracker = getFileTracker();
@@ -272,8 +272,8 @@ export async function getRawPathMappings(): Promise<Map<string, string>> {
 }
 
 /**
- * 直接通过原始 path 键删除映射（不进行路径转换）
- * @param rawPathKey 原始的 path 键
+ * Delete mapping directly via raw path key (without path conversion)
+ * @param rawPathKey Raw path key
  */
 export async function removePathMappingByRawKey(rawPathKey: string): Promise<void> {
     const tracker = getFileTracker();
@@ -286,7 +286,7 @@ export async function removePathMappingByRawKey(rawPathKey: string): Promise<voi
 }
 
 /**
- * 获取所有文件的元数据
+ * Get metadata for all files
  */
 export function getAllTrackedFiles(): FileMetadata[] {
     const tracker = getFileTracker();
@@ -299,20 +299,20 @@ export function getAllTrackedFiles(): FileMetadata[] {
 }
 
 /**
- * 获取文件的 UUID
+ * Get the UUID of a file
  */
 export function getFileUuid(filePath: string): string | undefined {
     const tracker = getFileTracker();
     if (!tracker) {
         return undefined;
     }
-    
+
     const uuid = tracker.getFileUuid(filePath);
     return uuid;
 }
 
 /**
- * 通过 UUID 获取文件元数据
+ * Get file metadata by UUID
  */
 export function getFileByUuid(uuid: string): FileMetadata | undefined {
     const tracker = getFileTracker();
@@ -325,7 +325,7 @@ export function getFileByUuid(uuid: string): FileMetadata | undefined {
 }
 
 /**
- * 通过路径获取文件元数据
+ * Get file metadata by path
  */
 export function getFileByPath(filePath: string): FileMetadata | undefined {
     const tracker = getFileTracker();
@@ -338,7 +338,7 @@ export function getFileByPath(filePath: string): FileMetadata | undefined {
 }
 
 /**
- * 更新文件的写作统计（供 timeStats 使用）
+ * Update file writing statistics (for use by timeStats)
  */
 export function updateFileWritingStats(filePath: string, stats: {
     totalMillis?: number;
@@ -349,8 +349,7 @@ export function updateFileWritingStats(filePath: string, stats: {
     averageCPM?: number;
     buckets?: { start: number; end: number; charsAdded: number }[];
     sessions?: { start: number; end: number }[];
-    achievedMilestones?: number[]; // 已达成的里程碑目标
-}): void {
+    achievedMilestones?: number[]; // Achieved milestone targets}): void {
     const tracker = getFileTracker();
     if (tracker) {
         tracker.updateFileWritingStats(filePath, stats);
@@ -358,7 +357,7 @@ export function updateFileWritingStats(filePath: string, stats: {
 }
 
 /**
- * 获取追踪统计信息
+ * Get tracking statistics information
  */
 export function getTrackingStats(): {
     totalFiles: number;
@@ -376,7 +375,7 @@ export function getTrackingStats(): {
 }
 
 /**
- * 检查文件是否被追踪（即是否会触发事件）
+ * Check if a file is tracked (i.e., whether it will trigger events)
  */
 export function isFileTracked(filePath: string): boolean {
     const tracker = getFileTracker();
@@ -384,13 +383,13 @@ export function isFileTracked(filePath: string): boolean {
         return false;
     }
 
-    // 这里可以添加更具体的检查逻辑
-    // 目前简单返回 tracker 是否活跃
+    // Specific check logic can be added here
+    // Currently simply returns whether tracker is active
     return tracker.isTracking();
 }
 
 /**
- * 获取全局文件追踪实例（供其他模块使用）
+ * Get global file tracking instance (for use by other modules)
  */
 export function getGlobalFileTracking(): {
     getFileUuid: (filePath: string) => string | undefined;
@@ -417,7 +416,7 @@ export function getGlobalFileTracking(): {
     }
 
     const dataManager = tracker.getDataManager();
-    
+
     return {
         getFileUuid: (filePath: string) => dataManager.getFileUuid(filePath),
         getFileMetadata: (uuid: string) => dataManager.getFileByUuid(uuid),
@@ -436,7 +435,7 @@ export function getGlobalFileTracking(): {
 }
 
 
-// ====== 新增：统一的异步类型 ======
+// ====== Added: Unified asynchronous types ======
 export type WritingStatsView = {
     filePath: string;
     totalMillis: number;
@@ -449,25 +448,25 @@ export type WritingStatsView = {
     sessions?: { start: number; end: number }[];
 };
 
-// ====== 新增：异步便捷函数 ======
+// ====== Added: Asynchronous convenience functions ======
 
-/** 异步：获取所有被追踪的文件路径列表 */
+/** Asynchronous: get the list of all tracked file paths */
 export async function getTrackedFileListAsync(): Promise<string[]> {
     const tracker = getFileTracker();
     if (!tracker) {return [];}
     const dm = tracker.getDataManager();
 
-    // 优先走异步分片枚举
+    // Prioritize asynchronous shard enumeration
     const getAllFilesAsync = (dm as any).getAllFilesAsync as (opts?: { cacheLoaded?: boolean }) => Promise<FileMetadata[]>;
     if (typeof getAllFilesAsync === 'function') {
         const files = await getAllFilesAsync({ cacheLoaded: true });
         return files.map(f => f.filePath);
     }
-    // 回退同步
+    // Fallback to synchronous
     return dm.getAllFiles().map(f => f.filePath);
 }
 
-/** 异步：获取所有文件的元数据 */
+/** Asynchronous: get metadata for all files */
 export async function getAllTrackedFilesAsync(): Promise<FileMetadata[]> {
     const tracker = getFileTracker();
     if (!tracker) {return [];}
@@ -480,7 +479,7 @@ export async function getAllTrackedFilesAsync(): Promise<FileMetadata[]> {
     return dm.getAllFiles();
 }
 
-/** 异步：获取追踪统计信息 */
+/** Asynchronous: get tracking statistics information */
 export async function getTrackingStatsAsync(): Promise<{
     totalFiles: number;
     totalSize: number;
@@ -500,7 +499,7 @@ export async function getTrackingStatsAsync(): Promise<{
     return dm.getStats();
 }
 
-/** 异步：一次性获取全部写作统计（这里只取快路径的第一批） */
+/** Asynchronous: get all writing stats at once (only takes the first batch from the fast path) */
 export async function getAllWritingStatsAsync(): Promise<WritingStatsView[]> {
     const tracker = getFileTracker();
     if (!tracker) {return [];}
@@ -508,12 +507,12 @@ export async function getAllWritingStatsAsync(): Promise<WritingStatsView[]> {
 
     const fn = dm?.getAllWritingStatsAsync;
     if (typeof fn === 'function') {
-        // 只等第一次 onPartial（就是快路径 fast 批次），随后立刻 resolve
+        // Only wait for the first onPartial (the fast batch), then resolve immediately
         return await new Promise<WritingStatsView[]>((resolve) => {
             let resolved = false;
 
-            // 启动 DataManager 的并发流程，但我们不等待最终 Promise
-            // 只在第一次 onPartial 时返回
+            // Start DataManager's concurrent process, but we don't wait for final Promise
+            // Only return on first onPartial
             try {
                 fn.call(dm, {
                     onPartial: (chunk: WritingStatsView[]) => {
@@ -522,27 +521,27 @@ export async function getAllWritingStatsAsync(): Promise<WritingStatsView[]> {
                             resolve(chunk ?? []);
                         }
                     },
-                    flushIntervalMs: 0, // 让第一次回调更及时；你实现里会 flush(true) 立即触发
-                }).catch(() => { /* 忽略慢路径的错误，反正我们不等它 */ });
+                    flushIntervalMs: 0, // Make first callback more timely; will trigger flush(true) immediately in implementation
+                }).catch(() => { /* Ignore slow path errors, as we don't wait for it */ });
             } catch {
-                // 若签名不匹配或抛错，直接返回空
+                // If signature mismatch or throw, return empty directly
                 if (!resolved) {resolve([]);}
             }
 
-            // 兜底：若没有快路径（fast 为空），下一轮事件循环返回空
-            //（即只要没立即触发 onPartial，就视为无快路径）
+            // Fallback: if no fast path (fast is empty), return empty on next event loop tick
+            // (i.e., if onPartial is not triggered immediately, it's considered as no fast path)
             setTimeout(() => {
                 if (!resolved) {resolve([]);}
             }, 0);
         });
     }
 
-    // 老版本 DataManager：没有异步方法时走同步快路径（仅内存）
+    // Old DataManager version: fallback to synchronous fast path (memory only) when no async methods exist
     return typeof dm.getAllWritingStats === 'function' ? dm.getAllWritingStats() : [];
 }
 
 
-/** 异步生成器：流式产出写作统计（适合大仓库渐进展示） */
+/** Asynchronous generator: streaming output of writing statistics (suitable for progressive display of large repositories) */
 export async function* streamAllWritingStats(): AsyncGenerator<WritingStatsView> {
     const tracker = getFileTracker();
     if (!tracker) {return;}
@@ -555,28 +554,28 @@ export async function* streamAllWritingStats(): AsyncGenerator<WritingStatsView>
         }
         return;
     }
-    // 回退：同步数组 -> 逐条 yield
+    // Fallback: synchronous array -> yield one by one
     const all = dm.getAllWritingStats();
     for (const item of all) {yield item;}
 }
 
-/** 异步：通过 UUID 获取元数据（非阻塞） */
+/** Asynchronous: get metadata via UUID (non-blocking) */
 export async function getFileByUuidAsync(uuid: string): Promise<FileMetadata | undefined> {
     const tracker = getFileTracker();
     if (!tracker) {return undefined;}
     const dm = tracker.getDataManager();
 
-    // 若 DataManager 没有公开异步单项读取，则用异步全量再筛选（保证不阻塞）
+    // If DataManager doesn't expose asynchronous single-item read, use asynchronous full scan and then filter (ensures no blocking)
     const getAllFilesAsync = (dm as any).getAllFilesAsync as (opts?: { cacheLoaded?: boolean }) => Promise<FileMetadata[]>;
     if (typeof getAllFilesAsync === 'function') {
         const files = await getAllFilesAsync({ cacheLoaded: true });
         return files.find(f => f.uuid === uuid);
     }
-    // 回退：同步（可能阻塞）
+    // Fallback: synchronous (may block)
     return dm.getFileByUuid(uuid);
 }
 
-/** 异步：通过路径获取元数据（非阻塞） */
+/** Asynchronous: get metadata via path (non-blocking) */
 export async function getFileByPathAsync(filePath: string): Promise<FileMetadata | undefined> {
     const tracker = getFileTracker();
     if (!tracker) {return undefined;}
@@ -587,11 +586,11 @@ export async function getFileByPathAsync(filePath: string): Promise<FileMetadata
         const files = await getAllFilesAsync({ cacheLoaded: true });
         return files.find(f => f.filePath === filePath);
     }
-    // 回退：同步（内部可能同步读取分片）
+    // Fallback: synchronous (may internally read shards synchronously)
     return dm.getFileByPath(filePath);
 }
 
-/** 异步：通过 UUID 获取写作统计 */
+/** Asynchronous: get writing statistics via UUID */
 export async function getWritingStatsByUuidAsync(uuid: string): Promise<WritingStatsView | undefined> {
     const meta = await getFileByUuidAsync(uuid);
     if (!meta || !meta.writingStats) {return undefined;}
@@ -609,21 +608,21 @@ export async function getWritingStatsByUuidAsync(uuid: string): Promise<WritingS
     };
 }
 
-// ====== 新增：异步版“全局句柄”聚合 ======
+// ====== Added: Asynchronous version of "Global Handle" aggregation ======
 
 /**
- * 异步获取全局文件追踪句柄（返回一组 **异步** 方法）
- * 若追踪器未初始化，返回 null
+ * Asynchronously get global file tracking handle (returns a set of **asynchronous** methods)
+ * Returns null if tracker is not initialized.
  */
 export async function getGlobalFileTrackingAsync(): Promise<{
-    getFileUuid: (filePath: string) => string | undefined; // 同步：纯映射查找即可
+    getFileUuid: (filePath: string) => string | undefined; // Synchronous: pure mapping search is fine
     getFileMetadataAsync: (uuid: string) => Promise<FileMetadata | undefined>;
     getFileByPathAsync: (filePath: string) => Promise<FileMetadata | undefined>;
     getWritingStatsAsync: (uuid: string) => Promise<WritingStatsView | undefined>;
     getAllWritingStatsAsync: () => Promise<WritingStatsView[]>;
     streamWritingStats: () => AsyncGenerator<WritingStatsView>;
-    markAsTemporary: (filePath: string) => void; // 同步标记即可
-    markAsSaved: (filePath: string) => void;     // 同步标记即可
+    markAsTemporary: (filePath: string) => void; // Synchronous marking is fine
+    markAsSaved: (filePath: string) => void;     // Synchronous marking is fine
 } | null> {
     const tracker = getFileTracker();
     if (!tracker) {return null;}
@@ -642,76 +641,76 @@ export async function getGlobalFileTrackingAsync(): Promise<{
 }
 
 /**
- * 清理追踪数据库中的绝对路径条目
- * 用于移除旧版本或错误产生的绝对路径记录
- * @returns 清理的文件数量
+ * Clean up absolute path entries in the tracking database
+ * Used to remove absolute path records generated by old versions or errors
+ * @returns Number of cleaned files
  */
 export async function cleanAbsolutePathEntries(): Promise<number> {
     const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-    
+
     if (!workspaceRoot) {
         console.warn('[FileTracking] No workspace root found');
         return 0;
     }
 
-    // 标准化为 POSIX 格式（统一使用正斜杠）并转小写（Windows 不区分大小写）
+    // Standardize to POSIX format (consistent use of forward slashes) and convert to lowercase (Windows is case-insensitive)
     const normalizePathForComparison = (p: string): string => {
-        // 先转为绝对路径
+        // Convert to absolute path first
         const resolved = path.resolve(p);
-        // 统一使用正斜杠（POSIX 格式）
+        // Consistently use forward slashes (POSIX format)
         const posix = resolved.replace(/\\/g, '/');
-        // 移除末尾的斜杠（统一格式）
+        // Remove trailing slashes (consistent format)
         const cleaned = posix.replace(/\/+$/, '');
-        // Windows 下转小写（不区分大小写），Unix/Mac 保持原样
+        // Convert to lowercase on Windows (case-insensitive), keep original on Unix/Mac
         return process.platform === 'win32' ? cleaned.toLowerCase() : cleaned;
     };
 
-    // 安全的路径包含判断（避免前缀误匹配）
+    // Safe path inclusive check (avoid prefix mismatch)
     const isInWorkspace = (filePath: string, root: string): boolean => {
         const normalizedFile = normalizePathForComparison(filePath);
         const normalizedRoot = root;
-        // 确保路径完全匹配或以 "root/" 开头
+        // Ensure path matches exactly or starts with "root/"
         return normalizedFile === normalizedRoot || normalizedFile.startsWith(normalizedRoot + '/');
     };
 
     const normalizedRoot = normalizePathForComparison(workspaceRoot);
-    
-    // 获取日志配置
+
+    // Get log configuration
     const config = vscode.workspace.getConfiguration('AndreaNovelHelper.fileTracker');
     const verboseLogging = config.get<boolean>('enableVerboseLogging', false);
-    
-    // 获取所有原始的 path mappings（不进行路径转换）
+
+    // Get all raw path mappings (without path conversion)
     const rawMappings = await getRawPathMappings();
-    
+
     if (verboseLogging) {
         console.log(`[FileTracking] Scanning ${rawMappings.size} path mappings for absolute paths...`);
         console.log(`[FileTracking] Workspace root: ${workspaceRoot}`);
         console.log(`[FileTracking] Normalized root (POSIX): ${normalizedRoot}`);
     }
-    
-    // 第一遍扫描：统计需要清理的路径
+
+    // First scan: count paths that need cleanup
     const pathsToClean: { key: string; uuid: string; isInWorkspace: boolean }[] = [];
     let scannedCount = 0;
     let absolutePathCount = 0;
-    
+
     for (const [pathKey, uuid] of rawMappings.entries()) {
         scannedCount++;
-        
-        // 更全面的绝对路径检测
-        const isAbsolutePath = path.isAbsolute(pathKey) || 
-                              /^[a-zA-Z]:[/\\]/.test(pathKey) ||  // Windows 盘符: C:/ 或 C:\
-                              pathKey.startsWith('/');            // Unix 绝对路径
-        
+
+        // More comprehensive absolute path detection
+        const isAbsolutePath = path.isAbsolute(pathKey) ||
+                              /^[a-zA-Z]:[/\\]/.test(pathKey) ||  // Windows drive: C:/ or C:\
+                              pathKey.startsWith('/');            // Unix absolute path
+
         if (isAbsolutePath) {
             absolutePathCount++;
             const inWorkspace = isInWorkspace(pathKey, normalizedRoot);
             pathsToClean.push({ key: pathKey, uuid, isInWorkspace: inWorkspace });
         }
     }
-    
+
     const workspaceAbsolutePaths = pathsToClean.filter(p => p.isInWorkspace);
     const outsideAbsolutePaths = pathsToClean.filter(p => !p.isInWorkspace);
-    
+
     if (verboseLogging) {
         console.log(`[FileTracking] Scan complete:`);
         console.log(`[FileTracking]   Total mappings scanned: ${scannedCount}`);
@@ -719,79 +718,79 @@ export async function cleanAbsolutePathEntries(): Promise<number> {
         console.log(`[FileTracking]   - In workspace: ${workspaceAbsolutePaths.length}`);
         console.log(`[FileTracking]   - Outside workspace: ${outsideAbsolutePaths.length}`);
     }
-    
+
     if (pathsToClean.length === 0) {
         vscode.window.showInformationMessage('没有发现需要清理的绝对路径');
         return 0;
     }
-    
-    // 询问用户是否要删除工作区外的文件
+
+    // Ask user whether to delete files outside workspace
     let shouldCleanOutside = false;
     if (outsideAbsolutePaths.length > 0) {
         const choice = await vscode.window.showWarningMessage(
-            `发现 ${outsideAbsolutePaths.length} 个工作区外的绝对路径记录，是否一并删除？`,
+            `Found ${outsideAbsolutePaths.length} absolute path records outside workspace, delete them all?`,
             { modal: true },
-            '删除所有',
-            '仅删除工作区内',
-            '取消'
+            'Delete All',
+            'Only Workspace',
+            'Cancel'
         );
-        
-        if (choice === '取消') {
+
+        if (choice === 'Cancel') {
             return 0;
         }
-        shouldCleanOutside = choice === '删除所有';
+        shouldCleanOutside = choice === 'Delete All';
     }
-    
-    // 确定要清理的路径列表
-    const finalPathsToClean = shouldCleanOutside 
-        ? pathsToClean 
+
+    // Determine the list of paths to clean
+    const finalPathsToClean = shouldCleanOutside
+        ? pathsToClean
         : workspaceAbsolutePaths;
-    
+
     if (finalPathsToClean.length === 0) {
         vscode.window.showInformationMessage('没有需要清理的路径');
         return 0;
     }
-    
-    // 使用进度条执行清理
+
+    // Execute cleanup with progress bar
     return await vscode.window.withProgress({
         location: vscode.ProgressLocation.Notification,
-        title: "清理绝对路径",
+        title: "Cleaning Absolute Paths",
         cancellable: false
     }, async (progress) => {
         let cleanedCount = 0;
         const total = finalPathsToClean.length;
-        
+
         for (let i = 0; i < total; i++) {
             const { key, uuid, isInWorkspace: inWorkspace } = finalPathsToClean[i];
-            
+
             progress.report({
-                message: `正在清理 ${i + 1}/${total}`,
+                message: `Cleaning ${i + 1}/${total}`,
                 increment: (100 / total)
             });
-            
+
             try {
                 if (verboseLogging) {
                     const normalizedPath = normalizePathForComparison(key);
-                    const location = inWorkspace ? '工作区内' : '工作区外';
-                    
+                    const location = inWorkspace ? 'Inside Workspace' : 'Outside Workspace';
+
                     console.log(`[FileTracking] Removing absolute path (${location}): ${key}`);
                     console.log(`[FileTracking]   Normalized to (POSIX): ${normalizedPath}`);
                     console.log(`[FileTracking]   UUID: ${uuid}`);
                 }
-                
-                // 使用不转换路径的删除方法
+
+                // Use deletion method without path conversion
                 await removePathMappingByRawKey(key);
                 cleanedCount++;
             } catch (err) {
                 console.warn(`[FileTracking] Error processing path: ${key}`, err);
             }
         }
-        
+
         if (verboseLogging) {
             console.log(`[FileTracking] Cleanup complete: ${cleanedCount} paths removed`);
         }
-        vscode.window.showInformationMessage(`成功清理 ${cleanedCount} 个绝对路径记录`);
-        
+        vscode.window.showInformationMessage(`Successfully cleaned ${cleanedCount} absolute path records`);
+
         return cleanedCount;
     });
 }

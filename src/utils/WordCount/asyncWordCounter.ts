@@ -1,6 +1,6 @@
 /**
- * 获取文件的完整 FileMetadata（优先用缓存，结合 gitGuard 判断是否可用，变动则自动刷新）
- * 返回 FileMetadata 或 null
+ * Retrieve full FileMetadata for a file (prioritizes cache, integrates with GitGuard to determine usability, refreshes automatically on change).
+ * Returns FileMetadata or null.
  */
 
 import { fileTrackingDatabase } from '../tracker/fileTrackingData';
@@ -14,17 +14,13 @@ import { GitGuard } from '../Git/gitGuard';
 import path from 'path';
 interface Pending { resolve: (v: RichCountResult) => void; reject: (e: any) => void; }
 
-
-
-// 计数返回的“富结果”类型
+// "Rich result" type returned by the counter
 type RichCountResult = {
   stats: TextStats;
   mtime?: number;
   size?: number;
-  hash?: string; // sha256（未变更时直接复用 FileMetadata.hash；重算时由 worker 回传）
+  hash?: string; // sha256 (reused from FileMetadata.hash if unchanged; returned by worker on recalculation)
 };
-
-
 
 let theContext: vscode.ExtensionContext | undefined;
 
@@ -36,34 +32,32 @@ interface WorkerInfo {
   queue: Array<{ id: number; filePath: string }>;
 }
 
-
 import { FileMetadata } from '../tracker/fileTrackingData';
 type PCMeta = (FileMetadata & {
-  /** 运行时覆盖层：内容哈希（来自统计 worker） */
+  /** Runtime overlay: Content hash (from statistics worker) */
   contentHash?: string;
-  /** 运行时覆盖层：文件大小（来自 stat 或 worker） */
+  /** Runtime overlay: File size (from stat or worker) */
   size?: number;
 }) | null;
 
-/** 这些路径要绕过 GitGuard（只用 mtime/size 判定） */
+/** Paths that bypass GitGuard (validated using mtime/size only) */
 function shouldBypassGitGuard(filePath: string): boolean {
   const parts = path.resolve(filePath).split(path.sep).map(s => s.toLowerCase());
-  // 任何 .git 目录下的文件
+  // Any file within a .git directory
   if (parts.includes('.git')) { return true; }
-  // novel-helper/.anh-fsdb 目录下的文件
+  // Any file within the novel-helper/.anh-fsdb directory
   for (let i = 0; i < parts.length - 1; i++) {
     if (parts[i] === 'novel-helper' && parts[i + 1] === '.anh-fsdb') { return true; }
   }
   return false;
 }
 
-// === INSERT after: function shouldBypassGitGuard(...) { ... } ===
-/** 归一化大小写（Win 下不区分大小写） */
+/** Normalize case (Windows is case-insensitive) */
 function normCase(p: string) {
   return process.platform === 'win32' ? p.toLowerCase() : p;
 }
 
-/** 更稳的“是否位于当前工作区”判断（大小写与分隔符安全） */
+/** Robust check for "located within current workspace" (safe for case and separators) */
 function isUnderWorkspace(absPath: string): boolean {
   const folders = vscode.workspace.workspaceFolders ?? [];
   if (!folders.length) { return false; }
@@ -74,11 +68,8 @@ function isUnderWorkspace(absPath: string): boolean {
   });
 }
 
-
 export async function getFileMetadataFromCache(filePath: string): Promise<FileMetadata | null> {
-  // 新增：判断文件是否在当前工作区
-  const workspaceFolders = vscode.workspace.workspaceFolders;
-  // 新：
+  // Check if file is in current workspace
   const abs = path.resolve(filePath);
   if (!isUnderWorkspace(abs)) { return null; }
   filePath = abs;
@@ -88,7 +79,7 @@ export async function getFileMetadataFromCache(filePath: string): Promise<FileMe
   try { meta = persistentCacheClientObject.getMetaFromCache(filePath); } catch { meta = null; }
 
   const asyncWordCounter = getAsyncWordCounter();
-  // 有 GitGuard 时，判断是否允许直接用缓存
+  // Check if cache can be used directly when GitGuard is present
   // if ((asyncWordCounter as any).gitGuard) {
   //   let needRecount = true;
   //   try { needRecount = await (asyncWordCounter as any).gitGuard.shouldCountByGitOnly(vscode.Uri.file(filePath)); }
@@ -96,7 +87,7 @@ export async function getFileMetadataFromCache(filePath: string): Promise<FileMe
   //   if (!needRecount && meta) {
   //     return meta;
   //   }
-  //   // Git 判定需要重算或缓存无数据，走 worker（重新读分片）
+  //    // Git determines recalculation is needed or cache has no data, go to worker (re-read shard)
   //   meta = await persistentCacheClientObject.getMeta(filePath);
   //   if (meta) {
   //     return meta;
@@ -112,7 +103,7 @@ export async function getFileMetadataFromCache(filePath: string): Promise<FileMe
     catch { needRecount = true; }
 
     if (!needRecount && meta) {
-      // 未变更：内存命中即可返回；否则从分片读一遍，但要校验 mtime/size
+      // Unchanged: return if memory hit; otherwise read from shard, validating mtime/size
       if (meta) { return meta; }
       const fromShard = await persistentCacheClientObject.getMeta(filePath);
       if (fromShard) {
@@ -121,23 +112,22 @@ export async function getFileMetadataFromCache(filePath: string): Promise<FileMe
           return fromShard;
         }
       }
-      return null; // 没校验到一致就让上层重算
+      return null; // Force recalculation if validation fails
     }
 
-    // 需要重算：不要返回旧分片，直接让上层触发重算
+    // Recalculation needed: do not return stale shard; trigger recalculation upstream
     return null;
-
   }
 
-
-  // 没有 GitGuard，继续用 mtime 校验
+  // No GitGuard: continue with mtime validation
   if (meta?.mtime !== undefined) {
     try {
       const st = await fs.promises.stat(filePath);
       if (st && st.mtimeMs === meta.mtime) { return meta; }
     } catch { /* ignore */ }
   }
-  // 没有缓存或判定需要重算，走分片
+
+  // No cache or redesign needed: go to shard
   meta = await persistentCacheClientObject.getMeta(filePath);
   if (meta) {
     return meta;
@@ -146,7 +136,7 @@ export async function getFileMetadataFromCache(filePath: string): Promise<FileMe
 }
 
 class PersistentCacheClient {
-  // 缓存计数桶，已读分片 uuid
+  // Cache buckets, UUID set for read shards
   private loadedUuidSet = new Set<string>();
   private totalCacheCount = 0;
 
@@ -155,20 +145,20 @@ class PersistentCacheClient {
   private seq = 1;
   private pending = new Map<number, { resolve: (v: any) => void; reject: (e: any) => void }>();
 
-  // —— 索引/缓存状态（上提到管理器）——
+  // --- Index/Cache State (managed by manager) ---
   private WORKSPACE_ROOT = '';
   private DB_DIR = '';
   private INDEX_PATH = '';
   private NORMALIZE_CASE = process.platform === 'win32';
 
-  // 只读一次（失败也只尝试一次）
+  // Only read once (even on failure)
   private indexLoadOnce: Promise<void> | null = null;
 
   private pathToUuid = new Map<string, string>();     // normPath -> uuid
   private metaCache = new Map<string, PCMeta>();      // 'meta:'+normPath -> meta
   private inflight = new Map<string, Promise<PCMeta>>();
 
-  public allCacheLoaded: boolean = false; // 新增：所有分片加载完毕后设为 true
+  public allCacheLoaded: boolean = false; // Flag set to true after all shards are loaded
 
   constructor(private ctx: vscode.ExtensionContext) { }
   private runtimeOverlay = new Map<string, { contentHash?: string; size?: number }>();
@@ -179,7 +169,7 @@ class PersistentCacheClient {
     const merged = { ...prev, ...overlay };
     this.runtimeOverlay.set(norm, merged);
 
-    // 若已有缓存项，合并覆盖层，更新到 metaCache
+    // Merge overlay and update metaCache if entry exists
     const cacheKey = 'meta:' + norm;
     const base = this.metaCache.get(cacheKey);
     if (base) {
@@ -188,7 +178,7 @@ class PersistentCacheClient {
   }
 
 
-  // ———— Worker 基础通信 ————
+  // --- Basic Worker Communication ---
   private waitForReady(): Promise<void> {
     if (this.ready) { return Promise.resolve(); }
     return new Promise((resolve) => {
@@ -235,7 +225,7 @@ class PersistentCacheClient {
     return this.callRaw('readJson', { file }) as Promise<FileMetadata | null>;
   }
 
-  // ———— 归一化/路径工具 ————
+  // --- Normalization/Path Utilities ---
   private normFs(p: string): string {
     const abs = path.resolve(p).replace(/\\/g, '/');
     return this.NORMALIZE_CASE ? abs.toLowerCase() : abs;
@@ -243,11 +233,11 @@ class PersistentCacheClient {
 
   private absFromIndexKey(p: string): string {
     const localish = p.replace(/\//g, path.sep);
-    // 绝对路径（含 Windows 盘符或 UNC）直接用
+    // Use absolute path (including Windows drive or UNC) directly
     if (path.isAbsolute(localish) || /^[a-z]:[\\/]/i.test(localish) || localish.startsWith('\\\\')) {
       return path.resolve(localish);
     }
-    // 相对键：从 WORKSPACE_ROOT 拼绝对路径
+    // Relative key: construct absolute path from WORKSPACE_ROOT
     return path.resolve(path.join(this.WORKSPACE_ROOT, localish));
   }
 
@@ -256,7 +246,7 @@ class PersistentCacheClient {
     return path.join(this.DB_DIR, prefix, `${uuid}.json`);
   }
 
-  // ———— Index 管理：只读一次 ————
+  // --- Index Management: Read Only Once ---
   private async ensureInited(): Promise<void> {
     await this.ensureWorker();
 
@@ -272,7 +262,7 @@ class PersistentCacheClient {
     }
     await this.indexLoadOnce;
 
-    // 统计总缓存数（分片数）
+    // Count total cached entries (shards)
     this.totalCacheCount = this.pathToUuid.size;
   }
 
@@ -286,36 +276,35 @@ class PersistentCacheClient {
           if (!ent || typeof ent !== 'object') { continue; }
           const u = (ent as any).u; const p = (ent as any).p;
           if (typeof u === 'string' && typeof p === 'string') {
-            // 新：
             const abs = this.absFromIndexKey(p);
             this.pathToUuid.set(this.normFs(abs), u);
           }
         }
       }
-      // 成功即完成；不设置任何重试
+      // On success, flag is complete; no retry needed
     } catch {
-      // 没有 index.json 或解析失败：接受为空映射，不再重试
+      // index.json missing or parse failed: accept empty mapping, no retry
     }
   }
 
-  // ———— 读取分片 Meta（读文件由 worker 完成，完整缓存） ————
-  // 优先从缓存抓数据，没有再读分片
+  // --- Read Shard Meta (file read by worker; full caching) ---
+  // Prioritize cache hits before shard reads
   private async readMetaByUuid(uuid: string): Promise<PCMeta> {
-    // 先查缓存
+    // Check cache first
     for (const [key, meta] of this.metaCache.entries()) {
       if (meta && meta.uuid === uuid) {
         return meta;
       }
     }
-    // 没有缓存，读分片
+    // Read shard if not cached
     const p = this.shardPathOfUuid(uuid);
     const j = await this.readJsonViaWorker(p).catch(() => null);
     if (!j) { return null; }
-    // 记录已读分片 uuid，去重
+    // Record read shard UUID for deduplication
     if (!this.loadedUuidSet.has(uuid)) {
       this.loadedUuidSet.add(uuid);
     }
-    // 分片落盘是相对键：入内存时转绝对路径（跨平台安全）
+    // Shard storage uses relative keys: convert to absolute on load (cross-platform safe)
     if (j && typeof j.filePath === 'string') {
       j.filePath = this.absFromIndexKey(j.filePath);
     }
@@ -323,12 +312,12 @@ class PersistentCacheClient {
     return j;
   }
 
-  // 直接从缓存抓数据（不读分片）
+  // Fetch directly from cache (without shard read)
   public getMetaFromCache(filePath: string): PCMeta {
     const norm = this.normFs(filePath);
     const cacheKey = 'meta:' + norm;
     let base = this.metaCache.get(cacheKey) ?? null;
-    // 老缓存可能是相对键：读取时转绝对，保持对外一致
+    // Legacy cache might use relative keys: convert on read for consistency
     if (base && typeof (base as FileMetadata).filePath === 'string') {
       const fp = (base as FileMetadata).filePath;
       if (!path.isAbsolute(fp) && !/^[a-z]:[\\/]/i.test(fp)) {
@@ -340,13 +329,13 @@ class PersistentCacheClient {
     return base && ovr ? ({ ...(base as FileMetadata), ...ovr } as PCMeta) : base;
   }
 
-  // 判断是否已读完全部缓存
+  // Check if all cache entries have been loaded
   public isAllCacheLoaded(): boolean {
     return this.loadedUuidSet.size >= this.totalCacheCount && this.totalCacheCount > 0;
   }
 
 
-  // ———— 外部 API：filePath -> Meta（缓存 + 去重；miss 不扫描，直接 null） ————
+  // --- Public API: filePath -> Meta (cache + deduplication; miss returns null without scanning) ---
   async getMeta(filePath: string): Promise<PCMeta> {
     await this.ensureInited();
 
@@ -383,7 +372,7 @@ class PersistentCacheClient {
     this.pathToUuid.clear();
     this.loadedUuidSet.clear();
     this.totalCacheCount = 0;
-    // 不重置 indexLoadOnce，符合“只读一次”的语义
+    // Do not reset indexLoadOnce, maintaining "read only once" semantics
   }
 }
 
@@ -395,16 +384,16 @@ class AsyncWordCounter {
   private id = 0;
   private pending = new Map<number, Pending>();
 
-  // 新增：pcache + gitGuard + 并发去重
+  // pcache + gitGuard + concurrent deduplication
   private gitGuard?: GitGuard;
   private inflightByPath = new Map<string, Promise<RichCountResult>>();
 
-  /** 外部注入 context（activate 时调用） */
+  /** Inject context externally (called during activation) */
   setContext(ctx: vscode.ExtensionContext) {
     theContext = ctx;
     persistentCacheClientObject = new PersistentCacheClient(ctx);
   }
-  /** 外部注入 GitGuard */
+  /** Inject GitGuard externally */
   setGitGuard(guard: GitGuard) { this.gitGuard = guard; }
 
 
@@ -468,9 +457,9 @@ class AsyncWordCounter {
       this.pending.delete(msg.id);
       if (msg.error) { p.reject(new Error(msg.error)); }
       else {
-        // 兼容两种 worker 负载：
-        // 1) 旧: { stats }
-        // 2) 新: { stats, mtime, size, hash }
+        // Support two worker payloads:
+        // 1) Legacy: { stats }
+        // 2) Modern: { stats, mtime, size, hash }
         const r: RichCountResult =
           (msg && typeof msg === 'object' && 'stats' in msg)
             ? { stats: msg.stats as TextStats, mtime: msg.mtime, size: msg.size, hash: msg.hash }
@@ -495,9 +484,9 @@ class AsyncWordCounter {
     else { w.queue.push({ id, filePath }); }
   }
 
-  /** 优化：先读缓存，再做 Git 判断是否可用缓存，否则才派发统计 worker */
+  /** Optimization: read cache first, use Git to validate, otherwise dispatch to statistics worker */
   async countFile(filePath: string, knownStats?: { mtime: number; size: number }): Promise<RichCountResult> {
-    // 新增：判断文件是否在当前工作区
+    // 新增：判断文件是否在当前工作区 Are we in the correct workspace?
     // 新：
     // 新：
     const abs = path.resolve(filePath);
@@ -506,18 +495,18 @@ class AsyncWordCounter {
     }
     filePath = abs;
 
-    // 并发去重
+    // Concurrent deduplication
     if (this.inflightByPath.has(filePath)) { return this.inflightByPath.get(filePath)!; }
 
     const work = (async () => {
-      // 优先从缓存抓数据
+      // Prioritize cache hits
       let meta: PCMeta = null;
       try { meta = persistentCacheClientObject ? persistentCacheClientObject.getMetaFromCache(filePath) : null; } catch { meta = null; }
 
-      // // 首次读取到 meta，暴力注入数据库（写入 files[uuid]，同步 pathToUuid）
+      // // Inject meta into database on first read (write to files[uuid], sync pathToUuid)
       // if (meta && fileTrackingDatabase && meta.uuid) {
       //   try {
-      //     // 仅当 meta.uuid 存在时才写入
+      //     // Only write if meta.uuid exists
       //     let uuid = fileTrackingDatabase.pathToUuid[filePath];
       //     if (!uuid) {
       //       uuid = meta.uuid;
@@ -526,22 +515,22 @@ class AsyncWordCounter {
       //     fileTrackingDatabase.files[uuid] = meta;
       //     fileTrackingDatabase.lastUpdated = Date.now();
       //   } catch { /* ignore */ }
-      //   // 兜底调用 setFileMetadata
-      //   console.error('数据文件损坏 无法注入数据库');
+      //   // Fallback: call setFileMetadata
+      //   console.error('Data file corrupted, cannot inject into database');
       // }
 
-      // 有 GitGuard 时，判断是否允许直接用缓存
+      // Check if cache can be used directly when GitGuard is present
       if (this.gitGuard && !shouldBypassGitGuard(filePath)) {
         let needRecount = true;
         const uri = vscode.Uri.file(filePath);
         try { needRecount = await this.gitGuard.shouldCountByGitOnly(uri); }
         catch { needRecount = true; }
 
-        // ── Git 说“未变更”：只有在 mtime/size 也匹配时才信缓存
+        // If Git indicates "unchanged," only trust cache if mtime/size also match
         if (!needRecount && meta?.wordCountStats) {
           let currentMtime = knownStats?.mtime;
           let currentSize = knownStats?.size;
-          
+
           if (currentMtime === undefined || currentSize === undefined) {
              const st = await fs.promises.stat(filePath).catch(() => null);
              if (st) { currentMtime = st.mtimeMs; currentSize = st.size; }
@@ -550,19 +539,19 @@ class AsyncWordCounter {
           if (currentMtime !== undefined && meta.mtime === currentMtime && (meta.size === undefined || meta.size === currentSize)) {
             return { stats: meta.wordCountStats, mtime: meta.mtime, size: meta.size, hash: meta.hash };
           }
-          // 文件系统不同步 → 强制重算
+          // File system out of sync -> enforce recalculation
           return this.recountViaWorkerOrFallback(filePath);
         }
 
-        // ── Git 说“需要重算”或 cache 不足：一定要派 worker，禁止复用 pcache meta
+        // Git requires recalculation or cache is insufficient: must dispatch worker, avoid pcache meta reuse
         const res = await this.recountViaWorkerOrFallback(filePath);
-        // 用运行时覆盖把 size/hash 合回到 pcache 的内存视图，避免“刚算完又读到旧分片”
+        // Sync size/hash back to pcache memory view using runtime overlay to avoid stale reads
         persistentCacheClientObject?.injectRuntimeOverlay(filePath, { size: res.size, contentHash: res.hash });
         return res;
       }
 
 
-      // 没有 GitGuard，继续用 mtime 校验
+      // No GitGuard: continue using mtime validation
       if (meta?.mtime !== undefined && meta.wordCountStats) {
         try {
           let currentMtime = knownStats?.mtime;
@@ -570,14 +559,14 @@ class AsyncWordCounter {
              const st = await fs.promises.stat(filePath);
              if (st) { currentMtime = st.mtimeMs; }
           }
-          
+
           if (currentMtime === meta.mtime) { return { stats: meta.wordCountStats, mtime: meta.mtime, size: meta.size, hash: meta.hash }; }
-          // mtime 不一致，视为缓存失效
+          // mtime mismatch: cache stale
           console.log('[AsyncWordCounter] pcache stale (mtime mismatch):', filePath, { diskMtime: currentMtime, cacheMtime: meta.mtime });
         } catch { /* ignore */ }
       }
 
-      // 没有缓存或判定需要重算，走 worker
+      // Miss or stale: go to worker
       meta = persistentCacheClientObject ? await persistentCacheClientObject.getMeta(filePath) : null;
       if (meta?.wordCountStats) {
         return { stats: meta.wordCountStats, mtime: meta.mtime, size: meta.size, hash: meta.hash };
@@ -590,11 +579,11 @@ class AsyncWordCounter {
     try { return await work; } finally { this.inflightByPath.delete(filePath); }
   }
 
-  /** 小工具：派发到统计 worker；失败回退到主线程 countAndAnalyze */
+  /** Utility: dispatch to statistics worker; fallback to main-thread countAndAnalyze on failure */
   private recountViaWorkerOrFallback(filePath: string): Promise<RichCountResult> {
     this.ensurePool();
     if (!this.workers.length) {
-      // 主线程兜底：只算 stats，避免再读文件算 hash（会阻塞主线程）
+      // Main thread fallback: only calculate stats to avoid hash calculations blocking main thread
       return (async () => {
         const stats = await countAndAnalyze(filePath);
         const st = await fs.promises.stat(filePath).catch(() => null);
@@ -606,7 +595,7 @@ class AsyncWordCounter {
       this.pending.set(id, { resolve, reject });
       this.dispatchExisting(id, filePath);
     }).catch(async (e) => {
-      // 同上兜底
+      // Same fallback logic
       const stats = await countAndAnalyze(filePath);
       const st = await fs.promises.stat(filePath).catch(() => null);
       return { stats, mtime: st?.mtimeMs, size: st?.size } as RichCountResult;
@@ -633,10 +622,7 @@ export async function countAndAnalyzeOffThread(filePath: string, knownStats?: { 
   return getAsyncWordCounter().countFile(filePath, knownStats);
 }
 
-
-
-
-// —— 外部注入 —— //
+// --- External Injections --- //
 export function setWordCounterContext(context: vscode.ExtensionContext) {
   theContext = context;
   getAsyncWordCounter().setContext(context);

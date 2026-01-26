@@ -1,9 +1,9 @@
-// 🏷️ Worker: PersistentCacheWorker - 持久化缓存与文件状态管理
+// 🏷️ Worker: PersistentCacheWorker - Persistent cache and file state management
 import { parentPort } from 'worker_threads';
 
-// 设置Worker名称标识，便于调试器识别
+// Set Worker name identifier for debugger recognition
 const WORKER_NAME = 'PersistentCacheWorker';
-console.log(`🚀 [${WORKER_NAME}] 启动 - 持久化缓存管理器`);
+console.log(`🚀 [${WORKER_NAME}] Started - Persistent cache manager`);
 import * as fs from 'fs';
 
 parentPort!.on('message', async (msg: any) => {
@@ -12,9 +12,9 @@ parentPort!.on('message', async (msg: any) => {
         const { type, id, file, encoding } = msg;
 
         if (type === 'init') {
-            // 仅表明 worker 就绪；不再加载 index、不做任何状态维护
+            // Just indicate worker is ready; no longer loads index or maintains any state
             parentPort!.postMessage({ type: 'ready' });
-            console.log(`✅ [${WORKER_NAME}] 就绪 - 缓存系统已初始化`);
+            console.log(`✅ [${WORKER_NAME}] Ready - Cache system initialized`);
             return;
         }
 

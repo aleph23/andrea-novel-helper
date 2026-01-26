@@ -1,6 +1,6 @@
 /**
- * 角色 UUID 管理器
- * 负责为现有角色自动添加 UUID，并更新相应的文件
+ * Role UUID Manager
+ * Responsible for automatically adding UUIDs to existing roles and updating corresponding files
  */
 
 import * as vscode from 'vscode';
@@ -14,28 +14,28 @@ import { globalFileCache } from '../context/fileCache';
 import { parseMarkdownRoles, FIELD_ALIASES } from './Parser/markdownParser';
 
 /**
- * 为所有角色添加 UUID
- * @param roles 角色数组
- * @param updateFiles 是否更新源文件
+ * Ensure all roles have UUIDs
+ * @param roles Roles array
+ * @param updateFiles Whether to update source files on disk
  */
 export async function ensureRoleUUIDs(roles: Role[], updateFiles: boolean = true): Promise<void> {
     const fileUpdates = new Map<string, Role[]>();
     let updatedCount = 0;
 
-    // 按源文件分组角色
+    // Group roles by source file
     for (const role of roles) {
         if (!role.uuid && role.sourcePath) {
-            // 为角色生成 UUID
+            // Generate UUID for the role
             if (role.sourcePath.endsWith('.txt')) {
-                // txt 文件使用角色名哈希
+                // Use hash of role name for .txt files
                 role.uuid = generateRoleNameHash(role.name);
             } else {
-                // 其他文件使用 UUID v7
+                // Use UUID v7 for other file types
                 role.uuid = generateUUIDv7();
             }
-            
+
             updatedCount++;
-            
+
             if (updateFiles && role.sourcePath) {
                 if (!fileUpdates.has(role.sourcePath)) {
                     fileUpdates.set(role.sourcePath, []);
@@ -46,74 +46,74 @@ export async function ensureRoleUUIDs(roles: Role[], updateFiles: boolean = true
     }
 
     if (updatedCount > 0) {
-        console.log(`[RoleUuidManager] 为 ${updatedCount} 个角色生成了 UUID`);
-        
+        console.log(`[RoleUuidManager] Generated UUIDs for ${updatedCount} roles`);
+
         if (updateFiles) {
-            // 更新文件
+            // Update files on disk
             for (const [filePath, rolesInFile] of fileUpdates) {
                 try {
                     await updateRoleFile(filePath, rolesInFile);
                 } catch (error) {
-                    console.error(`[RoleUuidManager] 更新文件失败: ${filePath}`, error);
-                    vscode.window.showErrorMessage(`更新角色文件失败: ${path.basename(filePath)} - ${error}`);
+                    console.error(`[RoleUuidManager] Failed to update file: ${filePath}`, error);
+                    vscode.window.showErrorMessage(`Failed to update role file: ${path.basename(filePath)} - ${error}`);
                 }
             }
-            
+
             if (fileUpdates.size > 0) {
-                vscode.window.showInformationMessage(`已为 ${updatedCount} 个角色添加 UUID，更新了 ${fileUpdates.size} 个文件`);
+                vscode.window.showInformationMessage(`Added UUIDs to ${updatedCount} roles across ${fileUpdates.size} files`);
             }
         }
     }
 }
 
 /**
- * 更新角色文件，添加 UUID 字段
- * @param filePath 文件路径
- * @param rolesWithUuid 包含 UUID 的角色列表
+ * Update role file with UUID fields
+ * @param filePath File path
+ * @param rolesWithUuid List of roles containing UUIDs
  */
 async function updateRoleFile(filePath: string, rolesWithUuid: Role[]): Promise<void> {
     if (!fs.existsSync(filePath)) {
-        console.warn(`[RoleUuidManager] 文件不存在: ${filePath}`);
+        console.warn(`[RoleUuidManager] File does not exist: ${filePath}`);
         return;
     }
 
     const fileName = path.basename(filePath).toLowerCase();
-    
+
     if (fileName.endsWith('.json5') || fileName.endsWith('.ojson5') || fileName.endsWith('.rjson5')) {
-        // .ojson5/.rjson5 视为 JSON5-like 文件，尝试以 JSON5 更新
+        // Treat .ojson5 / .rjson5 as JSON5-like files
         await updateJSON5File(filePath, rolesWithUuid);
     } else if (fileName.endsWith('.md')) {
         await updateMarkdownFile(filePath, rolesWithUuid);
     } else if (fileName.endsWith('.txt')) {
-        // txt 文件无法修改，只在内存中保持 UUID
-        console.log(`[RoleUuidManager] txt 文件无法修改，UUID 仅在内存中保持: ${filePath}`);
+        // .txt files cannot be modified, maintain UUID in memory only
+        console.log(`[RoleUuidManager] .txt files cannot be modified, UUID held in memory only for: ${filePath}`);
     }
 }
 
 /**
- * 更新 JSON5 文件
- * @param filePath 文件路径
- * @param rolesWithUuid 包含 UUID 的角色列表
+ * Update JSON5 file with UUIDs
+ * @param filePath File path
+ * @param rolesWithUuid List of roles containing UUIDs
  */
 async function updateJSON5File(filePath: string, rolesWithUuid: Role[]): Promise<void> {
     try {
         const content = await readTextFileDetectEncoding(filePath);
         if (!content || content.trim() === '') {
-            console.warn(`[RoleUuidManager] 跳过空文件（无法解析）: ${filePath}`);
+            console.warn(`[RoleUuidManager] Skipping empty file (cannot parse): ${filePath}`);
             return;
         }
         let data: any;
         try {
             data = JSON5.parse(content);
         } catch (parseErr) {
-            console.error(`[RoleUuidManager] 解析 JSON5 失败，跳过更新: ${filePath}`, parseErr);
+            console.error(`[RoleUuidManager] Failed to parse JSON5, skipping update for: ${filePath}`, parseErr);
             return;
         }
 
         let rolesArray: Role[] = [];
         let isArrayFormat = false;
 
-        // 确定数据格式
+        // Determine data format
         if (Array.isArray(data)) {
             rolesArray = data;
             isArrayFormat = true;
@@ -123,7 +123,7 @@ async function updateJSON5File(filePath: string, rolesWithUuid: Role[]): Promise
             } else if (data.characters && Array.isArray(data.characters)) {
                 rolesArray = data.characters;
             } else {
-                // 对象格式，每个属性是一个角色
+                // Object format, each property is a role
                 rolesArray = Object.entries(data).map(([name, roleData]) => ({
                     name,
                     ...(typeof roleData === 'object' ? roleData : {}),
@@ -131,17 +131,17 @@ async function updateJSON5File(filePath: string, rolesWithUuid: Role[]): Promise
             }
         }
 
-        // 构建 name -> uuid 映射
+        // Build name -> uuid mapping
         const roleMap = new Map<string | undefined, string | undefined>(rolesWithUuid.map(r => [r.name, r.uuid]));
 
-        // 记录是否有实际变更
+        // Track if actual changes are made
         let changed = false;
         for (const role of rolesArray) {
             if (!role || typeof role !== 'object') { continue; }
             if (!role.name) { continue; }
             if (roleMap.has(role.name)) {
                 const newUuid = roleMap.get(role.name);
-                // 只有当磁盘上的值与目标值不同才修改
+                // Only modify if disk value differs from target value
                 if (newUuid && role.uuid !== newUuid) {
                     role.uuid = newUuid;
                     changed = true;
@@ -149,7 +149,7 @@ async function updateJSON5File(filePath: string, rolesWithUuid: Role[]): Promise
             }
         }
 
-        // 重建数据结构，但保持原始的结构形态
+        // Reconstruct data structure preserving the original shape
         let updatedData: any;
         if (isArrayFormat) {
             updatedData = rolesArray;
@@ -165,72 +165,72 @@ async function updateJSON5File(filePath: string, rolesWithUuid: Role[]): Promise
             }
         }
 
-        // 若无变化则跳过写入，避免触发文件变更事件回环
+        // Skip writing if no changes were made to avoid feedback loops
         const originalNormalized = JSON5.stringify(data, null, 2);
         const updatedNormalized = JSON5.stringify(updatedData, null, 2);
         if (!changed && originalNormalized === updatedNormalized) {
-            console.log(`[RoleUuidManager] JSON5 内容无变化，跳过写入: ${filePath}`);
+            console.log(`[RoleUuidManager] No changes to JSON5 content, skipping write for: ${filePath}`);
             return;
         }
 
-    // 写回文件（添加结尾换行以保持风格一致），写入后刷新全局缓存
-    const updatedContent = updatedNormalized + '\n';
-    await fs.promises.writeFile(filePath, updatedContent, 'utf8');
-    try { globalFileCache.refreshFile(filePath); } catch { /* ignore cache refresh errors */ }
-    console.log(`[RoleUuidManager] 已更新 JSON5 文件: ${filePath}`);
+        // Write back to file and refresh global cache
+        const updatedContent = updatedNormalized + '\n';
+        await fs.promises.writeFile(filePath, updatedContent, 'utf8');
+        try { globalFileCache.refreshFile(filePath); } catch { /* ignore cache refresh errors */ }
+        console.log(`[RoleUuidManager] Updated JSON5 file: ${filePath}`);
     } catch (error) {
-        throw new Error(`更新 JSON5 文件失败: ${error}`);
+        throw new Error(`Failed to update JSON5 file: ${error}`);
     }
 }
 
 /**
- * 更新 Markdown 文件
- * @param filePath 文件路径
- * @param rolesWithUuid 包含 UUID 的角色列表
+ * Update Markdown file with UUID fields
+ * @param filePath File path
+ * @param rolesWithUuid List of roles containing UUIDs
  */
 async function updateMarkdownFile(filePath: string, rolesWithUuid: Role[]): Promise<void> {
     try {
         const content = await readTextFileDetectEncoding(filePath);
         const lines = content.split(/\r?\n/);
-        
-        // 创建角色名到 UUID 的映射
+
+        // Map role names to UUIDs
         const roleUuidMap = new Map(rolesWithUuid.map(r => [r.name, r.uuid]));
-        
+
         let updatedLines: string[] = [];
         let currentRoleName: string | null = null;
         let currentRoleLevel = 0;
         let hasUuidField = false;
         let insertUuidAfterLine = -1;
-        
+
         for (let i = 0; i < lines.length; i++) {
             const line = lines[i];
             const trimmedLine = line.trim();
-            
-            // 检测角色标题
+
+            // Detect role headers
             const headerMatch = trimmedLine.match(/^(#+)\s+(.+)$/);
             if (headerMatch) {
                 const headerLevel = headerMatch[1].length;
                 const headerText = headerMatch[2].trim();
-                
-                // 如果是新的角色标题
+
+                // If it's a new role header
                 if (roleUuidMap.has(headerText)) {
-                    // 保存之前角色的 UUID 插入位置
+                    // Insert UUID for the previous role if missing
                     if (currentRoleName && roleUuidMap.has(currentRoleName) && !hasUuidField && insertUuidAfterLine >= 0) {
                         insertUuidAtLine(updatedLines, insertUuidAfterLine, currentRoleLevel + 1, roleUuidMap.get(currentRoleName)!);
                     }
-                    
+
                     currentRoleName = headerText;
                     currentRoleLevel = headerLevel;
                     hasUuidField = false;
-                    insertUuidAfterLine = updatedLines.length; // 记录角色标题行的位置
+                    insertUuidAfterLine = updatedLines.length; // Record position of header line
                 }
-                // 检测字段标题
+                // Detect field headers
                 else if (currentRoleName && headerLevel === currentRoleLevel + 1) {
                     const fieldName = getStandardFieldName(headerText);
                     if (fieldName === 'uuid') {
                         hasUuidField = true;
                     }
-                    // 如果遇到第一个字段且还没有 UUID 字段，在这里插入
+                    // Insert UUID before the first field if not already present
                     if (!hasUuidField && insertUuidAfterLine >= 0) {
                         insertUuidAtLine(updatedLines, insertUuidAfterLine, headerLevel, roleUuidMap.get(currentRoleName)!);
                         hasUuidField = true;
@@ -238,31 +238,31 @@ async function updateMarkdownFile(filePath: string, rolesWithUuid: Role[]): Prom
                     }
                 }
             }
-            
+
             updatedLines.push(line);
         }
-        
-        // 处理最后一个角色
+
+        // Handle the last role
         if (currentRoleName && roleUuidMap.has(currentRoleName) && !hasUuidField && insertUuidAfterLine >= 0) {
             insertUuidAtLine(updatedLines, insertUuidAfterLine, currentRoleLevel + 1, roleUuidMap.get(currentRoleName)!);
         }
-        
-    // 写回文件，并刷新全局缓存
-    const updatedContent = updatedLines.join('\n');
-    await fs.promises.writeFile(filePath, updatedContent, 'utf8');
-    try { globalFileCache.refreshFile(filePath); } catch { /* ignore cache refresh errors */ }
-    console.log(`[RoleUuidManager] 已更新 Markdown 文件: ${filePath}`);
+
+        // Write back to file and refresh global cache
+        const updatedContent = updatedLines.join('\n');
+        await fs.promises.writeFile(filePath, updatedContent, 'utf8');
+        try { globalFileCache.refreshFile(filePath); } catch { /* ignore cache refresh errors */ }
+        console.log(`[RoleUuidManager] Updated Markdown file: ${filePath}`);
     } catch (error) {
-        throw new Error(`更新 Markdown 文件失败: ${error}`);
+        throw new Error(`Failed to update Markdown file: ${error}`);
     }
 }
 
 /**
- * 在指定位置插入 UUID 字段
- * @param lines 行数组
- * @param afterLineIndex 插入位置（在此行之后）
- * @param headerLevel 标题级别
- * @param uuid UUID 值
+ * Insert UUID field at specified position
+ * @param lines Lines array
+ * @param afterLineIndex Position to insert after
+ * @param headerLevel Header level
+ * @param uuid UUID value
  */
 function insertUuidAtLine(lines: string[], afterLineIndex: number, headerLevel: number, uuid: string): void {
     const headerPrefix = '#'.repeat(headerLevel);
@@ -272,63 +272,63 @@ function insertUuidAtLine(lines: string[], afterLineIndex: number, headerLevel: 
         '',
         uuid
     ];
-    
+
     lines.splice(afterLineIndex + 1, 0, ...uuidLines);
 }
 
 /**
- * 根据中文别名或英文原名获取标准字段名
+ * Get standard field name from localized aliases or English names
  */
 function getStandardFieldName(fieldName: string): string {
     const normalizedField = fieldName.toLowerCase().trim();
-    
-    // 如果是英文原名，直接返回
+
+    // Return immediately if it's an English original name
     if (Object.keys(FIELD_ALIASES).includes(normalizedField)) {
         return normalizedField;
     }
-    
-    // 查找中文别名对应的英文原名
+
+    // Look up corresponding English name for Chinese aliases
     for (const [english, chinese] of Object.entries(FIELD_ALIASES)) {
         if (chinese === fieldName.trim()) {
             return english;
         }
     }
-    
-    // 如果没找到别名，返回原字段名（转小写）
+
+    // Fallback to lowercase original name
     return normalizedField;
 }
 
 /**
- * 验证角色的 UUID 是否有效
- * @param role 角色对象
- * @returns 是否有效
+ * Validate if a role's UUID is valid
+ * @param role Role object
+ * @returns Whether the UUID is valid
  */
 export function validateRoleUUID(role: Role): boolean {
     if (!role.uuid) {
         return false;
     }
-    
-    // 对于 txt 文件的角色，验证是否为角色名哈希
+
+    // For .txt files, validate against expected name hash
     if (role.sourcePath?.endsWith('.txt')) {
         const expectedHash = generateRoleNameHash(role.name);
         return role.uuid === expectedHash;
     }
-    
-    // 对于其他文件，验证是否为有效的 UUID 格式
+
+    // Validate UUID format for other files
     return isValidUUID(role.uuid);
 }
 
 /**
- * 修复无效的角色 UUID
- * @param roles 角色数组
- * @param updateFiles 是否更新源文件
+ * Fix invalid role UUIDs
+ * @param roles Roles array
+ * @param updateFiles Whether to update source files
  */
 export async function fixInvalidRoleUUIDs(roles: Role[], updateFiles: boolean = true): Promise<void> {
     const rolesToFix: Role[] = [];
-    
+
     for (const role of roles) {
         if (role.uuid && !validateRoleUUID(role)) {
-            // 重新生成 UUID
+            // Regenerate UUID
             if (role.sourcePath?.endsWith('.txt')) {
                 role.uuid = generateRoleNameHash(role.name);
             } else {
@@ -337,12 +337,12 @@ export async function fixInvalidRoleUUIDs(roles: Role[], updateFiles: boolean = 
             rolesToFix.push(role);
         }
     }
-    
+
     if (rolesToFix.length > 0) {
-        console.log(`[RoleUuidManager] 修复了 ${rolesToFix.length} 个无效的 UUID`);
-        
+        console.log(`[RoleUuidManager] Fixed ${rolesToFix.length} invalid UUIDs`);
+
         if (updateFiles) {
-            // 按文件分组并更新
+            // Group by file and update
             const fileUpdates = new Map<string, Role[]>();
             for (const role of rolesToFix) {
                 if (role.sourcePath) {
@@ -352,12 +352,12 @@ export async function fixInvalidRoleUUIDs(roles: Role[], updateFiles: boolean = 
                     fileUpdates.get(role.sourcePath)!.push(role);
                 }
             }
-            
+
             for (const [filePath, rolesInFile] of fileUpdates) {
                 try {
                     await updateRoleFile(filePath, rolesInFile);
                 } catch (error) {
-                    console.error(`[RoleUuidManager] 修复文件失败: ${filePath}`, error);
+                    console.error(`[RoleUuidManager] Failed to fix file: ${filePath}`, error);
                 }
             }
         }

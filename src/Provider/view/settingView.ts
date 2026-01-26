@@ -13,7 +13,7 @@ export class SettingsWebviewProvider implements vscode.WebviewViewProvider {
     private _context: vscode.ExtensionContext;
     private _scope: 'workspace' | 'global' = 'workspace';
     private _editorSettingsProvider?: EditorSettingsWebviewProvider;
-    
+
     private _logChannel = vscode.window.createOutputChannel('Andrea Novel Helper:buildSettings');
 
     constructor(context: vscode.ExtensionContext) {
@@ -35,23 +35,23 @@ export class SettingsWebviewProvider implements vscode.WebviewViewProvider {
             ]
         };
 
-        // 设置 resourceMapperScriptUri
+        // Set resourceMapperScriptUri
         let resourceMapperScriptUri: string | undefined;
         try {
             const mapperFile = vscode.Uri.joinPath(this._context.extensionUri, 'media', 'resource-mapper.js');
             resourceMapperScriptUri = webviewView.webview.asWebviewUri(mapperFile).toString();
         } catch (_) { }
 
-        // 使用 buildHtml 函数构建 HTML，指定路由到设置页面
+        // Build HTML using buildHtml function, specifying the route to the settings page
         webviewView.webview.html = buildHtml(webviewView.webview, {
             spaRoot: vscode.Uri.joinPath(this._context.extensionUri, 'packages', 'webview', 'dist', 'spa'),
             connectSrc: ['https:', 'http:', 'ws:', 'wss:'],
             resourceMapperScriptUri,
             route: '/settings',
-            editorTitle: '设置'
+            editorTitle: 'Settings'
         });
 
-        // 处理来自webview的消息
+        // Handle messages from webview
         webviewView.webview.onDidReceiveMessage(async (message) => {
             switch (message.command) {
                 case 'getSettings':
@@ -81,7 +81,7 @@ export class SettingsWebviewProvider implements vscode.WebviewViewProvider {
             return;
         }
 
-        // 使用新的buildSettings方法动态生成配置
+        // Dynamically generate configurations using the new buildSettings method
         const settingsData = this.buildSettings();
 
         this._view.webview.postMessage({
@@ -95,15 +95,15 @@ export class SettingsWebviewProvider implements vscode.WebviewViewProvider {
             const config = vscode.workspace.getConfiguration();
             const target = this._scope === 'workspace' ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global;
             await config.update(key, value, target);
-            
-            // 使用 VS Code 原生通知显示更新成功
-            // vscode.window.showInformationMessage(`设置已更新: ${key}`, '确定').then(selection => {
-            //     if (selection === '确定') {
-            //         console.log(`用户确认更新成功: ${key}`);
+
+            // Use VS Code native notification to show update success
+            // vscode.window.showInformationMessage(`Setting updated: ${key}`, 'OK').then(selection => {
+            //     if (selection === 'OK') {
+            //         console.log(`User confirmed update success: ${key}`);
             //     }
             // });
-            
-            // 仍然发送消息给 webview 以保持兼容性
+
+            // Still send message to webview for compatibility
             if (this._view) {
                 this._view.webview.postMessage({
                     command: 'settingUpdated',
@@ -113,16 +113,16 @@ export class SettingsWebviewProvider implements vscode.WebviewViewProvider {
             }
         } catch (error) {
             console.error('Failed to update setting:', error);
-            
-            // 使用 VS Code 原生通知显示更新失败
-            vscode.window.showErrorMessage(`更新设置失败: ${key} - ${error}`, '重试', '忽略').then(selection => {
-                if (selection === '重试') {
-                    // 用户选择重试，重新调用更新方法
+
+            // Use VS Code native notification to show update failure
+            vscode.window.showErrorMessage(`Failed to update setting: ${key} - ${error}`, 'Retry', 'Ignore').then(selection => {
+                if (selection === 'Retry') {
+                    // User selected retry, call update method again
                     this._handleUpdateSetting(key, value);
                 }
             });
 
-            // 仍然发送错误消息给 webview 以保持兼容性
+            // Still send error message to webview for compatibility
             if (this._view) {
                 this._view.webview.postMessage({
                     command: 'error',
@@ -137,53 +137,53 @@ export class SettingsWebviewProvider implements vscode.WebviewViewProvider {
         try {
             const config = vscode.workspace.getConfiguration();
             const target = this._scope === 'workspace' ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global;
-            
-            // 验证并保存每个设置项
+
+            // Validate and save each setting item
             for (const [key, value] of Object.entries(settings)) {
-                // 验证键名是否有效（以AndreaNovelHelper开头） 或者以andrea开头
+                // Validate key name is valid (starts with AndreaNovelHelper or andrea)
                 if (!key.startsWith('AndreaNovelHelper') && !key.startsWith('andrea')) {
-                    console.warn(`跳过无效的配置键: ${key}`);
+                    console.warn(`Skipping invalid configuration key: ${key}`);
                     continue;
                 }
-                
-                // 获取配置检查信息以验证值类型
+
+                // Get configuration check info to validate value type
                 const inspection = config.inspect(key);
                 if (inspection) {
-                    // 这里可以添加类型验证逻辑
+                    // Type validation logic can be added here
                     await config.update(key, value, target);
                 } else {
-                    console.warn(`配置键不存在，跳过: ${key}`);
+                    console.warn(`Configuration key does not exist, skipping: ${key}`);
                 }
             }
 
-            // 使用 VS Code 原生通知显示保存成功
-            vscode.window.showInformationMessage('设置已保存', '确定').then(selection => {
-                // 用户点击确定按钮的处理（可选）
-                if (selection === '确定') {
-                    console.log('用户确认保存成功');
+            // Use VS Code native notification to show save success
+            vscode.window.showInformationMessage('Settings saved', 'OK').then(selection => {
+                // Handle user clicking OK (optional)
+                if (selection === 'OK') {
+                    console.log('User confirmed save success');
                 }
             });
 
-            // 仍然发送消息给 webview 以保持兼容性
+            // Still send message to webview for compatibility
             if (this._view) {
                 this._view.webview.postMessage({
                     command: 'settingsSaved',
-                    message: '设置已保存'
+                    message: 'Settings saved'
                 });
             }
         } catch (error) {
             console.error('Failed to save settings:', error);
-            
-            // 使用 VS Code 原生通知显示保存失败
-            vscode.window.showErrorMessage(`保存设置失败: ${error}`, '重试', '忽略').then(selection => {
-                if (selection === '重试') {
-                    // 用户选择重试，重新调用保存方法
+
+            // Use VS Code native notification to show save failure
+            vscode.window.showErrorMessage(`Failed to save settings: ${error}`, 'Retry', 'Ignore').then(selection => {
+                if (selection === 'Retry') {
+                    // User selected retry, call save method again
                     this._handleSaveSettings(settings);
                 }
-                // 忽略选项不做任何处理
+                // Ignore option does nothing
             });
 
-            // 仍然发送错误消息给 webview 以保持兼容性
+            // Still send error message to webview for compatibility
             if (this._view) {
                 this._view.webview.postMessage({
                     command: 'error',
@@ -195,27 +195,27 @@ export class SettingsWebviewProvider implements vscode.WebviewViewProvider {
 
     private async _handleJumpToSettings(key: string) {
         try {
-            // 使用 VS Code 的命令来打开设置 UI 并搜索特定配置
+            // Use VS Code command to open settings UI and search for specific configuration
             await vscode.commands.executeCommand('workbench.action.openSettings', key);
-            
-            // 显示成功消息
-            vscode.window.showInformationMessage(`已跳转到设置: ${key}`, '确定').then(selection => {
-                if (selection === '确定') {
-                    console.log(`用户确认跳转成功: ${key}`);
+
+            // Show success message
+            vscode.window.showInformationMessage(`Jumped to settings: ${key}`, 'OK').then(selection => {
+                if (selection === 'OK') {
+                    console.log(`User confirmed jump success: ${key}`);
                 }
             });
         } catch (error) {
             console.error('Failed to jump to settings:', error);
-            
-            // 显示错误消息
-            vscode.window.showErrorMessage(`跳转到设置失败: ${key} - ${error}`, '重试', '忽略').then(selection => {
-                if (selection === '重试') {
-                    // 用户选择重试，重新调用跳转方法
+
+            // Show error message
+            vscode.window.showErrorMessage(`Failed to jump to settings: ${key} - ${error}`, 'Retry', 'Ignore').then(selection => {
+                if (selection === 'Retry') {
+                    // User selected retry, call jump method again
                     this._handleJumpToSettings(key);
                 }
             });
 
-            // 仍然发送错误消息给 webview 以保持兼容性
+            // Still send error message to webview for compatibility
             if (this._view) {
                 this._view.webview.postMessage({
                     command: 'error',
@@ -227,24 +227,24 @@ export class SettingsWebviewProvider implements vscode.WebviewViewProvider {
 
     private _handleSetScope(scope: 'workspace' | 'global') {
         this._scope = scope;
-        // 重新获取设置以应用新作用域
+        // Re-get settings to apply new scope
         this._handleGetSettings();
     }
 
     private _handleOpenEditorSettings() {
-        // 发送命令到VS Code，打开编辑器设置
+        // Send command to VS Code to open editor settings
         vscode.commands.executeCommand('andrea.openEditorSettingsEnhanced');
     }
 
     private buildSettings() {
-        // 获取所有配置属性及其schema
+        // Get all configuration properties and their schemas
         const allConfigs = this.getAllContributionConfigurations();
         const config = vscode.workspace.getConfiguration();
-        // 按section分组的配置项
+        // Configuration items grouped by section
         const sectionMap = new Map<string, any[]>();
         const configItems: any[] = [];
-        
-        // 根据当前作用域获取配置值
+
+        // Get configuration value based on current scope
         const getConfigValue = (key: string) => {
             const inspection = config.inspect(key);
             if (this._scope === 'workspace') {
@@ -253,53 +253,53 @@ export class SettingsWebviewProvider implements vscode.WebviewViewProvider {
                 return inspection?.globalValue !== undefined ? inspection.globalValue : inspection?.defaultValue;
             }
         };
-        
-        // 处理每个配置项
+
+        // Process each configuration item
         allConfigs.forEach(configData => {
             const { key, schema } = configData;
-            
-            // 计算点的数量
+
+            // Calculate number of dots
             const dotCount = (key.match(/\./g) || []).length;
             let section: string;
             let name: string;
-            
+
             if (dotCount >= 2) {
-                // 两个或两个以上.的情况：保留xxx.xxxx为section名称
+                // Two or more dots: keep xxx.xxxx as section name
                 const firstDotIndex = key.indexOf('.');
                 const secondDotIndex = key.indexOf('.', firstDotIndex + 1);
                 section = key.substring(0, secondDotIndex);
                 name = key.substring(secondDotIndex + 1);
             } else if (dotCount === 1) {
-                // 只有一个.的情况：分为other section
+                // Only one dot: categorize as 'other' section
                 const dotIndex = key.indexOf('.');
                 section = 'other';
                 name = key.substring(dotIndex + 1);
             } else {
-                // 没有.的情况：分为other section
+                // No dots: categorize as 'other' section
                 section = 'other';
                 name = key;
             }
-            
-            // 获取配置值和元数据
+
+            // Get configuration value and metadata
             const value = getConfigValue(key);
             // const value = config.get(name);
             // const inspection = config.inspect(key);
-            
-            // 从schema中获取约束信息
+
+            // Get constraint information from schema
             const type = schema.type ;
             const description = this.getConfigl10n(schema.markdownDescription?schema.markdownDescription: schema.description);
             const minimum = schema.minimum ;
             const maximum = schema.maximum ;
             const enumValues = schema.enum ;
             const enumDescriptions = schema.enumDescriptions ;
-            
-            // 构建配置项
+
+            // Build configuration item
             const configItem = {
                 id: key,
                 type: type,
                 section: section,
                 quickSetting: this.isQuickSetting(key),
-                name: this.getConfigl10n(schema.anhName || name) , // 如果name为空，使用整个key作为name
+                name: this.getConfigl10n(schema.anhName || name) , // If name is empty, use entire key as name
                 description: description,
                 value: value,
                 defaultValue: schema.default,
@@ -308,17 +308,17 @@ export class SettingsWebviewProvider implements vscode.WebviewViewProvider {
                 enum: enumValues,
                 enumDescriptions: enumDescriptions
             };
-            
+
             configItems.push(configItem);
-            
-            // 按section分组
+
+            // Group by section
             if (!sectionMap.has(section)) {
                 sectionMap.set(section, []);
             }
             sectionMap.get(section)!.push(configItem);
         });
-        
-        // 构建sections
+
+        // Build sections
         const sections = Array.from(sectionMap.keys()).map(sectionId => ({
             id: sectionId,
             name: this.formatSectionName(sectionId)
@@ -331,9 +331,9 @@ export class SettingsWebviewProvider implements vscode.WebviewViewProvider {
     }
 
     private isQuickSetting(key: string): boolean {
-        // 定义快速设置项的键列表
+        // Define keys for quick settings items
         const quickSettingKeys = [
-            // 1. 排版相关配置
+            // 1. 排版相关配置 Typesetting relatrd
             'andrea.typeset.blankLinesBetweenParas',
             'andrea.typeset.indentFirstTwoSpaces',
             'andrea.typeset.trimTrailingSpaces',
@@ -341,8 +341,8 @@ export class SettingsWebviewProvider implements vscode.WebviewViewProvider {
             'andrea.typeset.enableSmartEnter',
             'andrea.typeset.enableSmartExit',
             'andrea.typeset.statusBar.compact',
-            
-            // 2. VS Code 编辑器配置
+
+            // 2. VS Code 编辑器配置 editor config
             'editor.wordWrap',
             'editor.minimap.enabled',
             'editor.mouseWheelZoom',
@@ -351,20 +351,20 @@ export class SettingsWebviewProvider implements vscode.WebviewViewProvider {
             'editor.detectIndentation',
             'editor.fontSize',
             'editor.fontFamily',
-            
-            // 3. 字数统计配置
+
+            // 3. 字数统计配置 Word count Config
             'AndreaNovelHelper.wordCount.primaryUnit',
             'AndreaNovelHelper.wordCount.statusBar.speedUnit',
             'AndreaNovelHelper.wordCount.statusBar.mode',
             'AndreaNovelHelper.wordCount.statusBar.compact',
-            
-            // 4. 时间统计配置
+
+            // 4. 时间统计配置 Time Stats
             'AndreaNovelHelper.timeStats.includePaste',
             'AndreaNovelHelper.timeStats.milestone.enabled',
             'AndreaNovelHelper.timeStats.milestone.targets',
             'AndreaNovelHelper.timeStats.milestone.notificationType',
-            
-            // 5. 角色显示配置 - 当前文章角色（docRoles）
+
+            // 5. 角色显示配置 - 当前文章角色 Role-Display Configs （docRoles）
             'AndreaNovelHelper.docRoles.groupBy',
             'AndreaNovelHelper.docRoles.respectAffiliation',
             'AndreaNovelHelper.docRoles.respectType',
@@ -373,8 +373,8 @@ export class SettingsWebviewProvider implements vscode.WebviewViewProvider {
             'AndreaNovelHelper.docRoles.display.useRoleSvgIfPresent',
             'AndreaNovelHelper.docRoles.display.colorizeRoleName',
             'AndreaNovelHelper.docRoles.customGroups',
-            
-            // 5. 角色显示配置 - 全部角色（allRoles）
+
+            // 5. 角色显示配置 - 全部角色 More Role-Display Configs （allRoles）
             'AndreaNovelHelper.allRoles.syncWithDocRoles',
             'AndreaNovelHelper.allRoles.groupBy',
             'AndreaNovelHelper.allRoles.respectAffiliation',
@@ -383,27 +383,27 @@ export class SettingsWebviewProvider implements vscode.WebviewViewProvider {
             'AndreaNovelHelper.allRoles.useCustomGroups',
             'AndreaNovelHelper.allRoles.display.colorizeRoleName',
             'AndreaNovelHelper.allRoles.customGroups',
-            
-            // 5. 角色显示配置 - 角色详情显示
+
+            // 5. 角色显示配置 - 角色详情显示 Even mor erole display configs
             'roles.details.wrapColumn',
             'roles.details.enableRoleExpansion',
-            
-            // 6. 其他功能配置
+
+            // 6. 其他功能配置 other functions
             'AndreaNovelHelper.smartTabGroupLock.enabled',
             'AndreaNovelHelper.autoGit.compactStatus',
-            
-            // 7. 按键绑定相关 - 智能回车按键绑定配置
+
+            // 7. 按键绑定相关 - 智能回车按键绑定配置 Keybindings （onEnterKey）
             'markdown.extension.onEnterKey',
             'andrea.smartEnter'
         ];
-        
+
         return quickSettingKeys.includes(key);
     }
 
     private getAllContributionConfigurations(): Array<{key: string, schema: any}> {
         const extension = vscode.extensions.getExtension('andreafrederica.andrea-novel-helper');
         if (!extension) {
-            this._logChannel.appendLine('无法找到扩展 andreafrederica.andrea-novel-helper');
+            this._logChannel.appendLine('Could not find extension andreafrederica.andrea-novel-helper');
             return [];
         }
 
@@ -413,11 +413,11 @@ export class SettingsWebviewProvider implements vscode.WebviewViewProvider {
 
             const configurations = packageJson?.contributes?.configuration;
             if (!configurations) {
-                this._logChannel.appendLine('在 package.json 中未找到配置定义');
+                this._logChannel.appendLine('No configuration definitions found in package.json');
                 return [];
             }
 
-            // 处理单个配置对象或配置对象数组
+            // Handle single configuration object or an array of configuration objects
             const configList = Array.isArray(configurations) ? configurations : [configurations];
             const properties: Array<{key: string, schema: any}> = [];
 
@@ -434,74 +434,74 @@ export class SettingsWebviewProvider implements vscode.WebviewViewProvider {
 
             return properties;
         } catch (error) {
-            this._logChannel.appendLine('读取配置定义时出错:'+error);  
+            this._logChannel.appendLine('Error reading configuration definitions:'+error);
             return [];
         }
     }
-    
-    
+
+
     private getConfigl10n(key: string): string {
-        // 使用自定义的 i18n 实现获取国际化描述
+        // Use custom i18n implementation to get internationalized description
         try {
-            // 参数验证
+            // Parameter validation
             if (!key || typeof key !== 'string') {
                 return '';
             }
-            
-            // 处理传入的 key 格式，移除百分号并直接使用
-            // 传入的格式是：%config.typeset.trimTrailingSpaces.description%
-            // l10n 文件中的 key 是：config.typeset.trimTrailingSpaces.description
+
+            // Handle input key format, remove percent symbols and use directly
+            // Input format: %config.typeset.trimTrailingSpaces.description%
+            // Key in l10n file: config.typeset.trimTrailingSpaces.description
             let l10nKey = key;
             if (key.startsWith('%') && key.endsWith('%')) {
-                l10nKey = key.slice(1, -1); // 移除首尾的百分号
+                l10nKey = key.slice(1, -1); // Remove percent symbols from ends
             } else {
-                // 如果首尾没有%，则原模原样返回
+                // If it doesn't have percent symbols, return as is
                 return key;
             }
-            
-            // 使用自定义的 getTranslation 函数替代 vscode.l10n.t
+
+            // Use custom getTranslation function instead of vscode.l10n.t
             const localizedDescription = getTranslation(l10nKey, l10nKey);
-            
+
             return localizedDescription;
         } catch (error) {
-            // 如果 i18n 系统不可用，使用配置项的最后一个部分作为描述
+            // If i18n system is unavailable, use the last part of the configuration item as description
             return key
         }
     }
-    
+
     private formatSectionName(sectionId: string): string {
-        // 将sectionId转换为中文名称
+        // Translate sectionId to English label
         const sectionNames: { [key: string]: string } = {
-            'AndreaNovelHelper': '基础设置',
-            'AndreaNovelHelper.docRoles': '文档角色',
-            'AndreaNovelHelper.typo': '拼写检查',
-            'AndreaNovelHelper.translate': '翻译设置',
-            'AndreaNovelHelper.comments': '批注设置',
-            'AndreaNovelHelper.allRoles': '全部角色',
-            'AndreaNovelHelper.wordCount': '字数统计',
-            'AndreaNovelHelper.roles': '角色设置',
-            'andrea.typeset': '排版设置',
-            'AndreaNovelHelper.wordSegment': '分词设置',
-            'andrea.roleJson5': '角色JSON5',
-            'AndreaNovelHelper.outline': '大纲设置',
-            'AndreaNovelHelper.timeStats': '时间统计',
-            'AndreaNovelHelper.hugeFile': '大文件处理',
-            'AndreaNovelHelper.fileTracker': '文件追踪',
-            'AndreaNovelHelper.debug': '调试设置',
-            'AndreaNovelHelper.completion': '自动补全',
-            'AndreaNovelHelper.decorations': '装饰设置',
-            'AndreaNovelHelper.externalFolder': '外部文件夹',
-            'AndreaNovelHelper.sensitiveWords': '敏感词设置',
+            'AndreaNovelHelper': 'General Settings',
+            'AndreaNovelHelper.docRoles': 'Document Roles',
+            'AndreaNovelHelper.typo': 'Spell Check',
+            'AndreaNovelHelper.translate': 'Translation',
+            'AndreaNovelHelper.comments': 'Comments',
+            'AndreaNovelHelper.allRoles': 'All Roles',
+            'AndreaNovelHelper.wordCount': 'Word Count',
+            'AndreaNovelHelper.roles': 'Role Management',
+            'andrea.typeset': 'Typesetting',
+            'AndreaNovelHelper.wordSegment': 'Segmentation',
+            'andrea.roleJson5': 'Role JSON5',
+            'AndreaNovelHelper.outline': 'Outline',
+            'AndreaNovelHelper.timeStats': 'Time Stats',
+            'AndreaNovelHelper.hugeFile': 'Huge Files',
+            'AndreaNovelHelper.fileTracker': 'File Tracker',
+            'AndreaNovelHelper.debug': 'Debug',
+            'AndreaNovelHelper.completion': 'Autocomplete',
+            'AndreaNovelHelper.decorations': 'Decorations',
+            'AndreaNovelHelper.externalFolder': 'External Folders',
+            'AndreaNovelHelper.sensitiveWords': 'Sensitive Words',
             'AndreaNovelHelper.webdav': 'WebDAV',
-            'AndreaNovelHelper.autoGit': '自动Git',
-            'AndreaNovelHelper.smartTabGroupLock': '智能标签组锁定',
-            'AndreaNovelHelper.database': '数据库设置',
-            'AndreaNovelHelper.startupSnapshot': '启动快照',
-            'andrea.typst': 'Typst设置',
-            'AndreaNovelHelper.scripts': '脚本设置',
-            'other': '其它设置'
+            'AndreaNovelHelper.autoGit': 'Auto Git',
+            'AndreaNovelHelper.smartTabGroupLock': 'Tab Group Lock',
+            'AndreaNovelHelper.database': 'Database',
+            'AndreaNovelHelper.startupSnapshot': 'Startup Snapshot',
+            'andrea.typst': 'Typst Settings',
+            'AndreaNovelHelper.scripts': 'Scripts',
+            'other': 'Other Settings'
         };
-        
+
         return sectionNames[sectionId] || sectionId;
     }
 
@@ -520,7 +520,7 @@ export function registerSettingsView(context: vscode.ExtensionContext): vscode.D
         provider,
         {
             webviewOptions: {
-                // 关键配置：隐藏时保留 Webview 的上下文（不会销毁 iframe）
+                // Critical configuration: retain webview context when hidden (does not destroy iframe)
                 retainContextWhenHidden: true,
             },
         },

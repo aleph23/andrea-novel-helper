@@ -1,42 +1,42 @@
 import * as vscode from 'vscode';
 import { activate as activateMain, deactivate as deactivateMain } from './activate';
 
-// 角色定义接口
+// Role definition interface
 export interface Role {
-	/** 插入的主名称 */
+	/** Primary name to insert */
 	name: string;
-	/** 角色类型：主角、配角、联动角色、正则表达式等 */
-	type: '主角' | '配角' | '联动角色' | '敏感词' | '词汇' | '正则表达式' | string;
-	/** 角色唯一标识符 (UUID v7) */
+	/** Role type: protagonist, supporting role, crossover character, sensitive word, vocabulary, regular expression, etc. */
+	type: 'Protagonist' | 'Supporting role' | 'Crossover role' | 'Sensitive words' | 'Vocabulary' | 'Regular expression' | string;
+	/** Unique identifier for the role (UUID v7) */
 	uuid?: string;
-	/** 从属标签，如所属阵营、组织等 */
+	/** Affiliation tags, e.g., camp, organization, etc. */
 	affiliation?: string;
-	/** 可选别名数组 */
+	/** Optional array of aliases */
 	aliases?: string[];
-	/** 补全列表中显示的简介 */
+	/** Summary/Biography shown in the completion list */
 	description?: string;
-	/** 颜色十六进制，如 '#E60033'，优先级高于类型默认色 */
+	/** Hex color (e.g., '#E60033'), takes precedence over type default color */
 	color?: string;
-	/** 是否启用分词过滤，避免单字误匹配 */
+	/** Whether to enable word segment filtering to avoid single-character false positives */
 	wordSegmentFilter?: boolean;
-	/** 角色所在的包路径（相对于 novel-helper 目录） */
+	/** Package path where the role is located (relative to novel-helper directory) */
 	packagePath?: string;
-	/** 角色来源文件路径（完整路径） */
+	/** Full path to the source file where the role is defined */
 	sourcePath?: string;
-	/** 正则表达式模式（仅适用于正则表达式角色） */
+	/** Regular expression pattern (only applicable for regular expression roles) */
 	regex?: string;
-	/** 正则表达式标志，如 'gi'（仅适用于正则表达式角色） */
+	/** Regular expression flags, e.g., 'gi' (only applicable for regular expression roles) */
 	regexFlags?: string;
-	/** 着色器优先级（数字越小优先级越高，默认为999） */
+	/** Colorizer priority (lower numbers have higher priority, default is 999) */
 	priority?: number;
-	/** 敏感词可替换修复候选（仅对 type==='敏感词' 使用；别名不自动补全，修复项需要可补全） */
-	fixes?: string[]; // 修复 (向后兼容旧字段 fixs)
-	// 可以有自定义kv对
+	/** Repair candidates for sensitive words (only used when type === 'Sensitive Words'; aliases do not autocomplete, but repair items do) */
+	fixes?: string[]; // fixes (backward compatible with legacy fixs field)
+	// Additional custom key-value pairs
 	[key: string]: any;
 }
 
 
-// 中文分词器(词级别)
+// Chinese word segmenter (word level)
 export const segmenter = new Intl.Segmenter('zh', { granularity: 'word' });
 
 export function activate(context: vscode.ExtensionContext) {

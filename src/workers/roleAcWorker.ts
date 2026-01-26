@@ -1,9 +1,9 @@
-// 🏷️ Worker: RoleACWorker - 角色匹配与Aho-Corasick搜索引擎
+// 🏷️ Worker: RoleACWorker - Role matching and Aho-Corasick search engine
 import { parentPort } from "worker_threads";
 
-// 设置Worker名称标识，便于调试器识别
+// Set Worker name identifier for debugger recognition
 const WORKER_NAME = 'RoleACWorker';
-console.log(`🚀 [${WORKER_NAME}] 启动 - 角色匹配搜索引擎`);
+console.log(`🚀 [${WORKER_NAME}] Started - Role matching search engine`);
 // @ts-ignore
 import AhoCorasick from "ahocorasick";
 
@@ -24,13 +24,13 @@ let segConfig: SegConfig = {
     autoFilterMaxLength: 1,
 };
 
-// 独立的分词实现（不依赖主线程 segmenter），避免 worker require 主线程模块失败
+// Standalone word segmentation implementation (independent of main thread segmenter) to avoid worker require failures for main thread modules
 let _segmenter: Intl.Segmenter | null = null;
 function getSegmenter(): Intl.Segmenter | null {
     if (_segmenter) {
         return _segmenter;
     }
-    // 优先中文，其次英文作为兜底
+    // Prefer Chinese, fall back to English
     const locales = ["zh", "zh-Hans", "zh-Hant", "en"];
     for (const loc of locales) {
         try {
@@ -52,7 +52,7 @@ function findCompleteWords(
     }
     const seg = getSegmenter();
     if (!seg) {
-        // 退化：直接线性搜索全部精确子串（可能导致内嵌匹配，与旧逻辑差异但保证不崩）
+        // Fallback: direct linear search for all exact substrings (may cause embedded matches, differs from old logic but prevents crashes)
         let idx = text.indexOf(target);
         while (idx !== -1) {
             res.push({ start: idx, end: idx + target.length });
@@ -60,7 +60,7 @@ function findCompleteWords(
         }
         return res;
     }
-    const it = (seg as any).segment(text); // segment() 迭代器
+    const it = (seg as any).segment(text); // segment() iterator
     let offset = 0;
     for (const { segment, isWordLike } of it) {
         if (isWordLike && segment === target) {
@@ -122,7 +122,7 @@ parentPort?.on("message", (msg: any) => {
                         if (!role) {
                             continue;
                         }
-                        // 老版本语义：是否使用分词过滤 = 全局开关 && (角色覆盖 ? 覆盖 : 长度 <= 阈值)
+                        // Legacy semantics: use segmentation filter = global switch && (role override ? override : length <= threshold)
                         let useSeg = false;
                         if (segConfig.enableWordSegmentFilter) {
                             if (role.wordSegmentFilter !== undefined) {
@@ -163,4 +163,4 @@ parentPort?.on("message", (msg: any) => {
 });
 
 parentPort?.postMessage({ type: "ready" });
-console.log(`✅ [${WORKER_NAME}] 就绪 - 等待角色搜索任务`);
+console.log(`✅ [${WORKER_NAME}] Ready - Waiting for role search tasks`);

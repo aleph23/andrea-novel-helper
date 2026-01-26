@@ -19,66 +19,66 @@ import { loadRelationships, updateRelationships } from './relationshipLoader';
 import { enhanceAllRolesWithRelationships, clearRelationshipProperties } from './roleRelationshipEnhancer';
 import { SmartRoleAdder } from './roleMerger';
 
-// 创建全局的角色管理器
+// Create global role manager
 export let roleManager: SmartRoleAdder | null = null;
 
 /**
- * 智能添加角色到 roles 数组
- * 如果 roleManager 存在，使用它来处理合并
+ * Intelligently add role to roles array
+ * If roleManager exists, use it to handle merging
  */
 function addRole(role: Role) {
 	if (roleManager) {
 		roleManager.addRole(role);
 	} else {
-		// 如果 roleManager 未初始化（例如传统加载），直接添加
+		// If roleManager is not initialized (e.g. legacy loading), add directly
 		roles.push(role);
 	}
 }
 
 /**
- * 扫描外部文件夹，查找包含 __init__.ojson5 的文件夹
- * @param basePath 要扫描的基础路径
- * @param externalFolders 存储找到的外部文件夹数组
- * @param workspaceRoot 工作区根路径，用于排除novel-helper目录
+ * Scan external folders for folders containing __init__.ojson5
+ * @param basePath Base path to scan
+ * @param externalFolders Array to store found external folders
+ * @param workspaceRoot Workspace root path, used to exclude novel-helper directory
  */
 function scanExternalRoleFolders(basePath: string, externalFolders: string[], workspaceRoot: string): void {
     try {
         if (!fs.existsSync(basePath)) return;
 
-        // 排除novel-helper目录（因为它会被单独处理）
+        // Exclude novel-helper directory (as it is processed separately)
         if (path.relative(workspaceRoot, basePath).startsWith('novel-helper')) {
             return;
         }
 
-        // 获取忽略目录配置
+        // Get ignored directory configuration
         const cfg = vscode.workspace.getConfiguration('AndreaNovelHelper');
         const ignoredDirectories = cfg.get<string[]>('externalFolder.ignoredDirectories', [
             '.git', '.vscode', '.idea', 'node_modules', 'dist', 'build', 'out', '.DS_Store', 'Thumbs.db'
         ]);
 
-        // 检查当前目录是否在忽略列表中
+        // Check if current directory is in the ignore list
         const dirName = path.basename(basePath);
         if (ignoredDirectories.includes(dirName)) {
-            console.log(`[loadRoles][scan] 跳过忽略的目录: ${basePath}`);
+            console.log(`[loadRoles][scan] Skipping ignored directory: ${basePath}`);
             return;
         }
 
-        // 检查当前目录是否包含 __init__.ojson5
+        // Check if current directory contains __init__.ojson5
         const initFilePath = path.join(basePath, '__init__.ojson5');
         if (fs.existsSync(initFilePath)) {
             externalFolders.push(basePath);
-            return; // 如果找到init文件，不再扫描子目录
+            return; // If init file is found, do not scan subdirectories
         }
 
-        // 递归扫描子目录
+        // Recursively scan subdirectories
         const entries = fs.readdirSync(basePath, { withFileTypes: true });
         for (const entry of entries) {
             if (entry.isDirectory()) {
                 const fullPath = path.join(basePath, entry.name);
 
-                // 跳过忽略的目录
+                // Skip ignored directories
                 if (ignoredDirectories.includes(entry.name)) {
-                    console.log(`[loadRoles][scan] 跳过忽略的子目录: ${fullPath}`);
+                    console.log(`[loadRoles][scan] Skipping ignored subdirectory: ${fullPath}`);
                     continue;
                 }
 
@@ -86,7 +86,7 @@ function scanExternalRoleFolders(basePath: string, externalFolders: string[], wo
             }
         }
     } catch (error) {
-        console.warn(`扫描外部文件夹时出错: ${basePath}`, error);
+        console.warn(`Error scanning external folder: ${basePath}`, error);
     }
 }
 
@@ -100,13 +100,13 @@ export interface TextStats {
 }
 
 /**
- * 用分词器拆分成词，取最后一个词作为补全前缀
+ * Split into words using segmenter and take the last word as the completion prefix
  */
 export function getPrefix(line: string): string {
-	// 使用增强的分词器获取最后一个词
+	// Use enhanced segmenter to get the last word
 	const last = getLastWord(line);
 
-	// 可选调试输出
+	// Optional debug output
 	try {
 		const cfg = vscode.workspace.getConfiguration('AndreaNovelHelper');
 		if (cfg.get<boolean>('debugCompletion', false)) {
@@ -116,21 +116,21 @@ export function getPrefix(line: string): string {
 	return last;
 }
 
-// 类型到默认颜色映射
+// Role type to default color mapping
 export const typeColorMap: Record<string, string> = {
-	主角: '#FFD700',       // 金色
-	配角: '#ADD8E6',       // 淡蓝
-	'联动角色': '#90EE90', // 淡绿
-	'正则表达式': '#FFA500' // 橙色
+	Protagonist: '#FFD700', // Gold
+	Supporting: '#ADD8E6',  // Light Blue
+	'Crossover': '#90EE90', // Light Green
+	'Regex': '#FFA500'      // Orange
 };
 
 /**
- * 从用户设置中获取支持的语言 ID 列表
- * @returns 支持的 VS Code 语言 ID 数组
+ * Get the list of supported language IDs from user settings
+ * @returns Array of supported VS Code language IDs
  */
 export const getSupportedLanguages = (): string[] => {
 	const cfg = vscode.workspace.getConfiguration('AndreaNovelHelper');
-	// 默认包含 markdown / plaintext / json5 / ojson / rjson
+	// Defaults include markdown / plaintext / json5 / ojson / rjson
 	const fileTypes = cfg.get<string[]>('supportedFileTypes', ['markdown', 'plaintext', 'json5', 'ojson', 'rjson', 'tjson5'])!;
 	return fileTypes.map((t: string): string =>
 		t === 'txt' ? 'plaintext' : t
@@ -138,7 +138,7 @@ export const getSupportedLanguages = (): string[] => {
 };
 
 /**
- * 语言 ID → 文件扩展名 的映射表
+ * Language ID -> File Extension mapping table
  */
 const langToExt: Record<string, string> = {
 	markdown: 'md',
@@ -147,29 +147,29 @@ const langToExt: Record<string, string> = {
 	typescript: 'ts',
 	ojson: 'ojson',
 	rjson: 'rjson',
-	// ……后缀名和语言id不一样的放在这里
+	// Add other languages where extension differs from ID here
 };
 
 /**
- * 从用户设置中获取支持的文件扩展名列表
- * @returns 不含 “.” 的小写扩展名数组，例如 ['md','txt']
+ * Get the list of supported file extensions from user settings
+ * @returns Array of lowercase extensions without '.', e.g., ['md','txt']
  */
 export const getSupportedExtensions = (): string[] => {
 	const langs = getSupportedLanguages();
-	// 如果映射表里没有就原样返回 lang
+	// If not in the mapping table, return the original lang ID
 	return langs
 		.map(lang => langToExt[lang] ?? lang)
 		.filter((ext): ext is string => !!ext);
 };
 
-// 判定是否为超大文件
+// Determine if it's a huge file
 export function isHugeFile(doc: vscode.TextDocument | { getText(): string }, threshold?: number): boolean {
 	try {
 		const cfg = vscode.workspace.getConfiguration('AndreaNovelHelper');
 		const th = threshold ?? cfg.get<number>('hugeFile.thresholdBytes', 50 * 1024)!;
-		// 使用 UTF-16 length 近似; 更精确可用 Buffer.byteLength 但多一次分配
-		const len = doc.getText().length; // 对大文件 doc.getText 仍然可能昂贵, 但 VSCode 已经把内容载入内存
-		// 估算字节: 绝大多数中文占 3 bytes UTF-8, 英文 1 byte; 用平均 1.8 做一个快速估计避免再次编码
+		// Use UTF-16 length approximation; Buffer.byteLength is more accurate but requires another allocation
+		const len = doc.getText().length; // doc.getText can still be expensive for large files, though VSCode should have it in memory
+		// Estimate bytes: most CJK chars are 3 bytes in UTF-8, English is 1 byte; use 1.8 average for a quick estimate
 		const approxBytes = Math.round(len * 1.8);
 		return approxBytes > th;
 	} catch {
@@ -177,48 +177,48 @@ export function isHugeFile(doc: vscode.TextDocument | { getText(): string }, thr
 	}
 }
 
-// 分词函数：处理罗马字、英文、拼音等混合格式
+// Tokenization function: handles mixed formats like Romaji, English, Pinyin, etc.
 export function tokenizeComplexNames(name: string): string[] {
 	const tokens: string[] = [];
 
-	// 1. 处理常见的复合词分隔符（连字符、下划线、空格）
+	// 1. Handle common compound word separators (hyphen, underscore, space)
 	const separatorRegex = /[-_\s]+/;
 	if (separatorRegex.test(name)) {
 		tokens.push(...name.split(separatorRegex));
 	}
 
-	// 2. 处理驼峰命名法（camelCase 或 PascalCase）
+	// 2. Handle camelCase or PascalCase
 	const camelCaseParts = name.split(/(?=[A-Z][a-z]|[\d])/);
 	if (camelCaseParts.length > 1) {
 		tokens.push(...camelCaseParts);
 	}
 
-	// 3. 处理拼音（带声调和不带声调）
+	// 3. Handle Pinyin (with and without tones)
 	const pinyinRegex = /[a-z]+[1-5]?/g;
 	const pinyinMatches = name.match(pinyinRegex);
 	if (pinyinMatches && pinyinMatches.join('') === name.toLowerCase()) {
 		tokens.push(...pinyinMatches);
 	}
 
-	// 4. 处理罗马字（日语）
+	// 4. Handle Romaji (Japanese)
 	const romajiRegex = /[a-z]+/g;
 	const romajiMatches = name.match(romajiRegex);
 	if (romajiMatches && romajiMatches.join('') === name.toLowerCase()) {
 		tokens.push(...romajiMatches);
 	}
 
-	// 5. 处理数字+字母组合（如 R2D2, GPT4）
+	// 5. Handle alphanumeric combinations (e.g., R2D2, GPT4)
 	const alphanumericRegex = /([a-z]+|\d+)/gi;
 	const alphanumericMatches = name.match(alphanumericRegex);
 	if (alphanumericMatches && alphanumericMatches.length > 1) {
 		tokens.push(...alphanumericMatches);
 	}
 
-	// 返回去重的有效token（长度至少为2）
+	// Return deduplicated valid tokens (length at least 2)
 	return [...new Set(tokens.filter(token => token.length > 1))];
 }
 
-// 工具：检查两个区间 [s1,e1) 和 [s2,e2) 是否有重叠
+// Tool: check if two ranges [s1,e1) and [s2,e2) overlap
 export function rangesOverlap(
 	s1: number, e1: number,
 	s2: number, e2: number
@@ -226,23 +226,23 @@ export function rangesOverlap(
 	return s1 < e2 && s2 < e1;
 }
 
-// 工具：转义正则特殊字符
+// Tool: escape special characters for regex
 export function escapeRegExp(str: string): string {
 	return str.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&');
 }
 
 /**
- * 读取一个文本文件，并根据内容自动检测并按正确编码解码
- * @param filePath 文件完整路径
- * @returns 文本内容
+ * Read a text file, automatically detect encoding, and decode accordingly
+ * @param filePath Full file path
+ * @returns File content as string
  */
 export async function readTextFileDetectEncoding(filePath: string): Promise<string> {
-	// 1. 读成 Buffer（不做 utf8 强制）
+	// 1. Read into Buffer (without enforcing utf8)
 	const buffer = await fs.promises.readFile(filePath);
 	const cfg = vscode.workspace.getConfiguration('AndreaNovelHelper');
 	const debug = cfg.get<boolean>('wordCount.debug', false);
 
-	// 2. 检测最可能的编码（有时短中文文本会被误判为 ASCII / windows-1252）
+	// 2. Detect the most likely encoding (short Chinese text can sometimes be misidentified as ASCII / windows-1252)
 	const detect = chardet.detect(buffer);
 	const rawEncoding = (detect && detect.encoding) ? detect.encoding : 'utf-8';
 	let encoding = rawEncoding;
@@ -251,9 +251,9 @@ export async function readTextFileDetectEncoding(filePath: string): Promise<stri
 	// 3. 质量评估：若出现大量替换符 � 或 明显丢失 CJK，则尝试 UTF-8 / GB18030 回退
 	const replacementCount = (text.match(/�/g) || []).length;
 	const cjkCount = (text.match(/[\p{Script=Han}]/gu) || []).length;
-	// 判定条件：
-	//  - 有中文扩展名常见 (.md/.txt) & 文件尺寸 >0
-	//  - (替换符占比 > 2%) 或 (检测编码不是 UTF 系且 cjkCount = 0 且 buffer 中包含 >=2 个 >=0x80 字节)
+	// Recognition criteria:
+	//  - Common Chinese extensions (.md/.txt) & file size > 0
+	//  - (Replacement character ratio > 2%) OR (Detected encoding is not UTF-family and cjkCount = 0 and buffer contains >=2 bytes >= 0x80)
 	const looksBinary = buffer.every(b => b === 9 || b === 10 || b === 13 || (b >= 32 && b <= 126));
 	if (buffer.length > 0) {
 		const highBytes = buffer.filter(b => b >= 0x80).length;
@@ -263,7 +263,7 @@ export async function readTextFileDetectEncoding(filePath: string): Promise<stri
 			((/^(GB2312|GBK|windows-1252|ISO-8859-1)$/i.test(encoding)) && cjkCount === 0 && highBytes >= 2)
 		);
 		if (needFallback) {
-			// 先试 UTF-8
+			// Try UTF-8 first
 			try {
 				const utf8 = iconv.decode(buffer, 'utf-8');
 				const utf8Cjk = (utf8.match(/[\p{Script=Han}]/gu) || []).length;
@@ -271,12 +271,12 @@ export async function readTextFileDetectEncoding(filePath: string): Promise<stri
 				if (utf8Cjk > cjkCount && utf8Repl / Math.max(1, utf8.length) < replRatio) {
 					text = utf8; encoding = 'utf-8';
 				} else if (/^(GB2312|GBK|windows-1252|ISO-8859-1)$/i.test(rawEncoding)) {
-					// 再试 GB18030（超集编码）
+					// Then try GB18030 (superset encoding)
 					const gb18030 = iconv.decode(buffer, 'GB18030');
 					const gbCjk = (gb18030.match(/[\p{Script=Han}]/gu) || []).length;
 					if (gbCjk > cjkCount) { text = gb18030; encoding = 'GB18030'; }
 				}
-			} catch {/* 忽略回退异常 */}
+			} catch {/* ignore fallback errors */}
 		}
 	}
 
@@ -295,16 +295,15 @@ export async function readTextFileDetectEncoding(filePath: string): Promise<stri
 }
 
 /**
- * 统计文本中的“中文字符（CJK）”+“英文单词”数量
- * @param text 任意中英混排文本
- * @returns 中文字符数 + 英文单词数
+ * Count the total of "CJK characters" + "English words" in the text
+ * @param text Any mixed Chinese-English text
+ * @returns Total count of CJK characters + English words
  */
 export function countWordsMixed(text: string): number {
-	// 1) 中文字符（CJK）：使用 Unicode 脚本属性，匹配所有汉字
-	//    需要 Node >=12 开启 Unicode 属性转义
+	// 1) CJK characters: use Unicode script property to match all Han characters
 	const cjkMatches = text.match(/[\p{Script=Han}]/gu) || [];
 
-	// 2) 英文单词：字母/数字/下划线序列，按单词边界切分
+	// 2) English words: sequences of alphanumeric/underscores, split by word boundaries
 	const enMatches = text.match(/\b[A-Za-z0-9_]+\b/g) || [];
 
 	return cjkMatches.length + enMatches.length;
@@ -334,7 +333,7 @@ export async function countAndAnalyze(fullPath: string): Promise<TextStats> {
 
 
 /**
- * 把两个 TextStats 累加
+ * Accumulate two TextStats
  */
 export function mergeStats(a: TextStats, b: TextStats): TextStats {
     return {
@@ -350,18 +349,19 @@ export function mergeStats(a: TextStats, b: TextStats): TextStats {
 
 
 /**
- * 包管理器方式加载角色库：递归扫描 novel-helper 目录下的所有包
- * @param forceRefresh 是否强制刷新所有文件（不使用缓存）
- * @param changedFiles 指定只更新这些文件（用于增量更新）
+ * Load role library via package manager: recursively scan all packages under novel-helper directory
+ * @param forceRefresh Whether to force refresh all files (ignoring cache)
+ * @param changedFiles List of specific files to update (for incremental updates)
  */
 export function loadRoles(forceRefresh: boolean = false, changedFiles?: string[]) {
 
-	// 如果传入 changedFiles 仍按原先同步增量路径（保持兼容），否则启动异步批次扫描。
+	// If changedFiles is provided, follow the original synchronous incremental path for compatibility;
+	// otherwise, start asynchronous batch scanning.
 
 	const cfg = vscode.workspace.getConfiguration('AndreaNovelHelper');
 	const folders = vscode.workspace.workspaceFolders;
 	if (!folders || !folders.length) {
-		console.error('loadRoles: 未找到工作区文件夹');
+		console.error('loadRoles: No workspace folders found');
 		return;
 	}
 	const root = folders[0].uri.fsPath;
@@ -370,48 +370,48 @@ export function loadRoles(forceRefresh: boolean = false, changedFiles?: string[]
 	console.log(`loadRoles: workspace root = ${root}`);
 	console.log(`loadRoles: novel-helper root = ${novelHelperRoot}`);
 
-	// 查找外部包含 __init__.ojson5 的文件夹
+	// Search for external folders containing __init__.ojson5
 	const externalRoleFolders: string[] = [];
 	for (const folder of folders) {
 		const folderPath = folder.uri.fsPath;
 		scanExternalRoleFolders(folderPath, externalRoleFolders, folderPath);
 	}
-	console.log(`loadRoles: 找到 ${externalRoleFolders.length} 个外部角色文件夹:`, externalRoleFolders);
+	console.log(`loadRoles: Found ${externalRoleFolders.length} external role folders:`, externalRoleFolders);
 
-	// 如果强制刷新，清空缓存
+	// Clear cache if forceRefresh is requested
 	if (forceRefresh) {
 		globalFileCache.clear();
 		cleanRoles();
 		sensitiveSourceFiles.clear();
-		// 重新初始化角色管理器
+		// Re-initialize role manager
 		roleManager = new SmartRoleAdder(roles);
 	} else if (!roleManager) {
-		// 首次加载时初始化角色管理器
+		// Initialize role manager on first load
 		roleManager = new SmartRoleAdder(roles);
 	}
 
-	// 检查 novel-helper 目录是否存在
+	// Check if novel-helper directory exists
 	if (!fs.existsSync(novelHelperRoot)) {
-		console.warn(`loadRoles: novel-helper 目录不存在: ${novelHelperRoot}`);
-		// 仍然尝试加载传统方式的文件（向后兼容）
+		console.warn(`loadRoles: novel-helper directory does not exist: ${novelHelperRoot}`);
+		// Attempt to load files the traditional way (backward compatibility)
 		loadTraditionalRoles(forceRefresh, changedFiles);
 		return;
 	}
 
-	// 增量文件更新仍同步处理（避免复杂化调用点）
+	// Incremental file updates remain synchronous
 	if (changedFiles && changedFiles.length > 0) {
-		console.log(`loadRoles: 增量更新 ${changedFiles.length} 个文件`);
+		console.log(`loadRoles: Incrementally updating ${changedFiles.length} files`);
 		performIncrementalUpdate(changedFiles, novelHelperRoot);
-		
-		// 增量更新关系表
-		updateRelationships(changedFiles, novelHelperRoot).then(() => {
-			// 关系表更新完成后，先清理所有角色的旧关系属性
-			clearRelationshipProperties(roles);
-			// 然后为所有角色添加新的关系属性
-			const enhanceResult = enhanceAllRolesWithRelationships(roles);
-			console.log(`[loadRoles] 增量更新关系属性增强完成: 总角色 ${enhanceResult.totalRoles}, 增强角色 ${enhanceResult.enhancedRoles}, 总关系属性 ${enhanceResult.totalRelationshipProperties}`);
 
-			// 仅在由文件变动触发的增量更新时显示通知（初次全量加载不弹）
+		// Incrementally update relationship table
+		updateRelationships(changedFiles, novelHelperRoot).then(() => {
+			// Clear old relationship properties from all roles once update completes
+			clearRelationshipProperties(roles);
+			// Add new relationship properties to all roles
+			const enhanceResult = enhanceAllRolesWithRelationships(roles);
+			console.log(`[loadRoles] Incremental relationship property enhancement complete: ${enhanceResult.totalRoles} total roles, ${enhanceResult.enhancedRoles} enhanced, ${enhanceResult.totalRelationshipProperties} total properties`);
+
+			// Show notification for relationship changes (not on initial full load)
 			try {
 				const relFiles = (changedFiles || []).filter(f => {
 					const n = f.toLowerCase();
@@ -421,71 +421,71 @@ export function loadRoles(forceRefresh: boolean = false, changedFiles?: string[]
 					const MAX_SHOW = 5;
 					const names = relFiles.map(f => path.basename(f));
 					const shown = names.slice(0, MAX_SHOW).join(', ');
-					const more = names.length > MAX_SHOW ? ` 等 ${names.length - MAX_SHOW} 个文件` : '';
-					vscode.window.showInformationMessage(`检测到关系文件变动: ${shown}${more}`);
+					const more = names.length > MAX_SHOW ? ` and ${names.length - MAX_SHOW} others` : '';
+					vscode.window.showInformationMessage(`Relationship file changes detected: ${shown}${more}`);
 				}
 			} catch (e) {
-				console.error('[loadRoles] 显示关系变动提示失败', e);
+				console.error('[loadRoles] Failed to show relationship change notification', e);
 			}
 		}).catch(error => {
-			console.error('[loadRoles] 增量更新关系表失败:', error);
+			console.error('[loadRoles] Failed to incrementally update relationship table:', error);
 		});
-		
+
 		_onDidChangeRoles.fire();
 		generateCSpellDictionary();
 		return;
 	}
 
-	// 全量异步扫描：分批读取目录，避免阻塞主线程
+	// Full asynchronous scan: read directories in batches to avoid blocking main thread
 	if (!forceRefresh) { cleanRoles(); }
 
-	// 支持目录断点续扫：若一个目录在批次末尾被截断，记录下一个起始索引与缓存的 entries
+	// Support subdirectory breakpoint scanning: if a directory is truncated at batch end, record its index and cached entries
 	let pendingDirs: { abs: string; rel: string; entries?: fs.Dirent[]; index?: number }[] = [];
-	let processedFiles = 0; // 已处理角色文件数
+	let processedFiles = 0; // Number of processed role files
 	let statusBar: vscode.StatusBarItem | undefined;
 	let statusBarTimer: NodeJS.Timeout | undefined;
 	function ensureStatusBar() {
 		if (!statusBar) {
 			statusBar = vscode.window.createStatusBarItem('andrea.characterLoading', vscode.StatusBarAlignment.Left, 0);
-			statusBar.name = '角色加载';
-			statusBar.text = '$(sync~spin) 角色加载中…';
-			statusBar.tooltip = '正在异步扫描 novel-helper 角色库';
+			statusBar.name = 'Role Loading';
+			statusBar.text = '$(sync~spin) Loading roles...';
+			statusBar.tooltip = 'Asynchronously scanning novel-helper role library';
 			statusBar.show();
 		}
 	}
 	function updateStatusBar(final = false) {
 		if (!statusBar) return;
 		if (final) {
-			statusBar.text = `$(check) 角色加载完成 (${roles.length})`;
-			statusBar.tooltip = `已加载 ${roles.length} 个角色文件项`;
-			// 1.5 秒后移除
+			statusBar.text = `$(check) Role loading complete (${roles.length})`;
+			statusBar.tooltip = `Loaded ${roles.length} role file items`;
+			// Remove after 1.5 seconds
 			setTimeout(() => { statusBar?.dispose(); statusBar = undefined; }, 1500);
 		} else {
-			statusBar.text = `$(sync~spin) 角色加载中… 已加载 ${roles.length}`;
-			statusBar.tooltip = `已处理文件 ${processedFiles}，当前累计角色 ${roles.length}，剩余目录队列 ${pendingDirs.length}`;
+			statusBar.text = `$(sync~spin) Loading roles... ${roles.length} loaded`;
+			statusBar.tooltip = `Processed files: ${processedFiles}, Current total roles: ${roles.length}, Remaining directory queue: ${pendingDirs.length}`;
 		}
 	}
 	if (fs.existsSync(novelHelperRoot)) {
 		pendingDirs.push({ abs: novelHelperRoot, rel: '', index: 0 });
 	} else {
-		console.warn(`loadRoles: novel-helper 目录不存在: ${novelHelperRoot} (异步扫描暂停)`);
+		console.warn(`loadRoles: novel-helper directory does not exist: ${novelHelperRoot} (asynchronous scan paused)`);
 	}
 
-	// 添加外部文件夹到扫描队列
+	// Add external folders to scanning queue
 	for (const externalFolder of externalRoleFolders) {
 		const relPath = path.relative(root, externalFolder);
 		pendingDirs.push({ abs: externalFolder, rel: relPath, index: 0 });
-		console.log(`loadRoles: 添加外部文件夹到扫描队列: ${externalFolder} (rel: ${relPath})`);
+		console.log(`loadRoles: Added external folder to scanning queue: ${externalFolder} (rel: ${relPath})`);
 	}
 
 	if (!fs.existsSync(novelHelperRoot) && externalRoleFolders.length === 0) {
-		loadTraditionalRoles(forceRefresh, changedFiles); // 仍然尝试传统加载（同步）
+		loadTraditionalRoles(forceRefresh, changedFiles); // Still attempt traditional loading (synchronous)
 		_onDidChangeRoles.fire();
 		generateCSpellDictionary();
 		return;
 	}
 
-	const BATCH_SIZE = 25; // 每批最多处理的文件/子目录项
+	const BATCH_SIZE = 25; // Max file/directory items per batch
 	function processNextBatch() {
 		const start = Date.now();
 		let processed = 0;
@@ -508,20 +508,19 @@ export function loadRoles(forceRefresh: boolean = false, changedFiles?: string[]
 					if (entry.name === 'outline' || entry.name === '.anh-fsdb' || entry.name === 'typo' || entry.name === 'comments') continue;
 					pendingDirs.push({ abs: entryPath, rel: rel ? path.join(rel, entry.name) : entry.name, index: 0 });
 				} else if (entry.isFile()) {
-					// 需要传入完整路径以便 isRoleFile 进行内容嗅探（Markdown 无关键词场景）
+					// Pass full path to isRoleFile for content sniffing (specifically for Markdown without keywords)
 					const roleCandidate = isRoleFile(entry.name, entryPath);
 					console.log(`[loadRoles][scan] file="${entryPath}" roleCandidate=${roleCandidate}`);
 					if (roleCandidate) {
 						try { loadRoleFile(entryPath, rel, entry.name); processedFiles++; } catch (e) { console.warn('loadRoleFile error', e); }
 					} else if (/\.md$/i.test(entry.name)) {
-						// 调试：记录未命中关键词且嗅探未触发（因为 isRoleFile 返回 false） 的 .md 文件，帮助定位遗漏
-						// （此时 isRoleFile 已做过带路径嗅探；返回 false 说明 header 结构也不符合）
-						console.log('[loadRoles] 跳过 Markdown 文件（未识别为角色库）', entryPath);
+						// Debug: log .md files that missed both keywords and head sniffing to help identify missing formats
+						console.log('[loadRoles] Skipping Markdown file (not recognized as a role library)', entryPath);
 					}
 				}
 				processed++;
 				if (processed >= BATCH_SIZE) {
-					// 目录未扫描完，保存剩余位置以便下批继续
+					// Directory not finished; save remaining items for next batch
 					if (i < entries.length - 1) {
 						pendingDirs.unshift({ abs, rel, entries, index: i + 1 });
 						console.log(`[loadRoles][scan] pause dir="${abs}" resumeIndex=${i+1}/${entries.length}`);
@@ -530,9 +529,9 @@ export function loadRoles(forceRefresh: boolean = false, changedFiles?: string[]
 				}
 			}
 		}
-		// 批次完成后广播（增量通知）
+		// Broadcast incremental progress after batch completion
 		if (!statusBar && roles.length === 0) {
-			// 延迟 120ms 再显示，避免极小项目闪烁
+			// Delay display by 120ms to avoid flickering on very small projects
 			if (!statusBarTimer) {
 				statusBarTimer = setTimeout(() => { ensureStatusBar(); updateStatusBar(false); }, 120);
 			}
@@ -540,13 +539,13 @@ export function loadRoles(forceRefresh: boolean = false, changedFiles?: string[]
 			updateStatusBar(false);
 		}
 		_onDidChangeRoles.fire();
-		// 若还有目录未处理，排队下一 microtask / setTimeout(0)
+		// If directories remain, queue next batch using setImmediate/setTimeout(0)
 		if (pendingDirs.length) {
 			setTimeout(processNextBatch, 0);
 		} else {
-			// 扫描已全部完成
-			console.log(`loadRoles: 异步扫描完成，累计 ${roles.length} 个角色，用时 ${Date.now() - start}ms (最后批次时间)`);
-			// 如果最终状态栏尚未创建（例如极小/空目录，扫描在 120ms 延迟前完成），需立即创建再显示完成状态
+			// Scans complete
+			console.log(`loadRoles: Asynchronous scan complete. Total ${roles.length} roles. Batch duration: ${Date.now() - start}ms (last batch)`);
+			// Ensure status bar exists and shows complete status
 			if (statusBarTimer) {
 				clearTimeout(statusBarTimer);
 				statusBarTimer = undefined;
@@ -555,26 +554,26 @@ export function loadRoles(forceRefresh: boolean = false, changedFiles?: string[]
 				ensureStatusBar();
 			}
 			updateStatusBar(true);
-			
-			// 为角色添加 UUID（异步执行，不阻塞主流程）
+
+			// Add UUIDs to roles (asynchronous, non-blocking)
 			ensureRoleUUIDs(roles, true).catch(error => {
-				console.error('[loadRoles] 为角色添加 UUID 失败:', error);
+				console.error('[loadRoles] Failed to add UUIDs to roles:', error);
 			});
 
-			// 加载关系表（在角色加载完成后）
+			// Load relationship tables once roles are loaded
 		loadRelationships(novelHelperRoot).then(() => {
-			// 关系表加载完成后，为所有角色添加关系属性
+			// Enhance all roles with relationship properties after loading completed
 			const enhanceResult = enhanceAllRolesWithRelationships(roles);
-			console.log(`[loadRoles] 关系属性增强完成: 总角色 ${enhanceResult.totalRoles}, 增强角色 ${enhanceResult.enhancedRoles}, 总关系属性 ${enhanceResult.totalRelationshipProperties}`);
-			
-			// 触发角色变更事件，通知UI更新
+			console.log(`[loadRoles] Relationship property enhancement complete: ${enhanceResult.totalRoles} total roles, ${enhanceResult.enhancedRoles} enhanced, ${enhanceResult.totalRelationshipProperties} total properties`);
+
+			// Fire change event to notify UI update
 			_onDidChangeRoles.fire();
 		}).catch(error => {
-			console.error('[loadRoles] 加载关系表失败:', error);
+			console.error('[loadRoles] Failed to load relationship tables:', error);
 		});
-			
+
 			generateCSpellDictionary();
-			// 触发"全量完成"事件（供最终一次装饰/自动机重建）
+			// Fire final "Full Finish" event for last decorations/automata reconstruction
 			_onDidFinishRoles.fire();
 		}
 	}
@@ -582,9 +581,9 @@ export function loadRoles(forceRefresh: boolean = false, changedFiles?: string[]
 }
 
 /**
- * 递归扫描包目录，加载所有角色文件
- * @param currentDir 当前扫描的目录绝对路径
- * @param relativePath 相对于 novel-helper 的路径
+ * Recursively scan package directory to load all role files
+ * @param currentDir Absolute path of the current directory to scan
+ * @param relativePath Path relative to novel-helper
  */
 function scanPackageDirectory(currentDir: string, relativePath: string) {
 	if (!fs.existsSync(currentDir)) {
@@ -598,30 +597,30 @@ function scanPackageDirectory(currentDir: string, relativePath: string) {
 		const entryRelativePath = relativePath ? path.join(relativePath, entry.name) : entry.name;
 
 		if (entry.isDirectory()) {
-			// 跳过 outline 目录
+			// Skip outline directory
 			if (entry.name === 'outline') {
 				continue;
 			}
-			// 跳过内部文件追踪数据库目录（拆分后的多 JSON 存储）
-			if (entry.name === '.anh-fsdb') { // 名称稍后在 fileTrackingDataManager 中保持一致
+			// Skip internal file tracking database directory
+			if (entry.name === '.anh-fsdb') {
 				continue;
 			}
-			// 递归扫描子目录
+			// Recursively scan subdirectories
 			scanPackageDirectory(entryPath, entryRelativePath);
-				} else if (entry.isFile()) {
-					// 检查是否是角色文件（带路径以便内容嗅探）
-					if (isRoleFile(entry.name, entryPath)) {
-						loadRoleFile(entryPath, relativePath, entry.name);
-					}
+		} else if (entry.isFile()) {
+			// Check if it's a role file (with path for content sniffing)
+			if (isRoleFile(entry.name, entryPath)) {
+				loadRoleFile(entryPath, relativePath, entry.name);
+			}
 		}
 	}
 }
 
 /**
- * 递归扫描包目录，返回所有角色文件（使用 fast-glob 优化性能）
- * @param currentDir 当前扫描的目录绝对路径
- * @param relativePath 相对于 novel-helper 的路径
- * @returns 角色文件相对路径数组
+ * Recursively scan package directory and return all role files (optimized with fast-glob)
+ * @param currentDir Absolute path of the current directory to scan
+ * @param relativePath Path relative to novel-helper
+ * @returns Array of relative paths for role files
  */
 export function getPackageDirectory(currentDir: string, relativePath: string): string[] {
 	if (!fs.existsSync(currentDir)) {
@@ -629,30 +628,30 @@ export function getPackageDirectory(currentDir: string, relativePath: string): s
 	}
 
 	try {
-		// 构建glob模式：递归查找所有文件，排除特定目录
+		// Build glob pattern: recursively find all files, excluding specific directories
 		const globPattern = path.join(currentDir, '**/*').replace(/\\/g, '/');
 
-		// 使用fast-glob并行扫描所有文件
+		// Use fast-glob for parallel scanning
 		const allFiles = fastGlob.sync(globPattern, {
 			ignore: [
-				'**/outline/**',     // 跳过 outline 目录
-				'**/.anh-fsdb/**',   // 跳过内部文件追踪数据库目录
-				'**/typo/**',        // 跳过 typo 目录
-				'**/comments/**'     // 跳过 comments 目录
+				'**/outline/**',     // Skip outline directory
+				'**/.anh-fsdb/**',   // Skip internal file tracking database
+				'**/typo/**',        // Skip typo directory
+				'**/comments/**'     // Skip comments directory
 			],
-			dot: false,             // 不包含隐藏文件
-			onlyFiles: true,        // 只返回文件
-			absolute: true          // 返回绝对路径
+			dot: false,             // Do not include hidden files
+			onlyFiles: true,        // Files only
+			absolute: true          // Return absolute paths
 		});
 
 		const roleFiles: string[] = [];
 
-		// 并行检查所有文件是否为角色文件
+		// Check each file to determine if it's a role file
 		for (const filePath of allFiles) {
 			const fileName = path.basename(filePath);
-			// 检查是否是角色文件（带路径以便内容嗅探）
+			// Pass path for content sniffing
 			if (isRoleFile(fileName, filePath)) {
-				// 计算相对于传入的 relativePath 的路径
+				// Calculate path relative to the provided relativePath
 				const relativeFilePath = path.relative(path.join(currentDir, relativePath), filePath);
 				roleFiles.push(relativeFilePath);
 			}
@@ -660,17 +659,17 @@ export function getPackageDirectory(currentDir: string, relativePath: string): s
 
 		return roleFiles;
 	} catch (error) {
-		console.error(`getPackageDirectory: fast-glob 扫描失败 ${currentDir}:`, error);
-		// 降级到原始递归实现
+		console.error(`getPackageDirectory: fast-glob scan failed for ${currentDir}:`, error);
+		// Fallback to original recursive implementation
 		return getPackageDirectoryRecursive(currentDir, relativePath);
 	}
 }
 
 /**
- * 递归扫描包目录的降级实现（原始逻辑）
- * @param currentDir 当前扫描的目录绝对路径
- * @param relativePath 相对于 novel-helper 的路径
- * @returns 角色文件相对路径数组
+ * Fallback implementation for recursive package directory scanning (original logic)
+ * @param currentDir Absolute path of the current directory to scan
+ * @param relativePath Path relative to novel-helper
+ * @returns Array of relative paths for role files
  */
 function getPackageDirectoryRecursive(currentDir: string, relativePath: string): string[] {
 	const roleFiles: string[] = [];
@@ -686,19 +685,19 @@ function getPackageDirectoryRecursive(currentDir: string, relativePath: string):
 		const entryRelativePath = relativePath ? path.join(relativePath, entry.name) : entry.name;
 
 		if (entry.isDirectory()) {
-			// 跳过 outline 目录
+			// Skip outline directory
 			if (entry.name === 'outline') {
 				continue;
 			}
-			// 跳过内部文件追踪数据库目录（拆分后的多 JSON 存储）
-			if (entry.name === '.anh-fsdb') { // 名称稍后在 fileTrackingDataManager 中保持一致
+			// Skip internal file tracking database directory
+			if (entry.name === '.anh-fsdb') {
 				continue;
 			}
-			// 递归扫描子目录
+			// Recursively scan subdirectories
 			const subFiles = getPackageDirectoryRecursive(entryPath, entryRelativePath);
 			roleFiles.push(...subFiles);
 		} else if (entry.isFile()) {
-			// 检查是否是角色文件（带路径以便内容嗅探）
+			// Check if it's a role file (with path for content sniffing)
 			if (isRoleFile(entry.name, entryPath)) {
 				roleFiles.push(entryRelativePath);
 			}
@@ -709,71 +708,69 @@ function getPackageDirectoryRecursive(currentDir: string, relativePath: string):
 }
 
 /**
- * 判断文件是否是角色文件
+ * Determine if a file is a role file
  */
 export function isRoleFile(fileName: string, fileFullPath?: string): boolean {
 	const lowerName = fileName.toLowerCase();
 	const debugPrefix = `[isRoleFile] name="${fileName}" path="${fileFullPath || ''}"`;
-	
-	// ojson5 文件一定是角色文件
+
+	// .ojson5 is always a role file
 	if (lowerName.endsWith('.ojson5')) {
 		console.log(`${debugPrefix} ojson5Extension -> true`);
 		return true;
 	}
-	
-	// rjson5 文件一定是关系文件，不是角色文件
+
+	// .rjson5 is always a relationship file, not a role file
 	if (lowerName.endsWith('.rjson5')) {
 		console.log(`${debugPrefix} rjson5Extension -> false`);
 		return false;
 	}
-	
-	// 正则表达式文件只支持JSON5格式
+
+	// Regex pattern files only support JSON5
 	if (lowerName.includes('regex-patterns') || lowerName.includes('regex')) {
 		const ok = lowerName.endsWith('.json5');
 		console.log(`${debugPrefix} keyword=regex -> ${ok}`);
 		return ok;
 	}
-	
+
 	const validExtensions = ['.json5', '.txt', '.md'];
 	const hasValidExtension = validExtensions.some(ext => lowerName.endsWith(ext));
-	
+
 	if (!hasValidExtension) {
 		console.log(`${debugPrefix} invalidExt`);
 		return false;
 	}
 
-	// 检查文件名是否包含角色相关关键词
+	// Check if filename contains role-related keywords
 	const roleKeywords = [
 		'character-gallery', 'character', 'role', 'roles',
 		'sensitive-words', 'sensitive', 'vocabulary', 'vocab',
 		'regex-patterns', 'regex'
 	];
-	// 中文常见命名（不区分繁简，简化为包含这些字即可）
+	// Common Chinese keywords
 	const zhKeywords = [
 		'角色', '人物', '敏感词', '词汇', '词庫', '词库', '正则', '正則', '正则表达式', '正則表達式'
 	];
 
-	// 命中任一关键词即可
+	// Match any keyword
 	if (roleKeywords.some(k => lowerName.includes(k))) { console.log(`${debugPrefix} matchedEnglishKeyword`); return true; }
-	// 中文匹配：用原始（未 toLower 但 toLower 不影响中文）
 	if (zhKeywords.some(k => fileName.includes(k))) { console.log(`${debugPrefix} matchedChineseKeyword`); return true; }
 
-	// 兜底：对于 .md 若包含 “gallery” “list” “lib” 也尝试视为角色文件（常见命名）
+	// Fallback: for .md, also accept names containing "gallery", "list", or "library"
 	if (lowerName.endsWith('.md') && /(gallery|list|library)/.test(lowerName)) { console.log(`${debugPrefix} mdFallbackNamePattern`); return true; }
 
-	// 进一步内容嗅探：对于 .md 未命中关键词的，读取前若干行检测结构（性能：只同步读取小文件前 4KB）
+	// Further content sniffing: for .md without keywords, check structure in first few lines (reads top 4KB synchronously)
 	if (fileFullPath && lowerName.endsWith('.md')) {
 		try {
 			const stat = fs.statSync(fileFullPath);
-			if (stat.size <= 256 * 1024) { // 仅对 <=256KB 做快速嗅探
+			if (stat.size <= 256 * 1024) { // Fast sniff only for files <= 256KB
 				const fd = fs.openSync(fileFullPath, 'r');
 				try {
 					const buf = Buffer.alloc(4096);
 					const bytes = fs.readSync(fd, buf, 0, buf.length, 0);
 					const head = buf.slice(0, bytes).toString('utf8');
-					// 条件：至少一个一级/二级标题，且后续存在“## 描述”/“## 别名”/“## 类型”或英文 counterpart
+					// Criteria: contains h1/h2 title plus sections like "Description", "Alias", "Type", etc.
 					const hasTopHeader = /^#\s+.+/m.test(head) || /^##\s+.+/m.test(head);
-					// 扩展字段词汇，提升嗅探宽容度（包含常见自定义章节）
 					const sniffFieldWords = [
 						'描述','别名','类型','颜色','备注','简介','背景','性格','外貌','关系','标签','地理特征','地理分区','历史沿革','重要国家与地区','自然资源','文化特色',
 						'affiliation','alias','aliases','type','color','description','background','personality','appearance','relationships','tags','notes'
@@ -791,30 +788,30 @@ export function isRoleFile(fileName: string, fileFullPath?: string): boolean {
 }
 
 /**
- * 加载单个角色文件（使用缓存优化）
- * @param filePath 文件绝对路径
- * @param packagePath 包路径（相对于 novel-helper）
- * @param fileName 文件名
+ * Load single role file (optimized with caching)
+ * @param filePath Absolute file path
+ * @param packagePath Package path (relative to novel-helper)
+ * @param fileName Filename
  */
 function loadRoleFile(filePath: string, packagePath: string, fileName: string) {
-	console.log(`loadRoleFile: 加载文件 ${filePath}`);
-	
+	console.log(`loadRoleFile: Loading file ${filePath}`);
+
 	try {
-		// 使用缓存获取文件内容
+		// Get content from cache
 		const content = globalFileCache.getFileContent(filePath);
 		if (content === null) {
-			console.warn(`loadRoleFile: 无法读取文件 ${filePath}`);
+			console.warn(`loadRoleFile: Unable to read file ${filePath}`);
 			return;
 		}
-		
+
 		const fileType = getFileType(fileName);
 
 		// JSON5-like role/relationship files: .json5, .ojson5, .rjson5
 		const lower = fileName.toLowerCase();
 		if (lower.endsWith('.json5') || lower.endsWith('.ojson5') || lower.endsWith('.rjson5')) {
-			// .rjson5 文件应该只通过关系文件加载器处理，不应该在这里处理
+			// .rjson5 files should only be handled by relationship file loader
 			if (lower.endsWith('.rjson5')) {
-				console.warn(`loadRoleFile: .rjson5 文件 ${fileName} 应该通过关系文件加载器处理，跳过角色文件加载`);
+				console.warn(`loadRoleFile: .rjson5 file ${fileName} should be handled by relationship loader, skipping role loading`);
 				return;
 			}
 			loadJSON5RoleFile(content, filePath, packagePath, fileType);
@@ -823,129 +820,129 @@ function loadRoleFile(filePath: string, packagePath: string, fileName: string) {
 		} else if (lower.endsWith('.md')) {
 			loadMarkdownRoleFile(content, filePath, packagePath, fileType);
 		}
-		// 记录敏感词库源文件（按解析出的角色类型判定）
+		// Track sensitive source files based on parsed role type
 		try {
-			if (fileType === '敏感词') { sensitiveSourceFiles.add(path.resolve(filePath).toLowerCase()); }
+			if (fileType === 'Sensitive Word') { sensitiveSourceFiles.add(path.resolve(filePath).toLowerCase()); }
 		} catch { /* ignore */ }
 	} catch (error) {
-		console.error(`loadRoleFile: 加载文件失败 ${filePath}: ${error}`);
-		vscode.window.showErrorMessage(`加载角色文件失败: ${fileName} - ${error}`);
+		console.error(`loadRoleFile: Failed to load file ${filePath}: ${error}`);
+		vscode.window.showErrorMessage(`Failed to load role file: ${fileName} - ${error}`);
 	}
 }
 
 /**
- * 根据文件名判断文件类型
+ * Determine file type based on filename
  */
 function getFileType(fileName: string): string {
 	const lowerName = fileName.toLowerCase();
-	
+
 	if (lowerName.includes('sensitive')) {
-		return '敏感词';
+		return 'Sensitive Word';
 	} else if (lowerName.includes('vocabulary') || lowerName.includes('vocab')) {
-		return '词汇';
+		return 'Vocabulary';
 	} else if (lowerName.includes('regex-patterns') || lowerName.includes('regex')) {
-		return '正则表达式';
+		return 'Regex';
 	} else {
-		return '角色';
+		return 'Role';
 	}
 }
 
 /**
- * 加载 JSON5 格式的角色文件
+ * Load role file in JSON5 format
  */
 function loadJSON5RoleFile(content: string, filePath: string, packagePath: string, defaultType: string) {
 	try {
-		// 处理空文件或只包含空白字符的文件
+		// Handle empty or whitespace-only files
 		const trimmedContent = content.trim();
 		if (trimmedContent === '') {
-			console.log(`loadJSON5RoleFile: ${filePath} 是空文件，跳过解析`);
+			console.log(`loadJSON5RoleFile: ${filePath} is empty, skipping parse`);
 			return;
 		}
-		
+
 		const data = JSON5.parse(trimmedContent);
 		let rolesArray: Role[] = [];
-		
-		// 支持数组格式和对象格式
+
+		// Support both array and object formats
 		if (Array.isArray(data)) {
 			rolesArray = data;
 		} else if (typeof data === 'object' && data !== null) {
-			// 如果是对象，可能包含元数据，查找角色数组
+			// If it's an object, check for metadata and nested role arrays
 			if (data.roles && Array.isArray(data.roles)) {
 				rolesArray = data.roles;
 			} else if (data.characters && Array.isArray(data.characters)) {
 				rolesArray = data.characters;
 			} else {
-				// 将对象的每个属性作为一个角色
+				// Convert object properties into roles
 				rolesArray = Object.entries(data).map(([name, roleData]) => ({
 					name,
 					...(typeof roleData === 'object' ? roleData : { type: defaultType }),
 				})) as Role[];
 			}
 		} else {
-			console.warn(`loadJSON5RoleFile: ${filePath} 包含无效的数据类型: ${typeof data}`);
+			console.warn(`loadJSON5RoleFile: ${filePath} contains invalid data type: ${typeof data}`);
 			return;
 		}
-		
-		// 为每个角色添加路径信息
+
+		// Attach path metadata to each role
 		for (const role of rolesArray) {
 			role.packagePath = packagePath;
 			role.sourcePath = filePath;
-			
-			// 如果没有指定类型，使用默认类型
+
+			// Assign default type if missing
 			if (!role.type) {
 				role.type = defaultType;
 			}
-			if (role.type === '敏感词') {
+			if (role.type === 'Sensitive Word') {
 				try { sensitiveSourceFiles.add(path.resolve(filePath).toLowerCase()); } catch { /* ignore */ }
 			}
 			addRole(role);
 		}
-		
-		console.log(`loadJSON5RoleFile: 从 ${filePath} 加载了 ${rolesArray.length} 个角色`);
 
-		// 异步校验并修复（如果 UUID 格式不合法则替换为 UUID v7 并写回文件）
+		console.log(`loadJSON5RoleFile: Loaded ${rolesArray.length} roles from ${filePath}`);
+
+		// Asynchronously validate and fix (replace invalid UUIDs with UUID v7 and write back to file)
 		void fixInvalidRoleUUIDs(rolesArray, true).catch(err => {
-			console.error('[loadJSON5RoleFile] fixInvalidRoleUUIDs 失败:', err);
+			console.error('[loadJSON5RoleFile] fixInvalidRoleUUIDs failed:', err);
 		});
 	} catch (error) {
-		// 提供更详细的错误信息
+		// Provide more detailed error information
 		if (error instanceof SyntaxError) {
-			console.error(`loadJSON5RoleFile: JSON5 语法错误 ${filePath}: ${error.message}`);
-			throw new Error(`JSON5 语法错误: ${error.message}。请检查文件格式是否正确。`);
+			console.error(`loadJSON5RoleFile: JSON5 syntax error in ${filePath}: ${error.message}`);
+			throw new Error(`JSON5 syntax error: ${error.message}. Please check file format.`);
 		} else {
-			console.error(`loadJSON5RoleFile: 解析错误 ${filePath}: ${error}`);
-			throw new Error(`解析 JSON5 文件失败: ${error}`);
+			console.error(`loadJSON5RoleFile: Parse error in ${filePath}: ${error}`);
+			throw new Error(`Failed to parse JSON5 file: ${error}`);
 		}
 	}
 }
 
 /**
- * 加载 Markdown 格式的角色文件
+ * Load role file in Markdown format
  */
 function loadMarkdownRoleFile(content: string, filePath: string, packagePath: string, defaultType: string) {
-	// 如果文件为空，记录日志但不报错
+	// Log empty file but do not throw error
 	if (content.trim() === '') {
-		console.log(`loadMarkdownRoleFile: ${filePath} 是空文件，跳过加载`);
+		console.log(`loadMarkdownRoleFile: ${filePath} is empty, skipping load`);
 		return;
 	}
-	
+
 	try {
 		const markdownRoles = parseMarkdownRoles(content, filePath, packagePath, defaultType);
 		for (const role of markdownRoles) {
 			addRole(role);
-			if (role.type === '敏感词' && role.sourcePath) {
+			if (role.type === 'Sensitive Word' && role.sourcePath) {
 				try { sensitiveSourceFiles.add(path.resolve(role.sourcePath).toLowerCase()); } catch { /* ignore */ }
 			}
 		}
-		console.log(`loadMarkdownRoleFile: 从 ${filePath} 加载了 ${markdownRoles.length} 个角色`);
+		console.log(`loadMarkdownRoleFile: Loaded ${markdownRoles.length} roles from ${filePath}`);
 
-		// 异步校验并修复 UUID
+		// Asynchronously validate and fix UUIDs
 		void fixInvalidRoleUUIDs(markdownRoles, true).catch(err => {
-			console.error('[loadMarkdownRoleFile] fixInvalidRoleUUIDs 失败:', err);
+			console.error('[loadMarkdownRoleFile] fixInvalidRoleUUIDs failed:', err);
 		});
 	} catch (error) {
-		console.error(`loadMarkdownRoleFile: 解析 Markdown 文件失败 ${filePath}: ${error}`);
-		throw new Error(`解析 Markdown 文件失败: ${error}`);
+		console.error(`loadMarkdownRoleFile: Failed to parse Markdown file ${filePath}: ${error}`);
+		throw new Error(`Failed to parse Markdown file: ${error}`);
 	}
 }
 function loadTXTRoleFile(content: string, filePath: string, packagePath: string, defaultType: string) {
@@ -955,10 +952,10 @@ function loadTXTRoleFile(content: string, filePath: string, packagePath: string,
 
 	for (const raw of rawLines) {
 		let line = raw.trim();
-		if (!line) continue; // 空行
-		// 支持注释: # ... 或 // ...
+		if (!line) continue; // Skip empty lines
+		// Comments supported: # ... or // ...
 		if (line.startsWith('#') || line.startsWith('//')) continue;
-		// 行内注释：允许  name  # comment / name // comment
+		// Inline comments: allow 'name # comment' or 'name // comment'
 		const hashIdx = line.indexOf('#');
 		const slashesIdx = line.indexOf('//');
 		let cutIdx = -1;
@@ -971,34 +968,34 @@ function loadTXTRoleFile(content: string, filePath: string, packagePath: string,
 		const role: Role = {
 			name: line,
 			type: defaultType,
-			uuid: generateRoleNameHash(line), // 为txt角色生成基于名称的UUID哈希
+			uuid: generateRoleNameHash(line), // Generate name-based UUID hash for txt roles
 			packagePath: packagePath,
 			sourcePath: filePath
 		};
-		if (defaultType === '敏感词') {
+		if (defaultType === 'Sensitive Word') {
 			role.color = '#FF0000';
 			try { sensitiveSourceFiles.add(path.resolve(filePath).toLowerCase()); } catch { /* ignore */ }
-		} else if (defaultType === '正则表达式') {
-			console.warn(`loadTXTRoleFile: 正则表达式类型不支持TXT格式，跳过文件 ${filePath}`);
+		} else if (defaultType === 'Regex') {
+			console.warn(`loadTXTRoleFile: Regex type does not support TXT format, skipping file ${filePath}`);
 			return;
-		} else if (defaultType === '角色') {
-			role.type = 'txt角色';
+		} else if (defaultType === 'Role') {
+			role.type = 'txt Role';
 			role.color = cfg.get<string>('defaultColor')!;
 		}
 		addRole(role);
 		added++;
 	}
 	if (added === 0) {
-		console.log(`loadTXTRoleFile: ${filePath} 无有效条目 (可能全部是注释或空行)`);
+		console.log(`loadTXTRoleFile: ${filePath} contains no valid entries (may be all comments or empty lines)`);
 	} else {
-		console.log(`loadTXTRoleFile: 从 ${filePath} 加载了 ${added} 个角色/词条`);
+		console.log(`loadTXTRoleFile: Loaded ${added} roles/entries from ${filePath}`);
 	}
 }
 
 /**
- * 传统方式加载角色（向后兼容）
- * @param forceRefresh 是否强制刷新
- * @param changedFiles 变化的文件列表
+ * Legacy role loading method (backward compatibility)
+ * @param forceRefresh Whether to force refresh
+ * @param changedFiles List of changed files
  */
 function loadTraditionalRoles(forceRefresh: boolean = false, changedFiles?: string[]) {
 	const cfg = vscode.workspace.getConfiguration('AndreaNovelHelper');
@@ -1008,31 +1005,31 @@ function loadTraditionalRoles(forceRefresh: boolean = false, changedFiles?: stri
 	}
 	const root = folders[0].uri.fsPath;
 
-	// 初始化角色管理器（如果还没有）
+	// Initialize role manager if not yet present
 	if (!roleManager) {
 		roleManager = new SmartRoleAdder(roles);
 	}
-	
-	// 通用加载函数：fileKey 为配置项键，defaultType 为当 txt 版本加载时使用的类型
+
+	// General loading: fileKey is configuration item key, defaultType is type used for TXT fallback
 	function loadLibrary(fileKey: string, defaultType: string) {
 		const fileName = cfg.get<string>(fileKey);
 		if (!fileName) {
-			console.warn(`loadTraditionalRoles: ${fileKey} 未设置`);
+			console.warn(`loadTraditionalRoles: ${fileKey} not configured`);
 			return;
 		}
 		const libPath = path.join(root, fileName);
 		const txtPath = libPath.replace(/\.[^/.]+$/, ".txt");
-		
-		// 如果指定了变化文件，只处理相关文件
+
+		// If specific files are changed, only handle relevant ones
 		if (changedFiles) {
 			const shouldProcessJson = changedFiles.includes(libPath);
 			const shouldProcessTxt = changedFiles.includes(txtPath);
-			
+
 			if (!shouldProcessJson && !shouldProcessTxt) {
 				return;
 			}
-			
-			// 移除该文件的角色
+
+			// Remove roles from specified files
 			const filePathsToRemove = [libPath, txtPath];
 			for (let i = roles.length - 1; i >= 0; i--) {
 				if (roles[i].sourcePath && filePathsToRemove.includes(roles[i].sourcePath!)) {
@@ -1041,164 +1038,164 @@ function loadTraditionalRoles(forceRefresh: boolean = false, changedFiles?: stri
 			}
 		}
 
-		// 加载 JSON5 版（如果存在）
+		// Load JSON5 version if exists
 		if (fs.existsSync(libPath) && (!changedFiles || changedFiles.includes(libPath))) {
 			try {
-				const content = forceRefresh ? 
-					fs.readFileSync(libPath, 'utf8') : 
+				const content = forceRefresh ?
+					fs.readFileSync(libPath, 'utf8') :
 					globalFileCache.getFileContent(libPath);
-				
+
 				if (content) {
 					const arr = JSON5.parse(content) as Role[];
-					// 为传统加载的角色添加路径信息
+					// Attach path metadata for legacy roles
 					for (const role of arr) {
-						role.packagePath = '';  // 根目录
+						role.packagePath = '';  // Root directory
 						role.sourcePath = libPath;
 						addRole(role);
 					}
-					console.log(`loadTraditionalRoles: 成功加载 JSON5库 ${fileName}`);
+					console.log(`loadTraditionalRoles: Successfully loaded JSON5 library: ${fileName}`);
 				}
 			} catch (e) {
-				vscode.window.showErrorMessage(`解析 ${fileName} 失败: ${e}`);
+				vscode.window.showErrorMessage(`Failed to parse ${fileName}: ${e}`);
 			}
 		}
 
-		// 加载 txt 版
+		// Load TXT version
 		if (fs.existsSync(txtPath) && (!changedFiles || changedFiles.includes(txtPath))) {
 			try {
-				const content = forceRefresh ? 
-					fs.readFileSync(txtPath, 'utf8') : 
+				const content = forceRefresh ?
+					fs.readFileSync(txtPath, 'utf8') :
 					globalFileCache.getFileContent(txtPath);
-				
+
 				if (content) {
 					const lines = content.split(/\r?\n/).filter(line => line.trim() !== '');
 					for (const line of lines) {
 						const trimmed = line.trim();
-						let role: Role = { 
-							name: trimmed, 
+						let role: Role = {
+							name: trimmed,
 							type: defaultType,
 							packagePath: '',
 							sourcePath: txtPath
 						};
 						if (fileKey === 'rolesFile') {
-							role.type = "txt角色";
+							role.type = "txt Role";
 							role.color = cfg.get<string>('defaultColor')!;
 						} else if (fileKey === 'sensitiveWordsFile') {
-							role.type = "敏感词";
+							role.type = "Sensitive Word";
 							role.color = "#FF0000";
 						} else if (fileKey === 'vocabularyFile') {
-							role.type = "词汇";
+							role.type = "Vocabulary";
 						} else if (fileKey === 'regexPatternsFile') {
-							// 正则表达式类型不支持TXT格式，跳过
-							console.warn(`loadTraditionalRoles: 正则表达式类型不支持TXT格式，跳过 ${txtPath}`);
+							// Regex type does not support TXT format, skip
+							console.warn(`loadTraditionalRoles: Regex type does not support TXT format, skipping ${txtPath}`);
 							return;
 						}
 						addRole(role);
 					}
-					console.log(`loadTraditionalRoles: 成功加载 TXT库 ${fileName}`);
+					console.log(`loadTraditionalRoles: Successfully loaded TXT library: ${fileName}`);
 				}
 			} catch (e) {
-				vscode.window.showErrorMessage(`解析 TXT ${fileName} 失败: ${e}`);
+				vscode.window.showErrorMessage(`Failed to parse TXT ${fileName}: ${e}`);
 			}
 		}
 	}
-	
-	loadLibrary('rolesFile', "角色");
-	loadLibrary('sensitiveWordsFile', "敏感词");
-	loadLibrary('vocabularyFile', "词汇");
-	loadLibrary('regexPatternsFile', "正则表达式");
+
+	loadLibrary('rolesFile', "Role");
+	loadLibrary('sensitiveWordsFile', "Sensitive Word");
+	loadLibrary('vocabularyFile', "Vocabulary");
+	loadLibrary('regexPatternsFile', "Regex");
 }
 
 /**
- * 执行增量更新
- * @param changedFiles 变化的文件路径列表
- * @param novelHelperRoot novel-helper 根目录
+ * Perform incremental update
+ * @param changedFiles List of changed file paths
+ * @param novelHelperRoot novel-helper root directory
  */
 function performIncrementalUpdate(changedFiles: string[], novelHelperRoot: string) {
-	console.log(`performIncrementalUpdate: 处理 ${changedFiles.length} 个变化文件`);
+	console.log(`performIncrementalUpdate: Processing ${changedFiles.length} changed files`);
 
-	// 移除变化文件对应的角色
+	// Remove roles corresponding to changed files
 	if (roleManager) {
 		for (const filePath of changedFiles) {
 			roleManager.removeRolesByFile(filePath);
-			// 刷新文件缓存
+			// Refresh file cache
 			globalFileCache.refreshFile(filePath);
 		}
 	} else {
-		// 如果 roleManager 未初始化，使用旧的删除方式
+		// If roleManager not initialized, use legacy removal
 		for (const filePath of changedFiles) {
-			// 移除该文件的所有角色
+			// Remove all roles from this file
 			for (let i = roles.length - 1; i >= 0; i--) {
 				if (roles[i].sourcePath === filePath) {
 					roles.splice(i, 1);
 				}
 			}
-			// 刷新文件缓存
+			// Refresh file cache
 			globalFileCache.refreshFile(filePath);
 		}
 	}
 
-	// 重新加载变化的文件
+	// Reload changed files
 	for (const filePath of changedFiles) {
 		if (!fs.existsSync(filePath)) {
-			// 文件已删除，从缓存中移除
+			// File deleted; remove from cache
 			globalFileCache.removeFile(filePath);
 			continue;
 		}
-		
+
 		const fileName = path.basename(filePath);
-		// 只处理角色文件，关系文件由 updateRelationships 处理
+		// Only handle role files; relationship files are handled by updateRelationships
 		if (!isRoleFile(fileName, filePath)) {
-			console.log(`performIncrementalUpdate: 跳过非角色文件 ${fileName}`);
+			console.log(`performIncrementalUpdate: Skipping non-role file ${fileName}`);
 			continue;
 		}
-		
+
 		const packagePath = path.relative(novelHelperRoot, path.dirname(filePath));
 		loadRoleFile(filePath, packagePath, fileName);
 	}
-	
-	// 为新加载的角色添加 UUID（异步执行，不阻塞主流程）
+
+	// Add UUIDs to newly loaded roles (asynchronous, non-blocking)
 	ensureRoleUUIDs(roles, true).catch(error => {
-		console.error('[performIncrementalUpdate] 为角色添加 UUID 失败:', error);
+		console.error('[performIncrementalUpdate] Failed to add UUIDs to roles:', error);
 	});
 
-	// 修复可能存在的无效 UUID（异步）
+	// Fix potential invalid UUIDs (asynchronous)
 	void fixInvalidRoleUUIDs(roles, true).catch(error => {
-		console.error('[performIncrementalUpdate] 修复无效 UUID 失败:', error);
+		console.error('[performIncrementalUpdate] Failed to fix invalid UUIDs:', error);
 	});
 }
 
 
 /**
- * 给定一个 andrea-outline://outline 下的“文件大纲”URI，
- * 返回它对应的工作区内原始 Markdown 文件的 Uri。
- * 如果不是文件大纲（不以 `_outline.md` 结尾）或无工作区，返回 undefined。
+ * Given a "file outline" URI from andrea-outline://outline,
+ * return the Uri of the corresponding original Markdown file in the workspace.
+ * Returns undefined if it is not a file outline (doesn't end in `_outline.md`) or no workspace exists.
  */
 export function getOriginalFileUriFromOutlineUri(outlineUri: vscode.Uri): vscode.Uri | undefined {
-	// 只处理 our custom scheme
+	// Only handle our custom scheme
 	if (outlineUri.scheme !== 'andrea-outline') {
 		return undefined;
 	}
 
-	// 拿到相对路径，例如 "chapter1/foo_outline.md"
+	// Get relative path, e.g., "chapter1/foo_outline.md"
 	const relOutlinePath = outlineUri.path.replace(/^\/+/, '');
 	const suffix = '_outline.md';
 	if (!relOutlinePath.endsWith(suffix)) {
 		return undefined;
 	}
 
-	// 去掉后缀，得到 "chapter1/foo"
+	// Strip suffix to get "chapter1/foo"
 	const withoutSuffix = relOutlinePath.slice(0, -suffix.length);
-	// 构建原文件相对路径 "chapter1/foo.md"
+	// Construct source relative path "chapter1/foo.md"
 	const sourceRel = `${withoutSuffix}.md`;
 
-	// 找到工作区根
+	// Find workspace root
 	const ws = vscode.workspace.workspaceFolders?.[0];
 	if (!ws) {
 		return undefined;
 	}
 	const wsRoot = ws.uri.fsPath;
 
-	// 返回 file:// Uri
+	// Return file:// Uri
 	return vscode.Uri.file(path.join(wsRoot, sourceRel));
 }

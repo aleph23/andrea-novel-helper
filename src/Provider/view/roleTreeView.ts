@@ -6,7 +6,7 @@ import { roles, onDidChangeRoles } from '../../activate';
 import { Role } from '../../extension';
 import { buildRoleMarkdown } from '../hoverProvider';
 
-// 与 docRolesModel 对齐的分组结构
+// Tree item hierarchy types matching the structure in docRolesModel
 interface RoleHierarchyTypeGroup { type: string; roles: Role[]; }
 interface RoleHierarchyAffiliationGroup { affiliation: string; types: RoleHierarchyTypeGroup[]; }
 
@@ -14,7 +14,7 @@ interface RoleHierarchyAffiliationGroup { affiliation: string; types: RoleHierar
 // level 0: affiliation
 // level 1: type
 // level 2: role
-// level 3: detail (包括优先级信息)
+// level 3: detail (including priority info)
 
 type NodeKind = 'affiliation' | 'type' | 'role' | 'detail' | 'detailLine' | 'specialRoot' | 'specialType' | 'specialAffiliation';
 
@@ -30,7 +30,7 @@ interface SpecialAffiliationNode extends BaseNode { kind: 'specialAffiliation'; 
 
 export type AnyNode = AffiliationNode | TypeNode | RoleNode | DetailNode | DetailLineNode | SpecialRootNode | SpecialTypeNode | SpecialAffiliationNode;
 
-const UNGROUPED = '(未分组)';
+const UNGROUPED = '(Ungrouped)';
 
 // ---- Persist expanded state (global) for All Roles view ----
 const ROLE_EXPAND_KEY = 'roleHierarchyView.expanded';
@@ -42,7 +42,7 @@ export class RoleTreeItem extends vscode.TreeItem {
         this.id = this.computeId(node);
         if (node.kind === 'specialRoot') {
             this.description = `${node.count}`;
-            this.tooltip = '敏感词 / 词汇 / 正则表达式';
+            this.tooltip = 'Vocabulary / Sensitive Words / Regular Expressions';
             this.contextValue = 'roleSpecialRoot';
         } else if (node.kind === 'specialType') {
             this.description = `${node.children?.reduce((a,c)=>a + (c.children?.length||0),0)}`;
@@ -53,17 +53,17 @@ export class RoleTreeItem extends vscode.TreeItem {
         } else if (node.kind === 'role') {
             const roleNode = node as RoleNode;
 
-            // 若来自扁平分组，roleType 可能被填为真实类型
+            // If from a flat group, roleType might be filled with the actual type
             this.description = roleNode.roleType;
             this.tooltip = buildRoleMarkdown(roleNode.role);
             this.command = {
                 command: 'AndreaNovelHelper.openRoleSource',
-                title: '打开角色定义',
+                title: 'Open Role Definition',
                 arguments: [roleNode.role]
             };
             this.contextValue = 'roleNode';
 
-            // 如果配置允许并且角色提供了 svg 字段，则优先使用该 svg 作为图标
+            // If configuration allows and the role provides an svg field, prioritize using that svg as the icon
             try {
                 const cfg = vscode.workspace.getConfiguration('AndreaNovelHelper');
                 const useSvg = cfg.get<boolean>('roles.display.useRoleSvgIfPresent', false);
@@ -75,7 +75,7 @@ export class RoleTreeItem extends vscode.TreeItem {
                     } catch {}
                 }
             } catch {}
-            // 名称着色（以彩色图标标记，不改变文本颜色）
+            // Name colorization (marked with a colored icon, does not change text color)
             try {
                 const cfg = vscode.workspace.getConfiguration('AndreaNovelHelper');
                 const root = vscode.workspace.getConfiguration('AndreaNovelHelper');
@@ -94,8 +94,8 @@ export class RoleTreeItem extends vscode.TreeItem {
             } catch {}
             if (roleNode.role.sourcePath) {
                 this.resourceUri = vscode.Uri.file(roleNode.role.sourcePath);
-                // VS Code 对"可展开"的 TreeItem 会倾向使用"文件夹"图标，即使有 resourceUri。
-                // 为了在允许展开时也保留接近原始文件类型的图标，这里按扩展名设置一个内置的文件类图标。
+                // VS Code tends to use a "folder" icon for collapsible TreeItems, even with resourceUri.
+                // To maintain an icon close to the original file type when expandable, set a built-in file-type icon by extension here.
                 if (!this.iconPath && this.collapsibleState !== vscode.TreeItemCollapsibleState.None) {
                     const p = roleNode.role.sourcePath.toLowerCase();
                     if (p.endsWith('.json') || p.endsWith('.json5')) {
@@ -108,7 +108,7 @@ export class RoleTreeItem extends vscode.TreeItem {
                 }
             }
         } else if (node.kind === 'detail') {
-            // 根据详情类型设置不同的图标和样式
+            // Set different icons and styles based on detail type
             const dn = node as DetailNode;
             if (dn.detailType === 'priority') {
                 this.iconPath = new vscode.ThemeIcon('symbol-number');
@@ -124,20 +124,20 @@ export class RoleTreeItem extends vscode.TreeItem {
                 this.contextValue = 'roleDetail';
             }
 
-            // 只显示 key；value/详细行上会显示实际的值
+            // Only show key; the actual value is displayed on the value/detail line row
             this.tooltip = dn.full && dn.full.length > (dn.value?.length || 0) ? dn.full : dn.full;
             this.description = undefined;
         } else if (node.kind === 'detailLine') {
             this.label = node.value;
             this.contextValue = 'roleDetailLine';
-            // 若父字段是颜色并且设置允许，则在 value 上显示色块图标
+            // If parent field is color and setting allows, show a color block icon on the value row
             try {
                 const cfg = vscode.workspace.getConfiguration('AndreaNovelHelper');
                 const enabled = cfg.get<boolean>('roles.details.showColorOnValue', true);
                 const fieldKey = (node as any).parentKey as string | undefined;
                 if (enabled && fieldKey) {
                     const keyLower = fieldKey.toLowerCase();
-                    if (keyLower === 'color' || keyLower === 'colour' || keyLower === '颜色') {
+                    if (keyLower === 'color' || keyLower === 'colour' || keyLower === '颜色') { // Keep 'colour' for legacy support
                         const colorValue = (this.label || '').toString().trim();
                         if (colorValue) {
                             const safeColor = colorValue.replace(/"/g, '%22');
@@ -152,7 +152,7 @@ export class RoleTreeItem extends vscode.TreeItem {
             this.description = `${node.children?.length || 0}`;
             this.contextValue = 'roleTypeNode';
         } else if (node.kind === 'affiliation') {
-            // children 可能同时包含类型与角色
+            // children might include both types and roles
             const count = (node.children || []).reduce((acc, ch: any) => {
                 if (!ch) { return acc; }
                 if (ch.kind === 'type') { return acc + (ch.children?.length || 0); }
@@ -163,7 +163,7 @@ export class RoleTreeItem extends vscode.TreeItem {
             this.contextValue = 'roleAffiliationNode';
         }
 
-        // 应用展开持久化（全局）：如果此节点在保存的展开集合中，则设为 Expanded
+        // Apply expansion persistence (global): if this node is in the saved expanded set, set to Expanded
         try {
             if (this.id && this.collapsibleState !== vscode.TreeItemCollapsibleState.None) {
                 if (roleExpandedSet.has(this.id)) { this.collapsibleState = vscode.TreeItemCollapsibleState.Expanded; }
@@ -199,9 +199,9 @@ export class RoleTreeItem extends vscode.TreeItem {
             case 'role': return node.role.name;
             case 'detail': return labelForRoleKey(node.key);
             case 'detailLine': return node.key;
-            case 'specialRoot': return '词汇 / 敏感词 / 正则表达式';
-            case 'specialType': return node.key; 
-            case 'specialAffiliation': return node.key; 
+            case 'specialRoot': return 'Vocabulary / Sensitive Words / Regular Expressions';
+            case 'specialType': return node.key;
+            case 'specialAffiliation': return node.key;
         }
     }
 
@@ -214,7 +214,7 @@ export class RoleTreeItem extends vscode.TreeItem {
         if (node.kind === 'detail') {
             const dn = node as DetailNode;
 
-            // 如果有对象值，总是可以展开
+            // If there is an object value, it can always be expanded
             if ((dn as any).objectValue) {
                 return vscode.TreeItemCollapsibleState.Collapsed;
             }
@@ -270,48 +270,48 @@ export class RoleTreeDataProvider implements vscode.TreeDataProvider<AnyNode> {
         const r: any = rn.role as any;
         const details: DetailNode[] = [];
 
-        // 1. 添加优先级信息（如果存在）
+        // 1. Add priority information (if exists)
         const priority = r._computedPriority;
         const filePriority = r._priority;
         const priorityBreakdown = r._priorityBreakdown;
 
         if (priority !== undefined || filePriority !== undefined || priorityBreakdown) {
-            // 总优先级
+            // Total Priority
             details.push({
                 kind: 'detail',
-                key: '⚡ 总优先级',
-                value: priority !== undefined ? String(priority) : '未计算',
-                full: `总优先级: ${priority || '未计算'}`,
+                key: '⚡ Total Priority',
+                value: priority !== undefined ? String(priority) : 'Not calculated',
+                full: `Total Priority: ${priority || 'Not calculated'}`,
                 roleName: rn.role.name,
                 detailType: 'priority'
             });
 
-            // 文件定义的优先级
+            // File priority
             if (filePriority !== undefined) {
                 details.push({
                     kind: 'detail',
-                    key: '📄 文件优先级',
+                    key: '📄 File Priority',
                     value: String(filePriority),
-                    full: `文件中定义的优先级: ${filePriority}`,
+                    full: `Priority defined in file: ${filePriority}`,
                     roleName: rn.role.name,
                     detailType: 'prioritySource'
                 });
             }
 
-            // 优先级构成详情
+            // Priority Breakdown
             if (priorityBreakdown) {
                 details.push({
                     kind: 'detail',
-                    key: '📊 优先级构成',
-                    value: `来源: ${Object.keys(priorityBreakdown.source || {}).join(', ')}`,
-                    full: `优先级构成详情:\n${this.formatPriorityBreakdown(priorityBreakdown)}`,
+                    key: '📊 Priority Breakdown',
+                    value: `Source: ${Object.keys(priorityBreakdown.source || {}).join(', ')}`,
+                    full: `Priority breakdown details:\n${this.formatPriorityBreakdown(priorityBreakdown)}`,
                     roleName: rn.role.name,
                     detailType: 'priorityBreakdown'
                 });
             }
         }
 
-        // 2. 添加基础属性（name, uuid, type）
+        // 2. Add basic properties (name, uuid, type)
         const basicFields = ['name', 'uuid', 'type'];
         for (const field of basicFields) {
             if (r[field] !== undefined) {
@@ -327,7 +327,7 @@ export class RoleTreeDataProvider implements vscode.TreeDataProvider<AnyNode> {
             }
         }
 
-        // 3. 添加其他属性
+        // 3. Add other properties
         const entries: [string, any][] = Object.entries(r || {});
         const processedKeys = new Set(['name', 'uuid', 'type', '_priority', '_computedPriority', '_priorityBreakdown']);
 
@@ -345,7 +345,7 @@ export class RoleTreeDataProvider implements vscode.TreeDataProvider<AnyNode> {
                     detailType: 'property'
                 };
 
-                // 如果是对象或数组，存储原始值以便后续展开
+                // Store original value if object or array to allow subsequent expansion
                 if (value.isObject) {
                     (detailNode as any).objectValue = v;
                 }
@@ -361,23 +361,23 @@ export class RoleTreeDataProvider implements vscode.TreeDataProvider<AnyNode> {
         let isObject = false;
 
         if (value === null || value === undefined) {
-            full = '未设置';
+            full = 'Not set';
         } else if (typeof value === 'string') {
             full = value;
         } else if (Array.isArray(value)) {
             if (value.length === 0) {
-                full = '空数组';
+                full = 'Empty array';
             } else {
-                full = `数组[${value.length}]`;
-                isObject = true; // 数组可以展开
+                full = `Array[${value.length}]`;
+                isObject = true; // Array can be expanded
             }
         } else if (typeof value === 'object') {
             try {
                 const keys = Object.keys(value);
                 if (keys.length === 0) {
-                    full = '空对象';
+                    full = 'Empty object';
                 } else {
-                    full = `对象{${keys.length}个属性}`;
+                    full = `Object{${keys.length} properties}`;
                     isObject = true;
                 }
             } catch {
@@ -394,21 +394,21 @@ export class RoleTreeDataProvider implements vscode.TreeDataProvider<AnyNode> {
 
     private getFieldLabel(field: string): string {
         const labelMap: { [key: string]: string } = {
-            'name': '📝 名称',
+            'name': '📝 Name',
             'uuid': '🆔 UUID',
-            'type': '🏷️ 类型',
-            'description': '📝 描述',
-            'color': '🎨 颜色',
-            'affiliation': '🏠 从属',
-            'aliases': '📛️ 别名',
-            'fixes': '🔧 修复',
-            'priority': '⚡ 优先级',
-            'wordSegmentFilter': '📝 分词过滤',
-            'regex': '🔍 正则',
-            'regexFlags': '🔍 正则标志',
-            'packagePath': '📁 包路径',
-            'sourcePath': '📄 源文件',
-            'svg': '🖼️ 图标'
+            'type': '🏷️ Type',
+            'description': '📝 Description',
+            'color': '🎨 Color',
+            'affiliation': '🏠 Affiliation',
+            'aliases': '📛️ Aliases',
+            'fixes': '🔧 Fixes',
+            'priority': '⚡ Priority',
+            'wordSegmentFilter': '📝 Segment Filter',
+            'regex': '🔍 Regex',
+            'regexFlags': '🔍 Regex Flags',
+            'packagePath': '📁 Package Path',
+            'sourcePath': '📄 Source File',
+            'svg': '🖼️ Icon'
         };
         return labelMap[field] || field;
     }
@@ -426,11 +426,11 @@ export class RoleTreeDataProvider implements vscode.TreeDataProvider<AnyNode> {
 
     private getPrioritySourceLabel(source: string): string {
         const labelMap: { [key: string]: string } = {
-            'fileDefined': '文件定义',
-            'location': '位置优先级',
-            'fileName': '文件名优先级',
-            'fileType': '文件类型优先级',
-            'default': '默认优先级'
+            'fileDefined': 'File Defined',
+            'location': 'Location Priority',
+            'fileName': 'Filename Priority',
+            'fileType': 'File Type Priority',
+            'default': 'Default Priority'
         };
         return labelMap[source] || source;
     }
@@ -439,7 +439,7 @@ export class RoleTreeDataProvider implements vscode.TreeDataProvider<AnyNode> {
         const children: DetailNode[] = [];
 
         if (Array.isArray(objectValue)) {
-            // 处理数组
+            // Handle array
             objectValue.forEach((item, index) => {
                 const value = this.formatFieldValue(item, `[${index}]`);
                 const childNode: DetailNode = {
@@ -451,7 +451,7 @@ export class RoleTreeDataProvider implements vscode.TreeDataProvider<AnyNode> {
                     detailType: 'property'
                 };
 
-                // 如果子项也是对象或数组，存储以便进一步展开
+                // Store if child item is also object or array to allow further expansion
                 if (value.isObject) {
                     (childNode as any).objectValue = item;
                 }
@@ -459,7 +459,7 @@ export class RoleTreeDataProvider implements vscode.TreeDataProvider<AnyNode> {
                 children.push(childNode);
             });
         } else if (typeof objectValue === 'object' && objectValue !== null) {
-            // 处理对象
+            // Handle object
             Object.entries(objectValue).forEach(([key, value]) => {
                 const formattedValue = this.formatFieldValue(value, key);
                 const childNode: DetailNode = {
@@ -471,7 +471,7 @@ export class RoleTreeDataProvider implements vscode.TreeDataProvider<AnyNode> {
                     detailType: 'property'
                 };
 
-                // 如果子项也是对象或数组，存储以便进一步展开
+                // Store if child item is also object or array to allow further expansion
                 if (formattedValue.isObject) {
                     (childNode as any).objectValue = value;
                 }
@@ -507,7 +507,7 @@ export class RoleTreeDataProvider implements vscode.TreeDataProvider<AnyNode> {
     }
 
     private buildHierarchy(): AnyNode[] {
-    // 读取显示配置（支持与当前文章角色设置同步）
+        // Read display configuration (supports synchronization with current article role settings)
     const cfg = vscode.workspace.getConfiguration('AndreaNovelHelper');
     const sync = cfg.get<boolean>('allRoles.syncWithDocRoles', true);
     const base = sync ? 'docRoles' : 'allRoles';
@@ -518,11 +518,11 @@ export class RoleTreeDataProvider implements vscode.TreeDataProvider<AnyNode> {
     const useCustomGroups = cfg.get<boolean>(`${base}.useCustomGroups`, false);
     const customGroups = cfg.get<any[]>(`${base}.customGroups`, []);
 
-        // 将全局 roles 视为“可见集合”
+        // Treat global roles as the "visible set"
         const seen = new Set<Role>(roles);
 
-        // 分组构建（与 docRolesModel.hierarchyFromSeen 对齐）
-        // 自定义分组：也要尊重 respectAffiliation / respectType
+        // Group construction (aligned with docRolesModel.hierarchyFromSeen)
+        // Custom grouping: also respect respectAffiliation / respectType
         const buildCustomGroups = (
             set: Set<Role>,
             groups: any[],
@@ -536,9 +536,10 @@ export class RoleTreeDataProvider implements vscode.TreeDataProvider<AnyNode> {
                 let matched = false;
                 for (const g of groups) {
                     if (!g?.name || !Array.isArray(g.patterns)) { continue; }
-                    // 自定义分组的『匹配归属』不受忽略开关影响：
-                    // 忽略类型/归属 仅影响『显示层级是否按该字段再分组（是否扁平化）』，
-                    // 不应导致匹配不到分组而全部落入“其他”。因此这里始终使用真实字段匹配。
+                    // Custom group matching is unaffected by ignore switches:
+                    // The "matching affiliation" of custom groups is not affected by ignore switches:
+                    // Ignoring type/affiliation only affects whether the display hierarchy is further grouped by that field (i.e., whether it's flattened),
+                    // it should not cause roles to fall into "Other" because no group was matched. Therefore, real field matching is always used here.
                     const field = g.matchType === 'type'
                         ? (r.type || '')
                         : (r.affiliation || '');
@@ -548,9 +549,9 @@ export class RoleTreeDataProvider implements vscode.TreeDataProvider<AnyNode> {
                 }
                 if (!matched) { other.push(r); }
             }
-            if (other.length) { grouped.set('其他', other); }
-            // 若忽略归属，且存在按归属匹配的自定义分组，则在顶层进行扁平化：
-            // 将所有自定义分组合并为一个“全部角色”分组，仅在二级按类型（或扁平）展示。
+            if (other.length) { grouped.set('Other', other); }
+            // If affiliation is ignored and there are custom groups matched by affiliation, flatten at the top level:
+            // Merge all custom groups into an "All Roles" group, displaying only by type (or flattened) at the second level.
             const hasAffBased = groups.some(g => g?.matchType === 'affiliation');
             if (!respectAff && hasAffBased) {
                 const merged: Role[] = [];
@@ -563,28 +564,28 @@ export class RoleTreeDataProvider implements vscode.TreeDataProvider<AnyNode> {
                     typeMap.get(t)!.push(r);
                 }
                 const tgs: RoleHierarchyTypeGroup[] = [];
-                for (const [t, rs] of typeMap) { rs.sort((a,b)=>a.name.localeCompare(b.name,'zh-Hans',{numeric:true,sensitivity:'base'})); tgs.push({ type: t, roles: rs }); }
-                tgs.sort((a,b)=>a.type.localeCompare(b.type,'zh-Hans',{numeric:true,sensitivity:'base'}));
-                return [{ affiliation: '全部角色', types: tgs }];
+                for (const [t, rs] of typeMap) { rs.sort((a,b)=>a.name.localeCompare(b.name,'en',{numeric:true,sensitivity:'base'})); tgs.push({ type: t, roles: rs }); }
+                tgs.sort((a,b)=>a.type.localeCompare(b.type,'en',{numeric:true,sensitivity:'base'}));
+                return [{ affiliation: 'All Roles', types: tgs }];
             }
             const out: RoleHierarchyAffiliationGroup[] = [];
             for (const [name, arr] of grouped) {
                 if (!arr.length) { continue; }
                 const typeMap = new Map<string, Role[]>();
                 for (const r of arr) {
-                    // 忽略类型时，使用扁平占位键，避免再以类型分组
+                    // When ignoring type, use flat placeholder key to avoid further grouping by type
                     const t = respectTyp ? (r.type || 'unknown') : '__FLAT__';
                     if (!typeMap.has(t)) { typeMap.set(t, []); }
                     typeMap.get(t)!.push(r);
                 }
                 const tgs: RoleHierarchyTypeGroup[] = [];
-                for (const [t, rs] of typeMap) { rs.sort((a,b)=>a.name.localeCompare(b.name,'zh-Hans',{numeric:true,sensitivity:'base'})); tgs.push({ type: t, roles: rs }); }
-                tgs.sort((a,b)=>a.type.localeCompare(b.type,'zh-Hans',{numeric:true,sensitivity:'base'}));
+                for (const [t, rs] of typeMap) { rs.sort((a,b)=>a.name.localeCompare(b.name,'en',{numeric:true,sensitivity:'base'})); tgs.push({ type: t, roles: rs }); }
+                tgs.sort((a,b)=>a.type.localeCompare(b.type,'en',{numeric:true,sensitivity:'base'}));
                 out.push({ affiliation: name, types: tgs });
             }
             out.sort((a,b)=>{
-                if (a.affiliation === '其他') { return 1; }
-                if (b.affiliation === '其他') { return -1; }
+                if (a.affiliation === 'Other') { return 1; }
+                if (b.affiliation === 'Other') { return -1; }
                 const ai = groups.findIndex(g=>g.name===a.affiliation);
                 const bi = groups.findIndex(g=>g.name===b.affiliation);
                 return ai - bi;
@@ -594,8 +595,8 @@ export class RoleTreeDataProvider implements vscode.TreeDataProvider<AnyNode> {
 
         let groupsOut: RoleHierarchyAffiliationGroup[] = [];
         if (groupBy === 'none') {
-            const list = Array.from(seen).sort((a,b)=>a.name.localeCompare(b.name,'zh-Hans',{numeric:true,sensitivity:'base'}));
-            groupsOut = [{ affiliation: '全部角色', types: [{ type: '__FLAT__', roles: list }] }];
+            const list = Array.from(seen).sort((a,b)=>a.name.localeCompare(b.name,'en',{numeric:true,sensitivity:'base'}));
+            groupsOut = [{ affiliation: 'All Roles', types: [{ type: '__FLAT__', roles: list }] }];
         } else if (useCustomGroups && customGroups.length > 0) {
             groupsOut = buildCustomGroups(seen, customGroups, respectAffiliation, respectType);
         } else {
@@ -617,7 +618,7 @@ export class RoleTreeDataProvider implements vscode.TreeDataProvider<AnyNode> {
                         }
                     } else {
                         if (respectType) { firstKey = r.type || 'unknown'; secondKey = ''; }
-                        else { firstKey = '所有角色'; secondKey = ''; }
+                        else { firstKey = 'All Roles'; secondKey = ''; }
                     }
                 }
                 if (!map.has(firstKey)) { map.set(firstKey, new Map()); }
@@ -628,13 +629,13 @@ export class RoleTreeDataProvider implements vscode.TreeDataProvider<AnyNode> {
             for (const [fk, tm] of map) {
                 const tgs: RoleHierarchyTypeGroup[] = [];
                 for (const [sk, arr] of tm) {
-                    arr.sort((a,b)=>a.name.localeCompare(b.name,'zh-Hans',{numeric:true,sensitivity:'base'}));
+                    arr.sort((a,b)=>a.name.localeCompare(b.name,'en',{numeric:true,sensitivity:'base'}));
                     tgs.push({ type: sk === '' ? '__FLAT__' : sk, roles: arr.slice() });
                 }
-                tgs.sort((a,b)=>a.type.localeCompare(b.type,'zh-Hans',{numeric:true,sensitivity:'base'}));
+                tgs.sort((a,b)=>a.type.localeCompare(b.type,'en',{numeric:true,sensitivity:'base'}));
                 res.push({ affiliation: fk, types: tgs });
             }
-            res.sort((a,b)=>a.affiliation.localeCompare(b.affiliation,'zh-Hans',{numeric:true,sensitivity:'base'}));
+            res.sort((a,b)=>a.affiliation.localeCompare(b.affiliation,'en',{numeric:true,sensitivity:'base'}));
             groupsOut = res;
         }
 
@@ -647,12 +648,12 @@ export class RoleTreeDataProvider implements vscode.TreeDataProvider<AnyNode> {
             const children: (TypeNode | RoleNode)[] = [];
             for (const tg of g.types) {
                 if (tg.type === '__FLAT__') {
-                    // 扁平：角色直接挂到归属节点下；描述显示真实类型
+                    // Flat: roles directly under affiliation node; description shows actual type
                     const rNodes: RoleNode[] = tg.roles.map(r=>({ kind:'role', key:r.name, role:r, affiliation:g.affiliation, roleType: r.type || 'unknown' }));
                     children.push(...rNodes);
                     continue;
                 }
-                // 自定义分组时不抽取特殊类型到根；仅标准模式抽取
+                // Do not extract special types to root in custom grouping mode; only extract in standard mode
                 if (!useCustomGroups && SPECIAL_TYPES.has(tg.type)) {
                     if (!specialTypeMap.has(tg.type)) { specialTypeMap.set(tg.type, new Map()); }
                     const affMap = specialTypeMap.get(tg.type)!;
@@ -668,7 +669,7 @@ export class RoleTreeDataProvider implements vscode.TreeDataProvider<AnyNode> {
         }
         affiliationNodes.sort((a,b)=>a.key.localeCompare(b.key,'zh-Hans',{numeric:true,sensitivity:'base'}));
 
-        // 构建特殊根
+        // Build special root
         let roots: AnyNode[] = affiliationNodes;
         if (!useCustomGroups) {
             const specialTypeNodes: SpecialTypeNode[] = [];
@@ -687,7 +688,7 @@ export class RoleTreeDataProvider implements vscode.TreeDataProvider<AnyNode> {
             if (specialRoot) { roots = [...affiliationNodes, specialRoot]; }
         }
 
-        // 稳定 uid 分配
+        // Stable uid allocation
         const idCounts = new Map<string, number>();
         const baseId = (node: AnyNode): string => {
             switch(node.kind) {
@@ -804,12 +805,12 @@ export function registerRoleTreeView(context: vscode.ExtensionContext) {
             }
         } catch {/* ignore */}
     }));
-    // 订阅角色变化事件（静态导入）
+    // Subscribe to role change events (static import)
     context.subscriptions.push(onDidChangeRoles(()=> provider.refresh()));
-    // 订阅显示配置变化
+    // Subscribe to display configuration changes
     context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(e=>{
         if (e.affectsConfiguration('AndreaNovelHelper.docRoles') || e.affectsConfiguration('AndreaNovelHelper.allRoles')) { provider.refresh(); }
     }));
-    // 轻量刷新以应用初始展开状态
+    // Light refresh to apply initial expanded state
     setTimeout(()=>{ provider.refresh(); }, 300);
 }

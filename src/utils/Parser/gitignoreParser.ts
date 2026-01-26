@@ -3,7 +3,7 @@ import * as path from 'path';
 import ignore, { Ignore } from 'ignore';
 
 /**
- * GitIgnore 解析器，用于检查文件/目录是否应该被忽略
+ * GitIgnore parser, used to check if files or directories should be ignored
  */
 export class GitIgnoreParser {
     protected workspaceRoot: string;
@@ -16,7 +16,7 @@ export class GitIgnoreParser {
     }
 
     /**
-     * 加载 .gitignore 文件
+     * Load .gitignore file
      */
     private loadGitIgnore() {
         const gitignorePath = path.join(this.workspaceRoot, '.gitignore');
@@ -24,14 +24,14 @@ export class GitIgnoreParser {
     }
 
     /**
-     * 通用的忽略文件加载方法
+     * Common ignore file loading method
      */
     protected loadIgnoreFile(filePath: string) {
         try {
             if (fs.existsSync(filePath)) {
                 const content = fs.readFileSync(filePath, 'utf8');
-                // 对于 .gitignore：直接交给 ignore 库处理完整内容（不支持行内注释，符合 Git 标准）
-                // 对于 .wcignore：先解析每一行以支持行内注释，然后传递清理后的内容
+                // For .gitignore: let the "ignore" library handle the full content (does not support inline comments, following Git standards)
+                // For .wcignore: parse each line first to support inline comments, then pass cleaned content
                 if (filePath.endsWith('.wcignore')) {
                     const lines = content.split(/\r?\n/);
                     const cleanedLines: string[] = [];
@@ -40,13 +40,13 @@ export class GitIgnoreParser {
                         if (parsed !== null) {
                             cleanedLines.push(parsed);
                         } else if (line.trim() === '' || line.trim().startsWith('#')) {
-                            // 保留空行和整行注释
+                            // Keep empty lines and full-line comments
                             cleanedLines.push(line);
                         }
                     }
                     this.ig.add(cleanedLines.join('\n'));
                 } else {
-                    // .gitignore 和其他文件：直接使用原始内容
+                    // .gitignore and other files: use original content directly
                     this.ig.add(content);
                 }
             }
@@ -56,54 +56,54 @@ export class GitIgnoreParser {
     }
 
     /**
-     * 解析一行忽略规则（仅用于 .wcignore，支持行内注释、转义和引号）：
-     * - 支持以 # 开头的整行注释（允许前导空白）
-     * - 支持行内注释：遇到未转义的 # 视为注释起始，后续内容忽略
-     * - 支持双引号和单引号路径
-     * - 允许使用 \\# 表示字面量 #，以及 \\ 空格表示字面量空格
-     * - 返回去除注释并去除首尾空白后的模式；空行返回 null
+     * Parse a single ignore rule line (used specifically for .wcignore; supports inline comments, escaping, and quotes):
+     * - Supports full-line comments starting with # (allows leading whitespace)
+     * - Supports inline comments: treats unescaped # as the start of a comment and ignores subsequent content
+     * - Supports double-quoted and single-quoted paths
+     * - Allows using \# to represent a literal # and \ space to represent a literal space
+     * - Returns the pattern after removing comments and trimming; returns null for empty lines
      */
     private parseLineToPattern(rawLine: string): string | null {
         if (rawLine === null || rawLine === undefined) { return null; }
-        // 去除结尾的 \r
+        // Remove trailing \r
         let line = rawLine.replace(/\r$/, '');
-        // 忽略前导空白后的整行注释
+        // Ignore full-line comments after leading whitespace
         if (line.replace(/^\s+/, '').startsWith('#')) { return null; }
 
         let out = '';
         let escaping = false;
         let inQuotes: '"' | "'" | null = null;
-        
+
         for (let i = 0; i < line.length; i++) {
             const ch = line[i];
-            
+
             if (escaping) {
                 out += ch;
                 escaping = false;
                 continue;
             }
-            
+
             if (ch === '\\') {
                 escaping = true;
                 continue;
             }
-            
-            // 处理引号
+
+            // Handle quotes
             if (!inQuotes && (ch === '"' || ch === "'")) {
                 inQuotes = ch;
-                continue; // 不包含引号本身
+                continue; // Quote character itself is not included
             }
-            
+
             if (inQuotes && ch === inQuotes) {
                 inQuotes = null;
-                continue; // 不包含引号本身
+                continue; // Quote character itself is not included
             }
-            
-            // 只有在非引号内才处理注释
+
+            // Handle comments only when not inside quotes
             if (!inQuotes && ch === '#') {
-                break; // 行内注释开始
+                break; // Inline comment starts
             }
-            
+
             out += ch;
         }
 
@@ -113,25 +113,25 @@ export class GitIgnoreParser {
     }
 
     /**
-     * 标准化 gitignore 模式
+     * Normalize gitignore pattern
      */
     private normalizePattern(pattern: string): string { return pattern; }
 
     /**
-     * 检查文件或目录是否应该被忽略
+     * Check if a file or directory should be ignored
      */
     public shouldIgnore(filePath: string): boolean {
         const relativePath = path.relative(this.workspaceRoot, filePath).split(path.sep).join('/');
-        
-        // 首先检查原始路径
+
+        // First check the original path
         let ignored = this.ig.ignores(relativePath);
-        
-        // 如果原始路径未被忽略，且路径不以 / 结尾，则尝试添加 / 再检查
-        // 这是因为目录规则（如 .vscode/）可能需要路径以 / 结尾才能匹配
+
+        // If original path is not ignored and doesn't end with /, try adding / and checking again.
+        // This is because directory rules (e.g., .vscode/) may require a trailing / to match.
         if (!ignored && !relativePath.endsWith('/')) {
             ignored = this.ig.ignores(relativePath + '/');
         }
-        
+
         if (ignored && process.env.ANH_WC_DEBUG === '1') {
             console.log('[Ignore][match]', relativePath);
         }
@@ -139,29 +139,29 @@ export class GitIgnoreParser {
     }
 
     /**
-     * 检查路径是否匹配 gitignore 模式
+     * Check if path matches a gitignore pattern
      */
     private matchPattern(_filePath: string, _pattern: string): boolean { return false; }
 
     /**
-     * 简单的通配符匹配实现
+     * Simple glob pattern matching implementation
      */
     private matchGlob(_text: string, _pattern: string): boolean { return false; }
 }
 
 /**
- * 字数统计忽略解析器，继承 GitIgnoreParser 但使用 .wcignore 文件
+ * Word count ignore parser, inherits from GitIgnoreParser but uses the .wcignore file
  */
 export class WordCountIgnoreParser extends GitIgnoreParser {
     constructor(workspaceRoot: string) {
     super(workspaceRoot);
-    // 仅使用 .wcignore：重置并加载
+    // Use only .wcignore: reset and load
     this.ig = ignore();
     this.loadWordCountIgnore();
     }
 
     /**
-     * 加载 .wcignore 文件
+     * Load .wcignore file
      */
     private loadWordCountIgnore() {
         const wcignorePath = path.join(this.workspaceRoot, '.wcignore');
@@ -170,7 +170,7 @@ export class WordCountIgnoreParser extends GitIgnoreParser {
 }
 
 /**
- * 组合忽略解析器，同时检查 .gitignore 和 .wcignore
+ * Combined ignore parser, checks both .gitignore and .wcignore
  */
 export class CombinedIgnoreParser {
     private gitIgnoreParser: GitIgnoreParser;
@@ -182,22 +182,22 @@ export class CombinedIgnoreParser {
     }
 
     /**
-     * 检查文件是否应该被忽略（git 或字数统计）
+     * Check if a file should be ignored (either git or word count)
      */
     public shouldIgnore(filePath: string): boolean {
-        return this.gitIgnoreParser.shouldIgnore(filePath) || 
+        return this.gitIgnoreParser.shouldIgnore(filePath) ||
                this.wcIgnoreParser.shouldIgnore(filePath);
     }
 
     /**
-     * 只检查 gitignore 规则
+     * Only check gitignore rules
      */
     public shouldIgnoreByGit(filePath: string): boolean {
         return this.gitIgnoreParser.shouldIgnore(filePath);
     }
 
     /**
-     * 只检查 wcignore 规则
+     * Only check wcignore rules
      */
     public shouldIgnoreByWordCount(filePath: string): boolean {
         return this.wcIgnoreParser.shouldIgnore(filePath);

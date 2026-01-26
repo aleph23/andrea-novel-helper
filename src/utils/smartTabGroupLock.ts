@@ -7,17 +7,17 @@ function normalizeViewType(vt?: string): string {
 
 
 /**
- * 智能标签组锁定管理器
- * 当分屏仅包含ANH扩展提供的各种窗体时，自动锁定该分屏
+ * Smart Tab Group Lock Manager
+ * Automatically locks a tab group if it contains only various panes provided by the ANH extension
  */
 export class SmartTabGroupLockManager {
     private _isEnabled: boolean = false;
     private _disposables: vscode.Disposable[] = [];
     private _context: vscode.ExtensionContext;
-    private _managedGroups: Set<number> = new Set(); // 跟踪由智能锁管理的组
-    
+    private _managedGroups: Set<number> = new Set(); // Track groups managed by smart lock
+
     /**
-     * 获取当前是否有智能锁正在运行（全局状态）
+     * Check if smart lock is currently active (global state)
      */
     public get hasActiveLocks(): boolean {
         return this._isEnabled && this._managedGroups.size > 0;
@@ -30,25 +30,25 @@ export class SmartTabGroupLockManager {
     }
 
     /**
-     * 清理资源
+     * Clean up resources
      */
     dispose(): void {
         this._disposables.forEach(d => d.dispose());
         this._disposables = [];
-        // 清理所有由智能锁管理的组的锁定状态
+        // Clear lock status for all groups managed by smart lock
         this.cleanupAllManagedLocks();
         this._managedGroups.clear();
     }
 
     /**
-     * 清理所有由智能锁管理的组的锁定状态
+     * Clear lock status for all groups managed by smart lock
      */
     private cleanupAllManagedLocks(): void {
-        // 在扩展卸载时，解锁所有由智能锁管理的组
+        // Unlock all groups managed by smart lock when the extension is unloaded
         for (const groupId of this._managedGroups) {
             const group = vscode.window.tabGroups.all[groupId];
             if (group) {
-                // 切换到该组并解锁
+                // Focus the group and unlock it
                 vscode.commands.executeCommand('workbench.action.focusGroup', groupId + 1)
                     .then(() => {
                         vscode.commands.executeCommand('workbench.action.unlockEditorGroup');
@@ -58,14 +58,14 @@ export class SmartTabGroupLockManager {
     }
 
     /**
-     * 激活智能锁定功能
+     * Activate smart lock functionality
      */
     public activate(): void {
         if (this._disposables.length > 0) {
             this.deactivate();
         }
 
-        // 监听配置变化
+        // Listen for configuration changes
         this._disposables.push(
             vscode.workspace.onDidChangeConfiguration(e => {
                 if (e.affectsConfiguration('AndreaNovelHelper.smartTabGroupLock.enabled')) {
@@ -78,14 +78,14 @@ export class SmartTabGroupLockManager {
         );
 
         if (this._isEnabled) {
-            // 初始检查
+            // Initial check
             this.ensureSmartLock();
 
-            // 监听标签组变化事件
+            // Listen for tab group change events
             this._disposables.push(
                 vscode.window.tabGroups.onDidChangeTabs(() => this.ensureSmartLock()),
                 vscode.window.tabGroups.onDidChangeTabGroups(() => {
-                    // 清理已不存在的组的跟踪记录
+                    // Clean up tracking for groups that no longer exist
                     this.cleanupManagedGroups();
                     this.ensureSmartLock();
                 }),
@@ -95,7 +95,7 @@ export class SmartTabGroupLockManager {
     }
 
     /**
-     * 停用智能锁定功能
+     * Deactivate smart lock functionality
      */
     public deactivate(): void {
         this._disposables.forEach(d => d.dispose());
@@ -103,72 +103,67 @@ export class SmartTabGroupLockManager {
     }
 
     /**
-     * 获取配置
+     * Get configuration value
      */
     private getConfiguration(): boolean {
         return vscode.workspace.getConfiguration('AndreaNovelHelper.smartTabGroupLock').get('enabled', false);
     }
 
     /**
-     * 判断标签是否为智能锁定的特殊窗体
+     * Determine if a tab is a special pane subject to smart locking
      */
     private isAnhSpecialTab(tab: vscode.Tab): boolean {
         const input = tab.input;
 
-        // 获取自定义配置的窗体类型
+        // Get custom configured view types
         const customViewTypes = this.getCustomViewTypes();
 
-        // WebView类型 (支持内置和自定义类型)
+        // Webview types (supports built-in and custom types)
         if (input instanceof vscode.TabInputWebview) {
-            // ---- Webview / CustomEditor：按 viewType（去前缀）匹配 ----
+            // ---- Webview / CustomEditor: match by viewType (prefix-removed) ----
             const rawVt = typeof input?.viewType === 'string' ? input.viewType : '';
             const viewType = normalizeViewType(rawVt);
 
-            // 检查是否启用内置类型
+            // Check if built-in types are enabled
             const enableBuiltinTypes = vscode.workspace.getConfiguration('AndreaNovelHelper.smartTabGroupLock').get('enableBuiltinTypes', true);
 
-            // ANH的WebView类型
+            // ANH Webview types
             const anhWebviewTypes = [
                 'andreaComments',
-                // 以下可能有问题
-
-
-
-
                 'andrea.webdavPanel',
-                'myPreview',  // 预览面板
-                'andrea.commentsPanel',  // 批注面板
+                'myPreview',  // Preview panel
+                'andrea.commentsPanel',  // Comments panel
                 'timeStatsDashboard',
-                '写作统计仪表板',
-                // Markdown相关插件
+                'Writing Statistics Dashboard',
+                // Markdown related plugins
                 'markdown.preview',
                 'markdown.preview.side',
                 'markdown-preview-enhanced.preview',
                 'markdown.preview.enhanced',  // shd101wyy.markdown-preview-enhanced
                 'markmap.preview',
                 'marp-vscode.preview',
-                // 其他常见预览插件
+                // Other common preview plugins
                 'vscode.markdown.preview.editor',
                 'vscode-markdown-preview-enhanced.preview'
             ];
 
-            // 检查是否在ANH类型或自定义类型中
+            // Check if it belongs to ANH types or custom types
             const isBuiltinType = enableBuiltinTypes && anhWebviewTypes.includes(viewType);
             const isCustomType = customViewTypes.webview.includes(viewType);
             return isBuiltinType || isCustomType;
         }
 
-        // 自定义编辑器 (支持配置排除特定编辑器)
+        // Custom Editors (supports exclusions)
         if (input instanceof vscode.TabInputCustom) {
             const viewType = (input as any).viewType;
             const config = vscode.workspace.getConfiguration('AndreaNovelHelper.smartTabGroupLock');
 
-            // 检查是否需要排除特定编辑器类型
+            // Check configuration for exclusions
             const excludeRoleEditor = config.get('excludeRoleEditor', true);
             const excludeDiffEditor = config.get('excludeDiffEditor', true);
             const excludeNotesDiff = config.get('excludeNotesDiff', true);
 
-            // 根据配置决定是否排除
+            // Exclude based on configuration
             if (viewType === 'andrea.roleEditor' && excludeRoleEditor) {
                 return false;
             }
@@ -179,39 +174,36 @@ export class SmartTabGroupLockManager {
                 return false;
             }
 
-            // 检查是否在自定义配置中
+            // Check if it exists in custom configuration
             return customViewTypes.custom.includes(viewType);
         }
 
-        // TreeView 和其他特殊视图
+        // TreeView and other special views
         if (input instanceof vscode.TabInputText) {
             const uri = input.uri;
 
-            // 检查是否启用内置类型
+            // Check if built-in types are enabled
             const enableBuiltinTypes = vscode.workspace.getConfiguration('AndreaNovelHelper.smartTabGroupLock').get('enableBuiltinTypes', true);
 
-            // ANH相关的特殊URI scheme
+            // ANH related special URI schemes
             const anhSchemes = [
                 'andrea-outline',
-                // 可以添加其他ANH相关的scheme
             ];
 
-            // 检查是否在ANH scheme或自定义scheme中
+            // Check if it belongs to ANH schemes or custom schemes
             const isBuiltinScheme = enableBuiltinTypes && anhSchemes.includes(uri.scheme);
             const isCustomScheme = customViewTypes.schemes.includes(uri.scheme);
             return isBuiltinScheme || isCustomScheme;
         }
 
-        // 笔记本类型
+        // Notebook types
         if (input instanceof vscode.TabInputNotebook) {
-            // 检查是否在自定义笔记本类型中
             const notebookType = (input as any).notebookType;
             return customViewTypes.notebook.includes(notebookType);
         }
 
-        // Diff视图 (明确排除，作为普通窗体)
+        // Diff view (explicitly excluded, treated as normal pane)
         if (input instanceof vscode.TabInputTextDiff) {
-            // Diff视图被视为普通窗体，不参与智能锁定
             return false;
         }
 
@@ -219,7 +211,7 @@ export class SmartTabGroupLockManager {
     }
 
     /**
-     * 获取自定义配置的窗体类型
+     * Get custom configured view types
      */
     private getCustomViewTypes(): {
         webview: string[];
@@ -237,7 +229,7 @@ export class SmartTabGroupLockManager {
     }
 
     /**
-     * 确保智能锁定逻辑
+     * Enforce smart lock logic
      */
     private ensureSmartLock(): void {
         if (!this._isEnabled) {
@@ -253,38 +245,38 @@ export class SmartTabGroupLockManager {
         const onlyAnhSpecial = group.tabs.length > 0 && group.tabs.every(tab => this.isAnhSpecialTab(tab));
 
         if (onlyAnhSpecial) {
-            // 当只有ANH特殊标签时，锁定编辑器组并标记为由智能锁管理
+            // Lock the editor group and mark it as managed by smart lock if only special ANH tabs exist
             if (!this._managedGroups.has(groupId)) {
                 vscode.commands.executeCommand('workbench.action.lockEditorGroup');
                 this._managedGroups.add(groupId);
             }
         } else {
-            // 当有其他标签时，只解锁由智能锁管理的组
+            // Unlock only groups that are managed by smart lock when other tabs exist
             if (this._managedGroups.has(groupId)) {
                 vscode.commands.executeCommand('workbench.action.unlockEditorGroup');
                 this._managedGroups.delete(groupId);
             }
-            // 如果组不是由智能锁管理的，不进行任何操作，保持用户手动设置的锁定状态
+            // If the group is not managed by smart lock, perform no action (retain manual user locking)
         }
     }
 
     /**
-     * 获取标签组的唯一标识符
-     * 由于VS Code API没有直接的组ID，我们使用组的索引作为标识
+     * Get unique identifier for a tab group
+     * Since VS Code API lacks direct group IDs, we use the group index
      */
     private getGroupId(group: vscode.TabGroup): number {
         return vscode.window.tabGroups.all.indexOf(group);
     }
 
     /**
-     * 清理已不存在的组的跟踪记录
+     * Clean up tracking for groups that no longer exist
      */
     private cleanupManagedGroups(): void {
         const currentGroupIds = new Set(
             vscode.window.tabGroups.all.map((group, index) => index)
         );
-        
-        // 移除已不存在的组ID
+
+        // Remove IDs for groups that are no longer present
         for (const groupId of this._managedGroups) {
             if (!currentGroupIds.has(groupId)) {
                 this._managedGroups.delete(groupId);
@@ -293,39 +285,39 @@ export class SmartTabGroupLockManager {
     }
 
     /**
-     * 手动触发智能锁定检查
+     * Manually trigger smart lock check
      */
     public triggerSmartLock(): void {
         this.ensureSmartLock();
     }
 
     /**
-     * 切换智能锁定功能
+     * Toggle smart lock functionality
      */
     public async toggleSmartLock(): Promise<void> {
         const config = vscode.workspace.getConfiguration('AndreaNovelHelper.smartTabGroupLock');
         const currentValue = config.get('enabled', false);
         await config.update('enabled', !currentValue, vscode.ConfigurationTarget.Global);
 
-        // 立即更新内部状态
+        // Immediately update internal state
         this._isEnabled = !currentValue;
 
-        // 如果禁用了智能锁，清理所有由智能锁管理的锁定
+        // If smart lock is disabled, clear all managed locks
         if (!this._isEnabled) {
             this.cleanupAllManagedLocks();
             this._managedGroups.clear();
         } else {
-            // 如果启用了智能锁，立即检查当前状态
+            // If enabled, perform immediate status check
             this.ensureSmartLock();
         }
 
         vscode.window.showInformationMessage(
-            `智能标签组锁定已${!currentValue ? '启用' : '禁用'}`
+            `Smart tab group lock is now ${!currentValue ? 'enabled' : 'disabled'}`
         );
     }
 
     /**
-     * 获取当前启用状态
+     * Get current enabled state
      */
     public get isEnabled(): boolean {
         return this._isEnabled;

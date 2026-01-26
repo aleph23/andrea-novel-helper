@@ -2,20 +2,21 @@ import * as fs from 'fs';
 import * as path from 'path';
 
 /**
- * 轻量级忽略文件写作统计分片：
- * 只记录总时长与字符增量，用追加方式写入，超出阈值换新分片。
+ * Lightweight ignored file writing statistics shards:
+ * Records only total duration and character increment, written in append mode.
+ * Creates a new shard when a size threshold is exceeded.
  */
 export interface IgnoredWritingStatEntry {
-  id: string;            // 固定 "__IGNORED__"
-  totalMillis: number;   // 聚合全部忽略文件的写作时长
-  charsAdded: number;    // 聚合新增
-  charsDeleted: number;  // 聚合删除
+  id: string;            // Fixed as "__IGNORED__"
+  totalMillis: number;   // Aggregated writing duration for all ignored files
+  charsAdded: number;    // Aggregated additions
+  charsDeleted: number;  // Aggregated deletions
   lastActiveTime: number;
 }
 
 export class IgnoredWritingStatsManager {
   private shardDir: string;
-  private maxShardSize = 200 * 1024; // 200KB 阈值（可根据需要调整）
+  private maxShardSize = 200 * 1024; // 200KB threshold (adjustable)
   private currentShardPath: string | null = null;
   private pending: IgnoredWritingStatEntry | null = null;
   private flushTimer: NodeJS.Timeout | null = null;
@@ -31,7 +32,7 @@ export class IgnoredWritingStatsManager {
       const size = fs.statSync(this.currentShardPath).size;
       if (size < this.maxShardSize) { return this.currentShardPath; }
     }
-    // 创建新分片
+    // Create new shard
     const shardName = `ignored-${Date.now()}.log`;
     this.currentShardPath = path.join(this.shardDir, shardName);
     fs.writeFileSync(this.currentShardPath, '');
@@ -72,7 +73,7 @@ export class IgnoredWritingStatsManager {
   }
 }
 
-// 全局单例缓存（按 workspaceRoot）
+// Global singleton cache (by workspaceRoot)
 const managers = new Map<string, IgnoredWritingStatsManager>();
 export function getIgnoredWritingStatsManager(workspaceRoot: string | undefined): IgnoredWritingStatsManager | undefined {
   if (!workspaceRoot) { return undefined; }

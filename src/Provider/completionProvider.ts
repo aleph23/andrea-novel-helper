@@ -3,122 +3,122 @@
 import * as vscode from 'vscode';
 import { Role } from '../extension';
 import { getPrefix, typeColorMap } from '../utils/utils';
-// 直接使用 activate.ts 中导出的全局 roles（通过就地清空+push 异步增量保持引用最新）
+// Use global roles exported from activate.ts (reference kept up-to-date via in-place clearing + pushing)
 import { roles } from '../activate';
 import { FIELD_ALIASES, getExtensionFields } from '../utils/Parser/markdownParser';
 import { containsPrefix, getSegmenterType } from '../utils/segmenter';
 
 const DEFAULT_SYMBOL_PREFIXES = ['@'];
 type TriggerMode = 'loose' | 'startsWith' | 'symbolLoose' | 'symbolStartsWith';
-type TriggerModeRaw = TriggerMode | 'symbolPrefix'; // symbolPrefix 兼容旧值，内部等同于 symbolLoose
+type TriggerModeRaw = TriggerMode | 'symbolPrefix'; // symbolPrefix for backward compatibility, internally equivalent to symbolLoose
 
 /**
- * 检查内容是否包含 Markdown 格式
+ * Check if content contains Markdown formatting
  */
 function containsMarkdownFormatting(content: string): boolean {
     if (!content) return false;
-    
-    // 检查内容是否已经包含 Markdown 格式或列表符号
+
+    // Check if content already contains Markdown formatting or list symbols
     const hasMarkdownFormatting = /(\*\*|__|\*|_|`|#{1,6}\s|^\s*[-*+]\s|^\s*\d+\.\s|^>\s)/m.test(content);
     const hasUnicodeList = /^[\s]*[•◦▪▫‣⁃∙▸▹▻►⋆★☆♦♧♠♣♡♢]\s/m.test(content);
     const hasChineseList = /^[\s]*([一二三四五六七八九十]+[、．]|\d+[、．]|[（(]\d+[）)]|[（(][一二三四五六七八九十]+[）)])\s/m.test(content);
-    
+
     return hasMarkdownFormatting || hasUnicodeList || hasChineseList;
 }
 
 /**
- * 格式化内容以在 Markdown 中正确显示
+ * Format content for correct display in Markdown
  */
 function formatContentForDisplay(content: string): string {
     if (!content) return '';
-    
-    // 检查内容是否已经包含 Markdown 格式或列表符号
+
+    // Check if content already contains Markdown formatting or list symbols
     const hasMarkdownFormatting = /(\*\*|__|\*|_|`|#{1,6}\s|^\s*[-*+]\s|^\s*\d+\.\s|^>\s)/m.test(content);
     const hasUnicodeList = /^[\s]*[•◦▪▫‣⁃∙▸▹▻►⋆★☆♦♧♠♣♡♢]\s/m.test(content);
     const hasChineseList = /^[\s]*([一二三四五六七八九十]+[、．]|\d+[、．]|[（(]\d+[）)]|[（(][一二三四五六七八九十]+[）)])\s/m.test(content);
-    
+
     if (hasMarkdownFormatting || hasUnicodeList || hasChineseList) {
-        // 内容已经包含格式，需要转换为 Markdown 兼容格式
+        // Content already contains formatting, convert to Markdown-compatible format
         return convertToMarkdownList(content);
     } else {
-        // 纯文本内容，智能处理换行
+        // Plain text content, handle line breaks intelligently
         return handlePlainTextContent(content);
     }
 }
 
 /**
- * 处理纯文本内容的换行
+ * Handle line breaks for plain text content
  */
 function handlePlainTextContent(content: string): string {
     const lines = content.split('\n');
-    
-    // 如果只有一行或两行，直接用硬换行
+
+    // Use hard line breaks if there are only one or two lines
     if (lines.length <= 2) {
         return content.replace(/\n/g, '  \n');
     }
-    
-    // 对于多行内容，检查是否是段落格式
+
+    // For multiline content, check if it's in paragraph format
     const processedLines = lines.map((line, index) => {
         const trimmedLine = line.trim();
-        
-        // 空行保持空行
+
+        // Preserve empty lines
         if (trimmedLine === '') {
             return '';
         }
-        
-        // 检查当前行是否可能是段落的开始（较长的行）
+
+        // Check if current line might be the start of a paragraph (longer lines)
         const isLongLine = trimmedLine.length > 20;
         const nextLine = index < lines.length - 1 ? lines[index + 1].trim() : '';
         const prevLine = index > 0 ? lines[index - 1].trim() : '';
-        
-        // 如果当前行很长，且下一行也很长（可能是连续的段落），则不添加硬换行
+
+        // If current line is long and next line is also long (likely a continuous paragraph), do not add a hard line break
         if (isLongLine && nextLine.length > 20 && nextLine !== '') {
             return line;
         }
-        
-        // 如果当前行较短，或者是最后一行，或者下一行是空行，则添加硬换行
+
+        // Add hard line break if line is short, is the last line, or the next line is empty
         if (!isLongLine || index === lines.length - 1 || nextLine === '') {
             return line + '  ';
         }
-        
+
         return line;
     });
-    
+
     return processedLines.join('\n');
 }
 
 /**
- * 将各种列表格式转换为 Markdown 兼容格式
+ * Convert various list formats to Markdown-compatible format
  */
 function convertToMarkdownList(content: string): string {
     let result = content
-        // 将 Unicode 列表符号转换为 Markdown 格式
+        // Convert Unicode list symbols to Markdown format
         .replace(/^([\s]*)[•◦▪▫‣⁃∙▸▹▻►⋆★☆♦♧♠♣♡♢]\s*/gm, '$1- ')
-        // 将中文编号转换为 Markdown 格式
+        // Convert Chinese numbering to Markdown format
         .replace(/^([\s]*)([一二三四五六七八九十]+[、．]|\d+[、．])\s*/gm, '$1- ')
         .replace(/^([\s]*)[（(](\d+|[一二三四五六七八九十]+)[）)]\s*/gm, '$1- ');
-    
-    // 智能处理换行：只在非列表行之间添加硬换行
+
+    // Intelligent line break handling: only add hard line breaks between non-list lines
     const lines = result.split('\n');
     const processedLines = lines.map((line, index) => {
         const isCurrentLineList = /^[\s]*[-*+]\s/.test(line);
         const isNextLineList = index < lines.length - 1 && /^[\s]*[-*+]\s/.test(lines[index + 1]);
         const isPreviousLineList = index > 0 && /^[\s]*[-*+]\s/.test(lines[index - 1]);
-        
-        // 如果当前行是列表项，或者下一行是列表项，或者这是个空行在列表之间，则不添加硬换行
+
+        // Do not add hard line break if current/next line is a list item or it's an empty line between list items
         if (isCurrentLineList || isNextLineList || (line.trim() === '' && (isPreviousLineList || isNextLineList))) {
             return line;
         }
-        
-        // 其他情况添加硬换行标记
+
+        // Add hard line break marker in other cases
         return line + '  ';
     });
-    
+
     return processedLines.join('\n');
 }
 
 /**
- * 在 startsWith 模式下的匹配：优先整串开头匹配，其次允许分词/符号拆分后的子词开头匹配
+ * Matching in startsWith mode: prioritizes whole string start matches, then sub-word start matches after segmentation/symbol splitting
  */
 function matchesStartsWith(name: string, prefix: string): boolean {
     if (name.startsWith(prefix)) return true;
@@ -128,7 +128,7 @@ function matchesStartsWith(name: string, prefix: string): boolean {
 
 function buildSymbolMatch(uptoCursor: string, symbols: string[]): { matchedSymbol: string; prefix: string } | undefined {
     if (!symbols.length) return undefined;
-    // 构造形如 (@|#)(\S*)$ 的匹配，捕获最后一个符号及其后紧跟的非空白串
+    // Construct regex like (@|#)(\S*)$ to capture the last symbol and following non-whitespace string
     const escaped = symbols
         .filter(s => s.length)
         .map(s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
@@ -137,12 +137,12 @@ function buildSymbolMatch(uptoCursor: string, symbols: string[]): { matchedSymbo
     const m = uptoCursor.match(re);
     if (!m) return undefined;
     const suffix = m[1] ?? '';
-    // m[0] 是符号+后缀，符号长度 = m[0].length - suffix.length
+    // m[0] is symbol+suffix, symbol length = m[0].length - suffix.length
     const matchedSymbol = m[0].slice(0, m[0].length - suffix.length);
     return { matchedSymbol, prefix: suffix };
 }
 
-// 导出一个纯净的 CompletionItemProvider，调用方传入 roles 引用
+// Export a clean CompletionItemProvider
 export function createRoleCompletionProvider(): vscode.CompletionItemProvider {
     return {
         provideCompletionItems(document, position) {
@@ -159,7 +159,7 @@ export function createRoleCompletionProvider(): vscode.CompletionItemProvider {
                 const debug = cfg.get<boolean>('debug.completionLog', false);
                 const defaultColor = cfg.get<string>('defaultColor')!;
 
-                // 解析符号与实际前缀
+                // Parse symbol and actual prefix
                 let matchedSymbol: string | undefined;
                 let prefix = '';
                 if (isSymbolMode) {
@@ -189,19 +189,19 @@ export function createRoleCompletionProvider(): vscode.CompletionItemProvider {
                     } catch {}
                 }
 
-                // 1. 先筛角色，过滤掉类型为 "敏感词" 的（多重保障：后面还会再二次剔除）
+                // 1. Filter roles, skipping those with type "Sensitive Word" (multiple safeguards: will re-check later)
                 const skippedSensitive: string[] = [];
-                // 预构建敏感词名称+别名集合（用于额外保险过滤）
+                // Pre-build set of sensitive names and aliases (for additional safeguard filtering)
                 const sensitiveNameSet = new Set<string>();
-                for (const r of roles) if (r.type === '敏感词') {
+                for (const r of roles) if (r.type === 'Sensitive Word') {
                     sensitiveNameSet.add(r.name);
                     for (const al of r.aliases || []) sensitiveNameSet.add(al);
                 }
                 const segmenterType = getSegmenterType();
                 const matchedRoles = roles.filter(role => {
-                    if (role.type === '敏感词') { skippedSensitive.push(role.name); return false; }
+                    if (role.type === 'Sensitive Word') { skippedSensitive.push(role.name); return false; }
                     const names = [role.name, ...(role.aliases || [])];
-                    // 若全部名称都在敏感集合（理论上不该出现，因为已被上面剔除），仍返回 false
+                    // If all names are in the sensitive set (theoretically shouldn't happen as they were filtered above), return false
                     if (names.every(n => sensitiveNameSet.has(n))) return false;
                     return names.some(n => {
                         if (useStartsWith) return prefix ? matchesStartsWith(n, prefix) : true;
@@ -213,12 +213,12 @@ export function createRoleCompletionProvider(): vscode.CompletionItemProvider {
                     return;
                 }
 
-                // 2. 生成所有名称的 CompletionItem
+                // 2. Generate CompletionItems for all names
                 const items: vscode.CompletionItem[] = [];
                 let roleIdx = 0;
                 for (const role of matchedRoles) {
                     const allNames = [role.name, ...(role.aliases || [])];
-                    // 内部排序：开头匹配→包含匹配
+                    // Internal sorting: startsWith matches -> includes matches
                     allNames.sort((a, b) => {
                         const ak = a.startsWith(prefix) ? 0 : a.includes(prefix) ? 1 : 2;
                         const bk = b.startsWith(prefix) ? 0 : b.includes(prefix) ? 1 : 2;
@@ -233,78 +233,78 @@ export function createRoleCompletionProvider(): vscode.CompletionItemProvider {
                         const removeLen = prefix.length + (matchedSymbol ? matchedSymbol.length : 0);
                         const startCol = Math.max(0, position.character - removeLen);
                         item.range = new vscode.Range(position.line, startCol, position.line, position.character);
-                        // filterText 需要包含触发符号，避免 VSCode 用 @ 做前缀时过滤掉
+                        // filterText needs to include the trigger symbol to prevent VSCode filtering it out when using @
                         const typedInput = (matchedSymbol ?? '') + prefix;
                         item.filterText = typedInput + nameItem;
 
-                        // detail - 只显示简要信息，避免过长
+                        // detail - show brief info only to avoid clutter
                         const details: string[] = [];
                         if (role.description) {
-                            // 对于 detail，只显示描述的第一行
+                            // Show only the first line of the description in details
                             const firstLine = role.description.split('\n')[0].trim();
                             if (firstLine) {
                                 details.push(firstLine.substring(0, 50) + (firstLine.length > 50 ? '...' : ''));
                             }
                         }
-                        details.push(`类型: ${role.type}`);
-                        if (role.affiliation) details.push(`从属: ${role.affiliation}`);
+                        details.push(`Type: ${role.type}`);
+                        if (role.affiliation) details.push(`Affiliation: ${role.affiliation}`);
                         item.detail = details.join(' | ');
 
-                        // documentation - 显示完整信息
+                        // documentation - show full information
                         const md = new vscode.MarkdownString();
-                        
-                        // 颜色显示与 Hover 保持一致：使用内联 SVG 小方块，确保在不同主题下可见
+
+                        // Color display consistent with Hover: use inline SVG squares for visibility across themes
                         const color = role.color || typeColorMap[role.type] || defaultColor;
                         try {
                             const svg = `<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\"><rect width=\"16\" height=\"16\" fill=\"${color}\"/></svg>`;
                             const b64 = Buffer.from(svg).toString('base64');
                             const uri = `data:image/svg+xml;base64,${b64}`;
-                            md.appendMarkdown(`**颜色**: ![](${uri}) \`${color}\``);
+                            md.appendMarkdown(`**Color**: ![](${uri}) \`${color}\``);
                         } catch {
-                            md.appendMarkdown(`**颜色**: \`${color}\``);
+                            md.appendMarkdown(`**Color**: \`${color}\``);
                         }
-                        md.appendMarkdown(`\n\n**类型**: ${role.type}`);
-                        if (role.affiliation) md.appendMarkdown(`\n\n**从属**: ${role.affiliation}`);
-                        
-                        // 显示描述
+                        md.appendMarkdown(`\n\n**Type**: ${role.type}`);
+                        if (role.affiliation) md.appendMarkdown(`\n\n**Affiliation**: ${role.affiliation}`);
+
+                        // Show description
                         if (role.description) {
                             const formattedDescription = formatContentForDisplay(role.description);
-                            // 检查是否包含 Markdown 格式，如果是则换行显示
+                            // Check for Markdown formatting; if present, show on a new line
                             if (containsMarkdownFormatting(role.description)) {
-                                md.appendMarkdown(`\n\n**描述**:\n\n${formattedDescription}`);
+                                md.appendMarkdown(`\n\n**Description**:\n\n${formattedDescription}`);
                             } else {
-                                md.appendMarkdown(`\n\n**描述**: ${formattedDescription}`);
+                                md.appendMarkdown(`\n\n**Description**: ${formattedDescription}`);
                             }
                         }
-                        
-                        // 显示路径信息
+
+                        // Show path information
                         if (role.packagePath || role.sourcePath) {
                             if (role.packagePath) {
-                                md.appendMarkdown(`\n\n**包路径**: ${role.packagePath}`);
+                                md.appendMarkdown(`\n\n**Package Path**: ${role.packagePath}`);
                             }
                             if (role.sourcePath) {
                                 const fileName = role.sourcePath.split(/[/\\]/).pop() || role.sourcePath;
-                                md.appendMarkdown(`\n\n**源文件**: ${fileName}`);
+                                md.appendMarkdown(`\n\n**Source File**: ${fileName}`);
                             }
                         }
-                        
-                        // 显示扩展字段
+
+                        // Show extension fields
                         const extensionFields = getExtensionFields(role);
                         for (const [fieldName, value] of extensionFields) {
                             const displayName = FIELD_ALIASES[fieldName] || fieldName;
                             const formattedValue = formatContentForDisplay(String(value));
-                            // 检查是否包含 Markdown 格式，如果是则换行显示
+                            // Check for Markdown formatting; if present, show on a new line
                             if (containsMarkdownFormatting(String(value))) {
                                 md.appendMarkdown(`\n\n**${displayName}**:\n\n${formattedValue}`);
                             } else {
                                 md.appendMarkdown(`\n\n**${displayName}**: ${formattedValue}`);
                             }
                         }
-                        
+
                         md.isTrusted = true;
                         item.documentation = md;
 
-                        // sortText 保证整体有序
+                        // sortText ensures overall ordering
                         const nameKind = nameItem.startsWith(prefix) ? 0 : 1;
                         item.sortText =
                             `${roleIdx.toString().padStart(3, '0')}_` +
@@ -317,17 +317,17 @@ export function createRoleCompletionProvider(): vscode.CompletionItemProvider {
                     roleIdx++;
                 }
 
-                // 3. 终极保险：再次剔除敏感词（若异步期间类型刚写入导致 race）
-                // 4. 为敏感词 fixes 添加替换建议（兼容旧字段 fixs）
+                // 3. Ultimate safeguard: re-filter sensitive words (in case of a race condition during async type updates)
+                // 4. Add replacement suggestions for sensitive word fixes (compatible with legacy 'fixs' field)
                 for (const r of roles) {
                     const fixesArr: string[] | undefined = (r as any).fixes || (r as any).fixs;
-                    if (r.type !== '敏感词' || !Array.isArray(fixesArr)) continue;
+                    if (r.type !== 'Sensitive Word' || !Array.isArray(fixesArr)) continue;
                     for (const fix of fixesArr) {
                         if (!fix || typeof fix !== 'string') continue;
                         const fixMatched = prefix ? (useStartsWith ? fix.startsWith(prefix) : fix.includes(prefix)) : true;
-                        if (!fixMatched) continue; // 触发逻辑与普通一致
+                        if (!fixMatched) continue; // Same trigger logic as regular items
                         if (fix.length < min) continue;
-                        // 避免与已有 item 重复
+                        // Avoid duplicates with existing items
                         if (items.some(it => typeof it.label === 'string' ? it.label === fix : it.label.label === fix)) continue;
                         const item = new vscode.CompletionItem(fix, vscode.CompletionItemKind.Snippet);
                         item.insertText = fix;
@@ -336,25 +336,25 @@ export function createRoleCompletionProvider(): vscode.CompletionItemProvider {
                         item.range = new vscode.Range(position.line, startCol, position.line, position.character);
                         const typedInput = (matchedSymbol ?? '') + prefix;
                         item.filterText = typedInput + fix;
-                        item.detail = `修复: 来自敏感词「${r.name}」`;
+                        item.detail = `Fix: From Sensitive Word "${r.name}"`;
                         const md = new vscode.MarkdownString();
-                        md.appendMarkdown(`将敏感词 \`${r.name}\` 替换为: **${fix}**`);
-                        if (r.description) md.appendMarkdown(`\n\n原描述: ${r.description.split('\n')[0]}`);
+                        md.appendMarkdown(`Replace sensitive word \`${r.name}\` with: **${fix}**`);
+                        if (r.description) md.appendMarkdown(`\n\nOriginal description: ${r.description.split('\n')[0]}`);
                         if (r.sourcePath) {
                             const fn = r.sourcePath.split(/[/\\]/).pop() || r.sourcePath;
-                            md.appendMarkdown(`\n\n来源: ${fn}`);
+                            md.appendMarkdown(`\n\nSource: ${fn}`);
                         }
                         md.isTrusted = true;
                         item.documentation = md;
-                        // sortText 放在普通角色之后（使用高序号 999）
+                        // Sort after regular roles using high index 999
                         item.sortText = `999_fix_${fix}`;
                         items.push(item);
                     }
                 }
 
                 const finalItems = items.filter(it => {
-                    if (/类型: .*敏感词/.test(it.detail || '')) return false; // detail 保险
-                    // 直接名称或插入文本命中敏感词集合也剔除（覆盖别名）
+                    if (/Type: .*Sensitive Word/.test(it.detail || '')) return false; // Detail safeguard
+                    // Also filter out if the label or insertText hits the sensitive set (covers aliases)
                     const labelStr = typeof it.label === 'string' ? it.label : it.label.label;
                     if (labelStr && sensitiveNameSet.has(labelStr)) return false;
                     if (typeof it.insertText === 'string' && sensitiveNameSet.has(it.insertText)) return false;

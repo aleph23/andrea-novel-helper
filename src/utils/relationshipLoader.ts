@@ -1,6 +1,6 @@
 /**
- * 关系表加载器
- * 用于加载和管理角色关系数据
+ * Relationship Table Loader
+ * Used for loading and managing role relationship data
  */
 
 import { globalRelationshipManager } from './globalRelationshipManager';
@@ -11,130 +11,130 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 
 /**
- * 检查文件是否为关系表文件
- * @param fileName 文件名
- * @returns 是否为关系表文件
+ * Check if the file is a relationship table file
+ * @param fileName Filename
+ * @returns Whether it is a relationship table file
  */
 function isRelationshipFile(fileName: string): boolean {
     const lowerName = fileName.toLowerCase();
-    
-    // rjson5 文件一定是关系文件
+
+    // .rjson5 files are always relationship files
     if (lowerName.endsWith('.rjson5')) {
         return true;
     }
-    
-    // ojson5 文件一定是角色文件，不是关系文件
+
+    // .ojson5 files are always role files, not relationship files
     if (lowerName.endsWith('.ojson5')) {
         return false;
     }
-    
-    // 支持的关系表文件扩展名
+
+    // Supported relationship table file extensions
     const validExtensions = ['.json5'];
     const hasValidExtension = validExtensions.some(ext => lowerName.endsWith(ext));
-    
+
     if (!hasValidExtension) {
         return false;
     }
-    
-    // 检查文件名是否包含关系相关关键词
+
+    // Relationship keywords (English)
     const relationshipKeywords = [
         'relationship', 'relation', 'connections', 'links'
     ];
-    
-    // 中文关键词
+
+    // Relationship keywords (Chinese)
     const zhKeywords = [
         '关系', '关联', '连接', '联系'
     ];
-    
-    // 命中任一关键词即可
+
+    // Match any English keyword
     if (relationshipKeywords.some(k => lowerName.includes(k))) {
         return true;
     }
-    
-    // 中文匹配
+
+    // Match any Chinese keyword
     if (zhKeywords.some(k => fileName.includes(k))) {
         return true;
     }
-    
+
     return false;
 }
 
 /**
- * 加载单个关系表文件
- * @param filePath 文件绝对路径
- * @param packagePath 包路径（相对于 novel-helper）
- * @param fileName 文件名
+ * Load a single relationship table file
+ * @param filePath Absolute path of the file
+ * @param packagePath Package path (relative to novel-helper)
+ * @param fileName Filename
  */
 async function loadRelationshipFile(filePath: string, packagePath: string, fileName: string): Promise<void> {
-    console.log(`loadRelationshipFile: 加载关系文件 ${filePath}`);
-    
+    console.log(`loadRelationshipFile: Loading relationship file ${filePath}`);
+
     try {
         if (!fs.existsSync(filePath)) {
-            console.warn(`loadRelationshipFile: 文件不存在 ${filePath}`);
+            console.warn(`loadRelationshipFile: File does not exist ${filePath}`);
             return;
         }
-        
+
         const parser = new NodeRoleParser();
         const relationships = await parser.parseFromFile(filePath);
-        
+
         if (relationships.length > 0) {
-            console.log(`loadRelationshipFile: 从 ${filePath} 解析出 ${relationships.length} 个关系`);
-            
-            // 构建角色UUID到名称的映射
+            console.log(`loadRelationshipFile: Parsed ${relationships.length} relationships from ${filePath}`);
+
+            // Build mapping from role UUID to name
             const roleUuidToNameMap: Record<string, string> = {};
             for (const role of roles) {
                 if (role.uuid) {
                     roleUuidToNameMap[role.uuid] = role.name;
                 }
             }
-            
-            // 设置角色映射到全局管理器
+
+            // Set role mapping in global manager
             globalRelationshipManager.setRoleMappings(roleUuidToNameMap);
-            
-            // 添加关系到全局管理器（parser.parseFromFile 已经自动添加了）
-            console.log(`loadRelationshipFile: 关系已添加到全局管理器`);
+
+            // Relationships have been automatically added to global manager by parser.parseFromFile
+            console.log(`loadRelationshipFile: Relationships added to global manager`);
         } else {
-            console.log(`loadRelationshipFile: ${filePath} 中未找到有效关系`);
+            console.log(`loadRelationshipFile: No valid relationships found in ${filePath}`);
         }
-        
+
     } catch (error) {
-        console.error(`loadRelationshipFile: 加载关系文件失败 ${filePath}: ${error}`);
-        vscode.window.showErrorMessage(`加载关系文件失败: ${fileName} - ${error}`);
+        console.error(`loadRelationshipFile: Failed to load relationship file ${filePath}: ${error}`);
+        vscode.window.showErrorMessage(`Failed to load relationship file: ${fileName} - ${error}`);
     }
 }
 
 /**
- * 扫描目录中的关系表文件
- * @param currentDir 当前扫描的目录绝对路径
- * @param relativePath 相对于 novel-helper 的路径
+ * Scan directory for relationship table files
+ * @param currentDir Absolute path of the currently scanned directory
+ * @param relativePath Path relative to novel-helper
  */
 async function scanRelationshipFiles(currentDir: string, relativePath: string): Promise<void> {
     try {
         if (!fs.existsSync(currentDir)) {
             return;
         }
-        
+
         const entries = fs.readdirSync(currentDir, { withFileTypes: true });
-        
+
         for (const entry of entries) {
             const fullPath = path.join(currentDir, entry.name);
             const newRelativePath = path.join(relativePath, entry.name);
-            
+
             if (entry.isDirectory()) {
-                // 递归扫描子目录
+                // Recursively scan subdirectories
                 await scanRelationshipFiles(fullPath, newRelativePath);
             } else if (entry.isFile() && isRelationshipFile(entry.name)) {
-                // 加载关系表文件
+                // Load relationship table file
                 await loadRelationshipFile(fullPath, relativePath, entry.name);
             }
         }
     } catch (error) {
-        console.error(`scanRelationshipFiles: 扫描目录失败 ${currentDir}: ${error}`);
+        console.error(`scanRelationshipFiles: Failed to scan directory ${currentDir}: ${error}`);
     }
 }
 
 /**
- * 构建角色UUID到名称的映射
+ * Build mapping from role UUID to name
  */
 function buildRoleUuidMapping(): void {
     const roleUuidToNameMap: Record<string, string> = {};
@@ -147,122 +147,122 @@ function buildRoleUuidMapping(): void {
 }
 
 /**
- * 加载所有关系表
- * @param novelHelperRoot novel-helper 根目录路径
+ * Load all relationship tables
+ * @param novelHelperRoot Root path of novel-helper
  */
 export async function loadRelationships(novelHelperRoot: string): Promise<void> {
-    console.log(`loadRelationships: 开始加载关系表，根目录: ${novelHelperRoot}`);
-    
-    // 清空现有关系数据
+    console.log(`loadRelationships: Starting relationship table load, root directory: ${novelHelperRoot}`);
+
+    // Clear existing relationship data
     globalRelationshipManager.clear();
-    
+
     if (!fs.existsSync(novelHelperRoot)) {
-        console.warn(`loadRelationships: novel-helper 目录不存在: ${novelHelperRoot}`);
+        console.warn(`loadRelationships: novel-helper directory does not exist: ${novelHelperRoot}`);
         return;
     }
-    
+
     const startTime = Date.now();
-    
+
     try {
-        // 构建角色UUID到名称的映射
+        // Build mapping from role UUID to name
         buildRoleUuidMapping();
-        
+
         await scanRelationshipFiles(novelHelperRoot, '');
-        
+
         const totalRelationships = globalRelationshipManager.getAllRelationships().length;
         const totalRoles = globalRelationshipManager.getAllRoles().size;
         const loadTime = Date.now() - startTime;
-        
-        console.log(`loadRelationships: 加载完成，共 ${totalRelationships} 个关系，涉及 ${totalRoles} 个角色，用时 ${loadTime}ms`);
-        
-        // 显示加载结果通知
+
+        console.log(`loadRelationships: Load complete. ${totalRelationships} relationships, involving ${totalRoles} roles, took ${loadTime}ms`);
+
+        // Show load result message in status bar
         if (totalRelationships > 0) {
             vscode.window.setStatusBarMessage(
-                `$(link) 关系表已加载: ${totalRelationships} 个关系`, 
+                `$(link) Relationship tables loaded: ${totalRelationships} relationships`,
                 3000
             );
         }
-        
+
     } catch (error) {
-        console.error(`loadRelationships: 加载关系表失败: ${error}`);
-        vscode.window.showErrorMessage(`加载关系表失败: ${error}`);
+        console.error(`loadRelationships: Failed to load relationship tables: ${error}`);
+        vscode.window.showErrorMessage(`Failed to load relationship tables: ${error}`);
     }
 }
 
 /**
- * 增量更新关系表
- * @param changedFiles 变更的文件路径列表
- * @param novelHelperRoot novel-helper 根目录路径
+ * Incrementally update relationship tables
+ * @param changedFiles List of changed file paths
+ * @param novelHelperRoot Root path of novel-helper
  */
 export async function updateRelationships(changedFiles: string[], novelHelperRoot: string): Promise<void> {
-    console.log(`updateRelationships: 增量更新 ${changedFiles.length} 个关系文件`);
-    
+    console.log(`updateRelationships: Incrementally updating ${changedFiles.length} relationship files`);
+
     const relationshipFiles = changedFiles.filter(file => {
         const fileName = path.basename(file);
         return isRelationshipFile(fileName);
     });
-    
+
     if (relationshipFiles.length === 0) {
-        console.log(`updateRelationships: 没有关系文件需要更新`);
+        console.log(`updateRelationships: No relationship files to update`);
         return;
     }
-    
-    // 重新构建角色UUID映射（因为角色可能有变化）
+
+    // Rebuild role UUID mapping (roles may have changed)
     buildRoleUuidMapping();
-    
-    // 清理变更文件对应的旧关系数据
+
+    // Clear old relationship data associated with the changed files
     for (const filePath of relationshipFiles) {
         clearRelationshipsFromFile(filePath);
     }
-    
+
     for (const filePath of relationshipFiles) {
         const fileName = path.basename(filePath);
         const relativePath = path.relative(novelHelperRoot, path.dirname(filePath));
-        
+
         try {
             await loadRelationshipFile(filePath, relativePath, fileName);
         } catch (error) {
-            console.error(`updateRelationships: 更新文件失败 ${filePath}: ${error}`);
+            console.error(`updateRelationships: Failed to update file ${filePath}: ${error}`);
         }
     }
-    
-    console.log(`updateRelationships: 增量更新完成`);
 
-    // 不在此处弹窗：通知交由调用方（例如 loadRoles 的增量分支）决定何时向用户展示。
+    console.log(`updateRelationships: Incremental update complete`);
+
+    // Notification is left to the caller to decide when to show to the user.
 }
 
 /**
- * 清理来自特定文件的关系数据
- * @param filePath 文件路径
+ * Clear relationship data from a specific file
+ * @param filePath File path
  */
 function clearRelationshipsFromFile(filePath: string): void {
-    console.log(`clearRelationshipsFromFile: 清理文件 ${filePath} 的关系数据`);
-    
-    // 获取所有关系
+    console.log(`clearRelationshipsFromFile: Clearing relationship data of file ${filePath}`);
+
+    // Get all relationships
     const allRelationships = globalRelationshipManager.getAllRelationships();
     const relationshipsToRemove: string[] = [];
-    
-    // 找出来自该文件的关系
+
+    // Find relationships belonging to this file
     for (const relationship of allRelationships) {
         if (relationship.metadata?.sourceFile === filePath) {
-            // 生成关系ID用于删除
+            // Generate relationship ID for deletion
             const relationshipId = generateRelationshipId(relationship);
             relationshipsToRemove.push(relationshipId);
         }
     }
-    
-    // 删除这些关系
+
+    // Remove these relationships
     for (const relationshipId of relationshipsToRemove) {
         globalRelationshipManager.removeRelationship(relationshipId);
     }
-    
-    console.log(`clearRelationshipsFromFile: 已清理 ${relationshipsToRemove.length} 个关系`);
+
+    console.log(`clearRelationshipsFromFile: Cleared ${relationshipsToRemove.length} relationships`);
 }
 
 /**
- * 生成关系ID（与globalRelationshipManager中的逻辑保持一致）
- * @param relationship 关系对象
- * @returns 唯一的关系ID
+ * Generate a unique relationship ID (consistent with logic in globalRelationshipManager)
+ * @param relationship Relationship object
+ * @returns Unique relationship ID
  */
 function generateRelationshipId(relationship: any): string {
     const key = `${relationship.sourceRole}-${relationship.targetRole}-${relationship.type}-${relationship.literalValue}`;

@@ -7,22 +7,22 @@ import { onDidUpdateDecorations } from '../../events/updateDecorations';
 import { Role } from '../../extension';
 
 
-const UNGROUPED = '(未分组)';
+const UNGROUPED = '(Ungrouped)';
 
 export interface RoleHierarchyTypeGroup { type: string; roles: Role[]; }
 export interface RoleHierarchyAffiliationGroup { affiliation: string; types: RoleHierarchyTypeGroup[]; }
 
-// 允许扫描的 scheme
+// Allowed schemes for scanning
 const ALLOWED_SCHEMES = new Set(['file', 'untitled', 'andrea-outline']);
 
-// 统一取扩展名（优先 fileName，退回 uri.path）
+// Unified extension retrieval (prioritize fileName, fall back to uri.path)
 function getDocExtension(doc: vscode.TextDocument): string {
     const s = (doc.fileName || doc.uri.path || '').toLowerCase();
     const m = s.match(/\.([a-z0-9_\-]+)$/);
     return m ? m[1] : '';
 }
 
-// 与 Hover 一致：仅在允许的 scheme 且语言/扩展受支持时参与构建
+// Consistent with Hover: only participate in construction if scheme is allowed and language/extension is supported
 function isDocSupportedForRoles(doc: vscode.TextDocument): boolean {
     if (!ALLOWED_SCHEMES.has(doc.uri.scheme)) {return false;}
 
@@ -46,11 +46,11 @@ class DocumentRolesModel {
     private lastDocUri: string | undefined;
     private lastVersion: number | undefined;
     private cachedHierarchy: RoleHierarchyAffiliationGroup[] = [];
-    private rebuildScheduled = false; // 保留兜底机制（极端情况下）
-    private pendingAsync = new Set<string>(); // 异步匹配中的文档
+    private rebuildScheduled = false; // Fallback mechanism (for extreme cases)
+    private pendingAsync = new Set<string>(); // Documents currently undergoing asynchronous matching
 
     private constructor() {
-        // 监听装饰刷新完成事件：表示最新的角色命中缓存已写入，可直接重建模型
+        // Listen for decoration refresh completion: indicates latest role hit cache is written and model can be rebuilt directly
         onDidUpdateDecorations(e => {
             const active = this.getEffectiveDocument();
             if (!active) { return; }
@@ -59,13 +59,13 @@ class DocumentRolesModel {
                 if (changed) { this._onDidChange.fire(); }
             }
         });
-        // 仍监听主动切换（避免尚未触发装饰的第一次进入）
+        // Still listen for active switch (avoiding first entry before decoration triggers)
         vscode.window.onDidChangeActiveTextEditor(() => this.scheduleRebuild());
-        
-        // 监听批注面板状态变化
+
+        // Listen for comment panel state changes
         onDidChangeActiveCommentPanel(() => this.scheduleRebuild());
-        
-        // 监听角色显示配置变化
+
+        // Listen for role display configuration changes
         vscode.workspace.onDidChangeConfiguration(e => {
             if (e.affectsConfiguration('AndreaNovelHelper.docRoles')) {
                 const changed = this.rebuild(true);
@@ -98,7 +98,7 @@ class DocumentRolesModel {
         return this.cachedHierarchy;
     }
 
-    /** 获取有效文档：优先批注面板绑定的文档，然后是预览面板，最后是活跃编辑器 */
+    /** Get effective document: prioritize document bound to comment panel, then preview panel, and finally active editor */
     private getEffectiveDocument(): vscode.TextDocument | undefined {
         return getEffectiveCommentDocumentSync() ?? getEffectiveDocumentSync() ?? vscode.window.activeTextEditor?.document;
     }
@@ -124,11 +124,11 @@ class DocumentRolesModel {
     }
 
     private buildFromDocument(doc: vscode.TextDocument): RoleHierarchyAffiliationGroup[] {
-        // 使用用户设置的 supportedFileTypes，而不是硬编码 markdown/plaintext
+        // Use user-defined supportedFileTypes instead of hardcoded markdown/plaintext
         const supported = getSupportedLanguages();
         if (!isDocSupportedForRoles(doc)) {return [];}
         if (!supported.includes(doc.languageId)) {
-            // 兜底：某些 JSON5 插件语言 id 可能不是 json5，但扩展名为 .json5，且用户已允许 json5
+            // Fallback: some JSON5 plugin language IDs might not be json5, but if extension is .json5 and user allowed json5
             const lower = doc.fileName.toLowerCase();
             if (!(lower.endsWith('.json5') && supported.includes('json5'))) {
                 return [];
@@ -147,7 +147,7 @@ class DocumentRolesModel {
         if (occ) {
             for (const r of occ.keys()) { seen.add(r); }
         }
-        // 同步阶段仅使用已知（缓存）结果构建层级（若无则为空）
+        // Synchronous phase: build hierarchy only using known (cached) results (empty if none)
         if (seen.size === 0) { return []; }
         return this.hierarchyFromSeen(seen);
     }
@@ -162,34 +162,34 @@ class DocumentRolesModel {
     const customGroups = cfg.get<any[]>('docRoles.customGroups', []);
 
         if (groupBy === 'none') {
-            // 不分组：所有角色平铺显示
+            // No grouping: display all roles flattened
             const roles = Array.from(seen);
-            roles.sort((a, b) => a.name.localeCompare(b.name, 'zh-Hans', { numeric: true, sensitivity: 'base' }));
+            roles.sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true, sensitivity: 'base' }));
             return [{
-                affiliation: '全部角色',
+                affiliation: 'All Roles',
                 types: [{ type: '', roles }]
             }];
         }
 
-        // 如果启用自定义分组
+        // If custom grouping is enabled
         if (useCustomGroups && customGroups.length > 0) {
             return this.buildCustomGroups(seen, customGroups, respectAffiliation, respectType);
         }
 
         const affMap = new Map<string, Map<string, Role[]>>();
-        
+
         for (const r of seen) {
             let firstKey: string = '';
             let secondKey: string = '';
-            
+
             if (groupBy === 'type') {
-                // 按类型分组
+                // Group by type
                 firstKey = r.type || 'unknown';
                 secondKey = respectAffiliation ? (r.affiliation?.trim() || UNGROUPED) : '';
             } else if (groupBy === 'affiliation') {
-                // 按归属分组（默认）
+                // Group by affiliation (default)
                 if (respectAffiliation) {
-                    // 遵循归属时，使用 primaryGroup 决定第一级分组
+                    // When respecting affiliation, use primaryGroup to determine the first level of grouping
                     if (primaryGroup === 'type') {
                         firstKey = r.type || 'unknown';
                         secondKey = respectType ? (r.affiliation?.trim() || UNGROUPED) : '';
@@ -198,22 +198,22 @@ class DocumentRolesModel {
                         secondKey = respectType ? (r.type || 'unknown') : '';
                     }
                 } else {
-                    // 不遵循归属时，根据 respectType 决定分组方式
+                    // When not respecting affiliation, group based on respectType
                     if (respectType) {
                         firstKey = r.type || 'unknown';
                         secondKey = ''; // 不进行二级分组
                     } else {
-                        // 既不遵循归属也不遵循类型，所有角色平铺
-                        firstKey = '所有角色';
+                        // Neither respecting affiliation nor type, flatten all roles
+                        firstKey = 'All Roles';
                         secondKey = '';
                     }
                 }
             } else {
-                // groupBy === 'none' 的情况已经在前面处理了，这里是兜底
+                // groupBy === 'none' case handled earlier, this is a fallback
                 firstKey = 'unknown';
                 secondKey = '';
             }
-            
+
             if (!affMap.has(firstKey)) { affMap.set(firstKey, new Map()); }
             const tm = affMap.get(firstKey)!;
             if (!tm.has(secondKey)) { tm.set(secondKey, []); }
@@ -224,22 +224,22 @@ class DocumentRolesModel {
         for (const [firstKey, tMap] of affMap) {
             const typeGroups: RoleHierarchyTypeGroup[] = [];
             for (const [secondKey, arr] of tMap) {
-                arr.sort((a, b) => a.name.localeCompare(b.name, 'zh-Hans', { numeric: true, sensitivity: 'base' }));
-                // 只有当 secondKey 不为空时才创建类型分组
-                // 如果为空，说明不需要二级分组，我们将在后面特殊处理
+                arr.sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true, sensitivity: 'base' }));
+                // Create type groups only if secondKey is not empty
+                // Empty means second-level grouping is not needed, handled specifically below
                 if (secondKey !== '') {
                     typeGroups.push({ type: secondKey, roles: arr.slice() });
                 } else {
-                    // 对于不需要二级分组的情况，我们创建一个特殊的类型组
-                    // 使用一个特殊标记来表示这是一个"扁平"分组
+                    // For cases without second-level grouping, create a special type group
+                    // Using a special marker to denote a "flat" grouping
                     typeGroups.push({ type: '__FLAT__', roles: arr.slice() });
                 }
             }
-            typeGroups.sort((a, b) => a.type.localeCompare(b.type, 'zh-Hans', { numeric: true, sensitivity: 'base' }));
+            typeGroups.sort((a, b) => a.type.localeCompare(b.type, 'en', { numeric: true, sensitivity: 'base' }));
             affGroups.push({ affiliation: firstKey, types: typeGroups });
         }
-        
-        affGroups.sort((a, b) => a.affiliation.localeCompare(b.affiliation, 'zh-Hans', { numeric: true, sensitivity: 'base' }));
+
+        affGroups.sort((a, b) => a.affiliation.localeCompare(b.affiliation, 'en', { numeric: true, sensitivity: 'base' }));
         return affGroups;
     }
 
@@ -252,51 +252,51 @@ class DocumentRolesModel {
         const grouped = new Map<string, Role[]>();
         const ungrouped: Role[] = [];
 
-        // 初始化自定义分组
+        // Initialize custom groups
         for (const group of customGroups) {
             if (group.name) {
                 grouped.set(group.name, []);
             }
         }
 
-        // 对每个角色进行分组匹配
+        // Group matching for each role
         for (const role of seen) {
             let matched = false;
-            
+
             for (const group of customGroups) {
                 if (!group.name || !group.patterns || !Array.isArray(group.patterns)) {
                     continue;
                 }
-                // 自定义分组的匹配应使用真实字段，不受忽略开关影响；
-                // 忽略开关只影响后续显示层级是否按类型/归属再分组。
+                // Custom group matching should use real fields, unaffected by ignore switches;
+                // ignore switches only affect whether subsequent display levels are re-grouped by type/affiliation.
                 const matchField = group.matchType === 'type'
                     ? (role.type || '')
                     : (role.affiliation || '');
-                
-                // 检查是否匹配任何模式
-                const isMatch = group.patterns.some((pattern: string) => 
+
+                // Check if matches any pattern
+                const isMatch = group.patterns.some((pattern: string) =>
                     matchField.includes(pattern)
                 );
-                
+
                 if (isMatch) {
                     grouped.get(group.name)!.push(role);
                     matched = true;
-                    break; // 只匹配第一个符合条件的分组
+                    break; // Only match the first eligible group
                 }
             }
-            
+
             if (!matched) {
                 ungrouped.push(role);
             }
         }
 
-        // 如果有未分组的角色，添加到"其他"分组
+        // If there are ungrouped roles, add to "Other" group
         if (ungrouped.length > 0) {
-            grouped.set('其他', ungrouped);
+            grouped.set('Other', ungrouped);
         }
 
-        // 若忽略归属，且存在按归属匹配的自定义分组，则在顶层扁平化：
-        // 合并所有自定义分组为一个“全部角色”，仅按类型（或扁平）作为二级显示。
+        // If ignoring affiliation and custom groups matching by affiliation exist, flatten at top level:
+        // Merge all custom groups into one "All Roles", showing only by type (or flat) as second level.
         const hasAffBased = customGroups.some(g => g?.matchType === 'affiliation');
         if (respectType !== undefined && respectAffiliation === false && hasAffBased) {
             const merged: Role[] = [];
@@ -311,20 +311,20 @@ class DocumentRolesModel {
             }
             const tgs: RoleHierarchyTypeGroup[] = [];
             for (const [t, rs] of typeMap) {
-                rs.sort((a,b)=>a.name.localeCompare(b.name,'zh-Hans',{numeric:true,sensitivity:'base'}));
+                rs.sort((a,b)=>a.name.localeCompare(b.name,'en',{numeric:true,sensitivity:'base'}));
                 tgs.push({ type: t, roles: rs });
             }
-            tgs.sort((a,b)=>a.type.localeCompare(b.type,'zh-Hans',{numeric:true,sensitivity:'base'}));
-            return [{ affiliation: '全部角色', types: tgs }];
+            tgs.sort((a,b)=>a.type.localeCompare(b.type,'en',{numeric:true,sensitivity:'base'}));
+            return [{ affiliation: 'All Roles', types: tgs }];
         }
 
-        // 构建结果
+        // Build result
         const result: RoleHierarchyAffiliationGroup[] = [];
-        
+
         for (const [groupName, roles] of grouped) {
             if (roles.length === 0) { continue; }
-            
-            // 二级分组：若忽略类型，则扁平化（使用 __FLAT__ 标记）
+
+            // Second level grouping: if type is ignored, flatten (tagged with __FLAT__)
             const typeMap = new Map<string, Role[]>();
             for (const role of roles) {
                 const typeKey = respectType ? (role.type || 'unknown') : '__FLAT__';
@@ -333,28 +333,28 @@ class DocumentRolesModel {
                 }
                 typeMap.get(typeKey)!.push(role);
             }
-            
+
             const typeGroups: RoleHierarchyTypeGroup[] = [];
             for (const [type, typeRoles] of typeMap) {
-                typeRoles.sort((a, b) => a.name.localeCompare(b.name, 'zh-Hans', { numeric: true, sensitivity: 'base' }));
+                typeRoles.sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true, sensitivity: 'base' }));
                 typeGroups.push({ type, roles: typeRoles });
             }
-            
-            typeGroups.sort((a, b) => a.type.localeCompare(b.type, 'zh-Hans', { numeric: true, sensitivity: 'base' }));
+
+            typeGroups.sort((a, b) => a.type.localeCompare(b.type, 'en', { numeric: true, sensitivity: 'base' }));
             result.push({ affiliation: groupName, types: typeGroups });
         }
-        
-        // 按自定义分组顺序排序，"其他"放在最后
+
+        // Sort by custom group order, "Other" at the end
         result.sort((a, b) => {
-            if (a.affiliation === '其他') { return 1; }
-            if (b.affiliation === '其他') { return -1; }
-            
+            if (a.affiliation === 'Other') { return 1; }
+            if (b.affiliation === 'Other') { return -1; }
+
             const aIndex = customGroups.findIndex(g => g.name === a.affiliation);
             const bIndex = customGroups.findIndex(g => g.name === b.affiliation);
-            
+
             return aIndex - bIndex;
         });
-        
+
         return result;
     }
 }

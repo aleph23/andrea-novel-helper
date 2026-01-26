@@ -1,6 +1,6 @@
 /**
- * 角色合并器
- * 负责处理具有相同UUID的角色数据合并
+ * Role Merger
+ * Responsible for merging role data with the same UUID
  */
 
 import { Role } from '../extension';
@@ -9,74 +9,74 @@ import * as path from 'path';
 import * as fs from 'fs';
 
 /**
- * 优先级构成记录
+ * Record of priority components
  */
 export interface PriorityBreakdown {
-    total: number;  // 总优先级
+    total: number;  // Total priority
     source: {
-        fileDefined?: number;  // 文件中定义的优先级
-        location?: number;     // 位置优先级
-        fileName?: number;     // 文件名优先级
-        fileType?: number;     // 文件类型优先级
-        default?: number;      // 默认优先级
+        fileDefined?: number;  // Priority defined in the file
+        location?: number;     // Location-based priority
+        fileName?: number;     // Filename-based priority
+        fileType?: number;     // File extension-based priority
+        default?: number;      // Default priority
     };
 }
 
 /**
- * 角色优先级配置
+ * Role Priority Configuration
  */
 export interface RolePriorityConfig {
-    // 基础策略
-    strategy: 'loadOrder' | 'custom';  // 按加载顺序或自定义优先级
+    // Base strategy
+    strategy: 'loadOrder' | 'custom';  // Based on load order or custom priority
 
-    // 自定义优先级组件（每个都可以独立启用/禁用）
-    enableFileNamePriority?: boolean;  // 是否启用文件名优先级
-    enableFileTypePriority?: boolean;  // 是否启用文件类型优先级
-    enableLocationPriority?: boolean;  // 是否启用位置优先级（外部vs内部）
+    // Custom priority components (each can be enabled/disabled independently)
+    enableFileNamePriority?: boolean;  // Enable filename-based priority
+    enableFileTypePriority?: boolean;  // Enable file type-based priority
+    enableLocationPriority?: boolean;  // Enable location-based priority (external vs internal)
 
-    // 文件名优先级配置
+    // Filename priority configuration
     fileNamePriority?: {
-        prefixes?: { [prefix: string]: number };  // 前缀和对应的优先级
-        naturalSort?: boolean;  // 是否使用自然排序（file1 < file2）
+        prefixes?: { [prefix: string]: number };  // Prefixes and their corresponding priority values
+        naturalSort?: boolean;  // Use natural sort order (file1 < file2)
     };
 
-    // 文件类型优先级配置
+    // File type priority configuration
     fileTypePriority?: { [ext: string]: number };
 
-    // 位置优先级配置
+    // Location priority configuration
     locationPriority?: {
-        external?: number;  // 外部文件（有__init__.ojson5的目录）的优先级
-        internal?: number;  // 内部文件的优先级
+        external?: number;  // Priority for external files (directories containing __init__.ojson5)
+        internal?: number;  // Priority for internal files
     };
 
-    // 默认优先级
+    // Default priority
     defaultPriority?: number;
 }
 
 /**
- * 默认的文件类型优先级
+ * Default file type priorities
  */
 export const DEFAULT_FILE_TYPE_PRIORITY: { [key: string]: number } = {
-    '.md': 1,        // MD文件默认最低优先级
-    '.json5': 2,     // JSON5文件中等优先级
-    '.ojson5': 3,    // OJSON5文件高优先级
-    '.txt': 0        // TXT文件最低优先级
+    '.md': 1,        // Markdown files default to lowest priority
+    '.json5': 2,     // JSON5 files have medium priority
+    '.ojson5': 3,    // OJSON5 files have high priority
+    '.txt': 0        // TXT files have lowest priority
 };
 
 /**
- * 默认的文件名前缀优先级
+ * Default filename prefix priorities
  */
 export const DEFAULT_PREFIX_PRIORITY: { [key: string]: number } = {
-    '__': 1000,      // 双下划线前缀
-    '!!': 2000,      // 双感叹号前缀
-    '!!!': 3000,     // 三感叹号前缀
-    'override_': 1500, // 覆盖前缀
-    'config_': 500,   // 配置前缀
+    '__': 1000,      // Double underscore prefix
+    '!!': 2000,      // Double exclamation prefix
+    '!!!': 3000,     // Triple exclamation prefix
+    'override_': 1500, // Override prefix
+    'config_': 500,   // Config prefix
 };
 
 /**
- * 智能角色添加器
- * 在添加角色时自动处理合并
+ * Smart Role Adder
+ * Automatically handles merging when adding roles
  */
 export class SmartRoleAdder {
     private roles: Role[];
@@ -86,11 +86,11 @@ export class SmartRoleAdder {
 
     constructor(rolesArray: Role[], priorityConfig?: Partial<RolePriorityConfig>) {
         this.roles = rolesArray;
-        // 获取配置
+        // Fetch configuration
         const cfg = vscode.workspace.getConfiguration('AndreaNovelHelper');
         const configFromSettings = cfg.get<object>('rolePriority') || {};
 
-        // 默认配置
+        // Default configuration
         this.priorityConfig = {
             strategy: 'loadOrder',
             enableFileNamePriority: false,
@@ -109,16 +109,16 @@ export class SmartRoleAdder {
             ...priorityConfig,
             ...configFromSettings
         };
-        // 初始化时构建映射表
+        // Build mapping tables during initialization
         this.rebuildMaps();
     }
 
     /**
-     * 检查是否为外部文件（有__init__.ojson5的目录）
+     * Determine if it's an external file (directory containing __init__.ojson5)
      */
     private isExternalFile(filePath: string): boolean {
-        // 检查文件是否在外部角色目录中
-        // 通过查找最近的__init__.ojson5文件来判断
+        // Check if the file is in an external role directory
+        // determined by the presence of a nearby __init__.ojson5 file
         const dir = path.dirname(filePath);
         const initFile = path.join(dir, '__init__.ojson5');
         try {
@@ -126,14 +126,14 @@ export class SmartRoleAdder {
                 return true;
             }
         } catch {
-            // 忽略错误
+            // Ignore errors
         }
         return false;
     }
 
     /**
-     * 自然排序比较
-     * 处理文件名中的数字（file1.txt < file2.txt < file10.txt）
+     * Natural sort comparison
+     * Handles numbers in filenames correctly (file1.txt < file2.txt < file10.txt)
      */
     private naturalCompare(a: string, b: string): number {
         const regex = /(\d+)|(\D+)/g;
@@ -166,7 +166,7 @@ export class SmartRoleAdder {
     }
 
     /**
-     * 计算角色的优先级（返回详细的构成）
+     * Calculate role priority (returns detailed breakdown)
      */
     private calculateRolePriority(role: Role): PriorityBreakdown {
         const breakdown: PriorityBreakdown = {
@@ -175,7 +175,7 @@ export class SmartRoleAdder {
         };
 
         if (!role.sourcePath || this.priorityConfig.strategy === 'loadOrder') {
-            // 加载顺序策略使用预设的优先级
+            // Load order strategy uses pre-set priority
             const fileDefinedPriority = (role as any)._priority || role.priority || 0;
             breakdown.total = fileDefinedPriority;
             breakdown.source.fileDefined = fileDefinedPriority;
@@ -186,14 +186,14 @@ export class SmartRoleAdder {
         const ext = path.extname(role.sourcePath).toLowerCase();
         const isExternal = this.isExternalFile(role.sourcePath);
 
-        // 1. 文件中定义的优先级（最高优先级）
+        // 1. Priority defined within the file (highest precedence)
         const fileDefinedPriority = (role as any)._priority || 0;
         if (fileDefinedPriority !== 0) {
             breakdown.source.fileDefined = fileDefinedPriority;
             breakdown.total += fileDefinedPriority;
         }
 
-        // 2. 位置优先级（外部vs内部）
+        // 2. Location-based priority (external vs internal)
         if (this.priorityConfig.enableLocationPriority) {
             const locationBonus = isExternal
                 ? (this.priorityConfig.locationPriority?.external || 0)
@@ -204,11 +204,11 @@ export class SmartRoleAdder {
             }
         }
 
-        // 3. 文件名优先级
+        // 3. Filename-based priority
         if (this.priorityConfig.enableFileNamePriority) {
             let fileNameBonus = 0;
 
-            // 前缀优先级
+            // Prefix priority
             const prefixes = this.priorityConfig.fileNamePriority?.prefixes || {};
             for (const [prefix, value] of Object.entries(prefixes)) {
                 if (fileName.startsWith(prefix)) {
@@ -217,10 +217,9 @@ export class SmartRoleAdder {
                 }
             }
 
-            // 自然排序（按文件名字母顺序）
+            // Natural sort (alphabetical order)
             if (fileNameBonus === 0 && this.priorityConfig.fileNamePriority?.naturalSort) {
-                // 这里我们需要一个基准来比较，暂时返回0
-                // 实际使用时需要和所有文件进行比较
+                // Placeholder: needs a baseline for comparison
             }
 
             if (fileNameBonus !== 0) {
@@ -229,7 +228,7 @@ export class SmartRoleAdder {
             }
         }
 
-        // 4. 文件类型优先级
+        // 4. File extension-based priority
         if (this.priorityConfig.enableFileTypePriority) {
             const typePriority = this.priorityConfig.fileTypePriority?.[ext] || 0;
             if (typePriority !== 0) {
@@ -238,7 +237,7 @@ export class SmartRoleAdder {
             }
         }
 
-        // 5. 默认优先级
+        // 5. Default priority
         const defaultPriority = this.priorityConfig.defaultPriority || 0;
         if (defaultPriority !== 0) {
             breakdown.source.default = defaultPriority;
@@ -249,14 +248,14 @@ export class SmartRoleAdder {
     }
 
     /**
-     * 更新优先级配置
+     * Update priority configuration
      */
     updatePriorityConfig(config: Partial<RolePriorityConfig>) {
         this.priorityConfig = { ...this.priorityConfig, ...config };
     }
 
     /**
-     * 重建映射表
+     * Rebuild mapping tables
      */
     private rebuildMaps() {
         this.uuidMap.clear();
@@ -271,46 +270,45 @@ export class SmartRoleAdder {
     }
 
     /**
-     * 智能添加角色
-     * 如果已存在相同UUID的角色，则合并
-     * @param newRole 要添加的角色
+     * Smartly add a role, merging if a duplicate UUID is found
+     * @param newRole The role to add
      */
     addRole(newRole: Role) {
-        // 如果有UUID，检查是否已存在
+        // If it has a UUID, check for existing matches
         if (newRole.uuid) {
             const existingRole = this.uuidMap.get(newRole.uuid);
             if (existingRole) {
-                // 根据优先级策略决定哪个作为基础角色
+                // Determine base and merge roles based on priority strategy
                 let baseRole = existingRole;
                 let mergeRole = newRole;
 
                 if (this.priorityConfig.strategy === 'custom') {
-                    // 计算优先级
+                    // Calculate priorities
                     const existingBreakdown = this.calculateRolePriority(existingRole);
                     const newBreakdown = this.calculateRolePriority(newRole);
 
-                    console.log(`[SmartRoleAdder] 优先级对比: ${existingRole.name}(${existingBreakdown.total}) vs ${newRole.name}(${newBreakdown.total})`);
-                    console.log(`[SmartRoleAdder] ${existingRole.name} 优先级构成:`, existingBreakdown.source);
-                    console.log(`[SmartRoleAdder] ${newRole.name} 优先级构成:`, newBreakdown.source);
+                    console.log(`[SmartRoleAdder] Priority Comparison: ${existingRole.name}(${existingBreakdown.total}) vs ${newRole.name}(${newBreakdown.total})`);
+                    console.log(`[SmartRoleAdder] ${existingRole.name} Breakdown:`, existingBreakdown.source);
+                    console.log(`[SmartRoleAdder] ${newRole.name} Breakdown:`, newBreakdown.source);
 
-                    // 如果新角色优先级更高，则调换顺序
+                    // Swap if the new role has higher priority
                     if (newBreakdown.total > existingBreakdown.total) {
                         baseRole = newRole;
                         mergeRole = existingRole;
                     }
                 }
 
-                // 合并角色
+                // Merge roles
                 const merged = mergeRoles(baseRole, mergeRole);
 
-                // 更新合并后的优先级信息（使用基础角色的优先级）
+                // Update priority info after merge (using base role priority)
                 if (this.priorityConfig.strategy === 'custom') {
                     const baseBreakdown = this.calculateRolePriority(baseRole);
                     (merged as any)._computedPriority = baseBreakdown.total;
                     (merged as any)._priorityBreakdown = baseBreakdown;
                 }
 
-                // 更新映射表中的角色对象
+                // Update mapped role objects
                 if (baseRole.uuid) {
                     this.uuidMap.set(baseRole.uuid, merged);
                 }
@@ -318,22 +316,22 @@ export class SmartRoleAdder {
                     this.nameMap.set(merged.name, merged);
                 }
 
-                // 更新原数组中的角色对象
+                // Update role object in the original array
                 const index = this.roles.indexOf(existingRole);
                 if (index !== -1) {
                     this.roles[index] = merged;
                 }
 
-                console.log(`[SmartRoleAdder] 合并角色: ${baseRole.name} + ${mergeRole.name} = ${merged.name} (UUID: ${baseRole.uuid})`);
+                console.log(`[SmartRoleAdder] Merged Roles: ${baseRole.name} + ${mergeRole.name} = ${merged.name} (UUID: ${baseRole.uuid})`);
                 if ((merged as any)._priorityBreakdown) {
-                    console.log(`[SmartRoleAdder] 合并后优先级构成:`, (merged as any)._priorityBreakdown.source);
+                    console.log(`[SmartRoleAdder] Merged Priority Breakdown:`, (merged as any)._priorityBreakdown.source);
                 }
                 return;
             }
         }
 
-        // 没有UUID或UUID不冲突，直接添加
-        // 为角色计算并保存优先级信息
+        // No UUID conflict, add directly
+        // Calculate and save priority info
         const priorityBreakdown = this.calculateRolePriority(newRole);
         (newRole as any)._computedPriority = priorityBreakdown.total;
         (newRole as any)._priorityBreakdown = priorityBreakdown;
@@ -344,38 +342,38 @@ export class SmartRoleAdder {
         }
         this.nameMap.set(newRole.name, newRole);
 
-        console.log(`[SmartRoleAdder] 添加角色: ${newRole.name} (UUID: ${newRole.uuid}, 优先级: ${priorityBreakdown.total})`);
-        console.log(`[SmartRoleAdder] 优先级构成:`, priorityBreakdown.source);
+        console.log(`[SmartRoleAdder] Added Role: ${newRole.name} (UUID: ${newRole.uuid}, Priority: ${priorityBreakdown.total})`);
+        console.log(`[SmartRoleAdder] Priority Breakdown:`, priorityBreakdown.source);
     }
 
     /**
-     * 根据UUID获取角色
+     * Retrieve role by UUID
      */
     getRoleByUuid(uuid: string): Role | undefined {
         return this.uuidMap.get(uuid);
     }
 
     /**
-     * 根据名称获取角色
+     * Retrieve role by name
      */
     getRoleByName(name: string): Role | undefined {
         return this.nameMap.get(name);
     }
 
     /**
-     * 获取所有UUID映射
+     * Retrieve all UUID mappings
      */
     getAllUuidMappings(): Map<string, Role> {
         return new Map(this.uuidMap);
     }
 
     /**
-     * 移除指定文件的所有角色并重建映射表
-     * @param filePath 文件路径
+     * Remove all roles belonging to a specific file and rebuild maps
+     * @param filePath File path
      */
     removeRolesByFile(filePath: string): void {
         const removed = new Set<Role>();
-        // 从数组中删除
+        // Remove from array
         for (let i = this.roles.length - 1; i >= 0; i--) {
             if (this.roles[i].sourcePath === filePath) {
                 const role = this.roles[i];
@@ -383,109 +381,109 @@ export class SmartRoleAdder {
                 this.roles.splice(i, 1);
             }
         }
-        // 重建映射表（移除已删除的角色）
+        // Rebuild maps (to remove deleted roles)
         if (removed.size > 0) {
             this.rebuildMaps();
-            console.log(`[SmartRoleAdder] 移除了 ${removed.size} 个来自 ${filePath} 的角色`);
+            console.log(`[SmartRoleAdder] Removed ${removed.size} roles from ${filePath}`);
         }
     }
 }
 
 /**
- * 合并两个角色对象
- * @param baseRole 基础角色对象（优先保留其属性）
- * @param mergeRole 要合并的角色对象
- * @returns 合并后的角色对象
+ * Merge two role objects
+ * @param baseRole Base role object (properties prioritized)
+ * @param mergeRole Role object to merge in
+ * @returns Combined role object
  */
 export function mergeRoles(baseRole: Role, mergeRole: Role): Role {
-    // 创建一个新对象，避免修改原始对象
+    // Create new object to avoid mutating originals
     const merged: Role = { ...baseRole };
 
-    // 合并策略：
-    // 1. 保留基础角色的UUID和类型等核心属性
-    // 2. 如果两个角色名称不同，将不同的名称添加到别名中
-    // 3. 合并非空属性，基础角色优先
-    // 4. 特殊处理数组和对象属性
+    // Merging Strategy:
+    // 1. Core attributes like UUID and Type from baseRole are preserved
+    // 2. If names differ, add the secondary name to aliases
+    // 3. Combine non-empty attributes, favoring baseRole
+    // 4. Special handling for arrays and nested objects
 
-    // 处理名称：如果名称不同，将非基础角色的名称添加到别名中
+    // Handle name: if different, add mergeRole name to aliases
     const allNames = new Set<string>();
     allNames.add(baseRole.name);
     if (mergeRole.name && mergeRole.name !== baseRole.name) {
         allNames.add(mergeRole.name);
     }
 
-    // 合并描述
+    // Combine descriptions
     if (mergeRole.description && !baseRole.description) {
         merged.description = mergeRole.description;
     }
 
-    // 合并颜色（基础角色优先）
+    // Combine colors (favoring baseRole)
     if (mergeRole.color && !baseRole.color) {
         merged.color = mergeRole.color;
     }
 
-    // 合并从属信息
+    // Combine affiliation info
     if (mergeRole.affiliation && !baseRole.affiliation) {
         merged.affiliation = mergeRole.affiliation;
     }
 
-    // 合并别名：包含基础别名、合并角色的别名，以及不同的名称
+    // Combine aliases: includes existing aliases and any differing name
     const baseAliases = baseRole.aliases || [];
     const mergeAliases = mergeRole.aliases || [];
     const allAliases = new Set<string>(baseAliases);
 
-    // 添加合并角色的别名
+    // Add mergeRole's aliases
     for (const alias of mergeAliases) {
         allAliases.add(alias);
     }
 
-    // 移除已经存在于名称集合中的别名
+    // Remove aliases that already exist in the name set
     for (const alias of allAliases) {
         if (allNames.has(alias)) {
             allAliases.delete(alias);
         }
     }
 
-    // 设置最终的别名
+    // Finalize aliases
     merged.aliases = Array.from(allAliases);
 
-    // 合并修复候选（数组合并去重）
+    // Combine fix candidates (deduplicated array merge)
     if (mergeRole.fixes && mergeRole.fixes.length > 0) {
         const baseFixes = baseRole.fixes || [];
         merged.fixes = [...new Set([...baseFixes, ...mergeRole.fixes])];
     }
 
-    // 合并优先级（取较小值，表示更高优先级）
+    // Combine priority values (choosing smaller value, indicating higher priority)
     if (mergeRole.priority !== undefined && baseRole.priority !== undefined) {
         merged.priority = Math.min(baseRole.priority, mergeRole.priority);
     } else if (mergeRole.priority !== undefined) {
         merged.priority = mergeRole.priority;
     }
 
-    // 合并分词过滤设置
+    // Combine tokenization filter settings
     if (mergeRole.wordSegmentFilter !== undefined && baseRole.wordSegmentFilter === undefined) {
         merged.wordSegmentFilter = mergeRole.wordSegmentFilter;
     }
 
-    // 合并 style 字段（深度合并）
+    // Deep merge for style field
     try {
         const baseStyle = (baseRole.style && typeof baseRole.style === 'object') ? baseRole.style : {};
         const mergeStyle = (mergeRole.style && typeof mergeRole.style === 'object') ? mergeRole.style : {};
         const mergedStyle: any = { ...baseStyle };
 
-        // 合并 style 对象的各个属性（基础角色优先）
+        // Combine style properties (favoring baseRole)
         for (const key of Object.keys(mergeStyle)) {
             if (mergedStyle[key] === undefined) {
                 mergedStyle[key] = mergeStyle[key];
             }
         }
-        // 只有当有实际内容时才设置 style
+        // Apply style only if content exists
         if (Object.keys(mergedStyle).length > 0) {
             merged.style = mergedStyle;
         }
     } catch (error) {
-        console.error('[mergeRoles] style 字段合并失败:', error, 'baseRole:', baseRole.name, 'mergeRole:', mergeRole.name);
-        // 发生错误时，保留基础角色的 style（如果有）
+        console.error('[mergeRoles] Style field merge failed:', error, 'baseRole:', baseRole.name, 'mergeRole:', mergeRole.name);
+        // Fallback: retain baseRole style if possible
         if (baseRole.style) {
             merged.style = baseRole.style;
         } else if (mergeRole.style) {
@@ -493,7 +491,7 @@ export function mergeRoles(baseRole: Role, mergeRole: Role): Role {
         }
     }
 
-    // 合并正则表达式（仅适用于正则表达式角色）
+    // Combine regex info (for regex-based roles)
     if (mergeRole.regex && !baseRole.regex) {
         merged.regex = mergeRole.regex;
     }
@@ -501,17 +499,17 @@ export function mergeRoles(baseRole: Role, mergeRole: Role): Role {
         merged.regexFlags = mergeRole.regexFlags;
     }
 
-    // 合并计算优先级（保留基础角色的优先级）
+    // Combine computed priorities (favoring baseRole)
     const baseComputedPriority = (baseRole as any)._computedPriority;
     const mergeComputedPriority = (mergeRole as any)._computedPriority;
     if (baseComputedPriority !== undefined && mergeComputedPriority !== undefined) {
-        // 取较高值（合并角色中优先级高的保留）
+        // Retain highest priority among merged roles
         (merged as any)._computedPriority = Math.max(baseComputedPriority, mergeComputedPriority);
     } else if (baseComputedPriority !== undefined) {
         (merged as any)._computedPriority = baseComputedPriority;
     }
 
-    // 合并文件中定义的优先级（取较大值）
+    // Combine internal file priorities (choosing highest)
     const baseFilePriority = (baseRole as any)._priority;
     const mergeFilePriority = (mergeRole as any)._priority;
     if (baseFilePriority !== undefined && mergeFilePriority !== undefined) {
@@ -522,7 +520,7 @@ export function mergeRoles(baseRole: Role, mergeRole: Role): Role {
         (merged as any)._priority = mergeFilePriority;
     }
 
-    // 合并优先级构成（合并两个来源）
+    // Combine priority breakdowns (merging sources)
     const baseBreakdown = (baseRole as any)._priorityBreakdown;
     const mergeBreakdown = (mergeRole as any)._priorityBreakdown;
     if (baseBreakdown || mergeBreakdown) {
@@ -531,7 +529,7 @@ export function mergeRoles(baseRole: Role, mergeRole: Role): Role {
             source: {}
         };
 
-        // 合并各个来源
+        // Combine each source component
         const sources = ['fileDefined', 'location', 'fileName', 'fileType', 'default'] as const;
         for (const source of sources) {
             const baseValue = baseBreakdown?.source?.[source];
@@ -547,17 +545,17 @@ export function mergeRoles(baseRole: Role, mergeRole: Role): Role {
         (merged as any)._priorityBreakdown = combinedBreakdown;
     }
 
-    // 合并其他自定义属性
+    // Combine any other custom attributes
     for (const key in mergeRole) {
         if (key === 'name' || key === 'uuid' || key === 'type' ||
             key === 'description' || key === 'color' || key === 'affiliation' ||
             key === 'aliases' || key === 'fixes' || key === 'priority' ||
             key === 'wordSegmentFilter' || key === 'regex' || key === 'regexFlags' ||
             key === 'style') {
-            continue; // 已处理的属性
+            continue; // Already processed
         }
 
-        // 如果基础角色没有该属性，而要合并的角色有，则复制
+        // Copy property if missing in baseRole but present in mergeRole
         if (baseRole[key as keyof Role] === undefined && mergeRole[key as keyof Role] !== undefined) {
             (merged as any)[key] = mergeRole[key as keyof Role];
         }
@@ -567,32 +565,32 @@ export function mergeRoles(baseRole: Role, mergeRole: Role): Role {
 }
 
 /**
- * 基于UUID合并角色数组
- * @param roles 角色数组
- * @returns 合并后的角色数组（每个UUID只保留一个角色）
+ * Merge role array based on UUID
+ * @param roles Roles array
+ * @returns Deduplicated role array (single role per UUID)
  */
 export function mergeRolesByUUID(roles: Role[]): Role[] {
-    // 创建UUID到角色的映射
+    // Create UUID-to-Role mapping
     const uuidMap = new Map<string, Role>();
 
     for (const role of roles) {
         if (!role.uuid) {
-            // 没有UUID的角色直接添加
+            // Add roles without UUID directly
             uuidMap.set(role.name, role);
             continue;
         }
 
         const existing = uuidMap.get(role.uuid);
         if (existing) {
-            // 合并角色
+            // Merge roles
             const merged = mergeRoles(existing, role);
             uuidMap.set(role.uuid, merged);
         } else {
-            // 首次遇到该UUID，直接添加
+            // First time encountering this UUID
             uuidMap.set(role.uuid, role);
         }
     }
 
-    // 转换回数组
+    // Convert back to array
     return Array.from(uuidMap.values());
 }

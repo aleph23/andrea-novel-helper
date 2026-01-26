@@ -1,6 +1,6 @@
 /**
- * 关系查询服务
- * 提供便捷的角色关系查询接口
+ * Relationship Query Service
+ * Provides convenient interfaces for querying role relationships
  */
 
 import { globalRelationshipManager } from './globalRelationshipManager';
@@ -8,20 +8,20 @@ import { RoleRelationship } from '../types/relationshipTypes';
 import { roles } from '../activate';
 
 /**
- * 关系查询结果
+ * Relationship Query Result
  */
 export interface RelationshipQueryResult {
-    /** 查询的角色UUID */
+    /** UUID of the queried role */
     roleUuid: string;
-    /** 查询的角色名称 */
+    /** Name of the queried role */
     roleName?: string;
-    /** 作为源角色的关系 */
+    /** Relationships where this role is the source */
     asSource: RoleRelationship[];
-    /** 作为目标角色的关系 */
+    /** Relationships where this role is the target */
     asTarget: RoleRelationship[];
-    /** 所有相关关系 */
+    /** All related relationships */
     allRelationships: RoleRelationship[];
-    /** 关系统计 */
+    /** Relationship statistics */
     statistics: {
         totalCount: number;
         asSourceCount: number;
@@ -31,27 +31,27 @@ export interface RelationshipQueryResult {
 }
 
 /**
- * 关系查询服务类
+ * Relationship Query Service Class
  */
 export class RelationshipQueryService {
-    
+
     /**
-     * 通过角色UUID查询所有关系
-     * @param roleUuid 角色UUID
-     * @returns 查询结果
+     * Query all relationships by role UUID
+     * @param roleUuid Role UUID
+     * @returns Query result
      */
     static queryByRoleUuid(roleUuid: string): RelationshipQueryResult {
-        // 获取角色名称
+        // Get role name
         const roleName = globalRelationshipManager.getRoleNameByUuid(roleUuid);
-        
-        // 获取各类关系
+
+        // Get various relationships
         const asSource = globalRelationshipManager.getRelationshipsBySourceUuid(roleUuid);
         const asTarget = globalRelationshipManager.getRelationshipsByTargetUuid(roleUuid);
         const allRelationships = globalRelationshipManager.getAllRelationshipsByUuid(roleUuid);
-        
-        // 统计关系类型
+
+        // Count relationship types
         const relationshipTypes = [...new Set(allRelationships.map(rel => rel.type))];
-        
+
         return {
             roleUuid,
             roleName,
@@ -66,61 +66,61 @@ export class RelationshipQueryService {
             }
         };
     }
-    
+
     /**
-     * 通过角色名称查询所有关系
-     * @param roleName 角色名称
-     * @returns 查询结果，如果找不到角色UUID则返回null
+     * Query all relationships by role name
+     * @param roleName Role name
+     * @returns Query result, or null if role UUID not found
      */
     static queryByRoleName(roleName: string): RelationshipQueryResult | null {
-        // 查找角色UUID
+        // Find role UUID
         const role = roles.find(r => r.name === roleName);
         if (!role || !role.uuid) {
             return null;
         }
-        
+
         return this.queryByRoleUuid(role.uuid);
     }
-    
+
     /**
-     * 获取两个角色之间的关系
-     * @param roleUuid1 角色1的UUID
-     * @param roleUuid2 角色2的UUID
-     * @returns 两个角色之间的关系列表
+     * Get relationships between two roles
+     * @param roleUuid1 UUID of role 1
+     * @param roleUuid2 UUID of role 2
+     * @returns List of relationships between the two roles
      */
     static getRelationshipsBetweenUuids(roleUuid1: string, roleUuid2: string): RoleRelationship[] {
         const allRelationships = globalRelationshipManager.getAllRelationships();
-        
+
         return allRelationships.filter(rel => {
             const sourceUuid = rel.metadata?.sourceRoleUuid;
             const targetUuid = rel.metadata?.targetRoleUuid;
-            
+
             return (sourceUuid === roleUuid1 && targetUuid === roleUuid2) ||
                    (sourceUuid === roleUuid2 && targetUuid === roleUuid1);
         });
     }
-    
+
     /**
-     * 按关系类型查询关系
-     * @param relationshipType 关系类型
-     * @returns 指定类型的所有关系
+     * Query relationships by type
+     * @param relationshipType Relationship type
+     * @returns All relationships of the specified type
      */
     static queryByRelationshipType(relationshipType: string): RoleRelationship[] {
         return globalRelationshipManager.getRelationshipsByType(relationshipType);
     }
-    
+
     /**
-     * 获取所有关系类型
-     * @returns 关系类型列表
+     * Get all relationship types
+     * @returns List of relationship types
      */
     static getAllRelationshipTypes(): string[] {
         const allRelationships = globalRelationshipManager.getAllRelationships();
         return [...new Set(allRelationships.map(rel => rel.type))];
     }
-    
+
     /**
-     * 获取关系统计信息
-     * @returns 关系统计
+     * Get relationship statistics
+     * @returns Relationship statistics
      */
     static getRelationshipStatistics(): {
         totalRelationships: number;
@@ -130,18 +130,18 @@ export class RelationshipQueryService {
     } {
         const stats = globalRelationshipManager.getStatistics();
         const relationshipsByType: Record<string, number> = {};
-        
-        // 转换Map为普通对象
+
+        // Convert Map to plain object
         for (const [type, count] of stats.relationshipsByType) {
             relationshipsByType[type] = count;
         }
-        
-        // 获取排名前5的关系类型
+
+        // Get top 5 relationship types
         const topRelationshipTypes = Object.entries(relationshipsByType)
             .sort(([, a], [, b]) => b - a)
             .slice(0, 5)
             .map(([type, count]) => ({ type, count }));
-        
+
         return {
             totalRelationships: stats.totalRelationships,
             totalRoles: stats.totalRoles,
@@ -149,16 +149,16 @@ export class RelationshipQueryService {
             topRelationshipTypes
         };
     }
-    
+
     /**
-     * 搜索关系（模糊匹配）
-     * @param searchTerm 搜索词
-     * @returns 匹配的关系列表
+     * Search relationships (fuzzy match)
+     * @param searchTerm Search term
+     * @returns List of matching relationships
      */
     static searchRelationships(searchTerm: string): RoleRelationship[] {
         const allRelationships = globalRelationshipManager.getAllRelationships();
         const lowerSearchTerm = searchTerm.toLowerCase();
-        
+
         return allRelationships.filter(rel => {
             return rel.sourceRole.toLowerCase().includes(lowerSearchTerm) ||
                    rel.targetRole.toLowerCase().includes(lowerSearchTerm) ||
@@ -166,21 +166,21 @@ export class RelationshipQueryService {
                    rel.literalValue.toLowerCase().includes(lowerSearchTerm);
         });
     }
-    
+
     /**
-     * 验证角色UUID是否存在
-     * @param roleUuid 角色UUID
-     * @returns 是否存在
+     * Validate if role UUID exists
+     * @param roleUuid Role UUID
+     * @returns Whether it exists
      */
     static isValidRoleUuid(roleUuid: string): boolean {
         return globalRelationshipManager.getRoleNameByUuid(roleUuid) !== undefined;
     }
-    
+
     /**
-     * 获取角色的关系网络（包括间接关系）
-     * @param roleUuid 角色UUID
-     * @param maxDepth 最大深度，默认为2
-     * @returns 关系网络
+     * Get role relationship network (including indirect relationships)
+     * @param roleUuid Role UUID
+     * @param maxDepth Maximum depth, defaults to 2
+     * @returns Relationship network
      */
     static getRelationshipNetwork(roleUuid: string, maxDepth: number = 2): {
         nodes: Array<{ uuid: string; name: string; depth: number }>;
@@ -189,45 +189,45 @@ export class RelationshipQueryService {
         const visited = new Set<string>();
         const nodes: Array<{ uuid: string; name: string; depth: number }> = [];
         const relationships: RoleRelationship[] = [];
-        
+
         const traverse = (currentUuid: string, depth: number) => {
             if (depth > maxDepth || visited.has(currentUuid)) {
                 return;
             }
-            
+
             visited.add(currentUuid);
             const roleName = globalRelationshipManager.getRoleNameByUuid(currentUuid);
             if (roleName) {
                 nodes.push({ uuid: currentUuid, name: roleName, depth });
             }
-            
-            // 获取当前角色的所有关系
+
+            // Get all relationships of the current role
             const currentRelationships = globalRelationshipManager.getAllRelationshipsByUuid(currentUuid);
             relationships.push(...currentRelationships);
-            
-            // 递归遍历相关角色
+
+            // Recursively traverse related roles
             for (const rel of currentRelationships) {
-                const nextUuid = rel.metadata?.sourceRoleUuid === currentUuid 
-                    ? rel.metadata?.targetRoleUuid 
+                const nextUuid = rel.metadata?.sourceRoleUuid === currentUuid
+                    ? rel.metadata?.targetRoleUuid
                     : rel.metadata?.sourceRoleUuid;
-                
+
                 if (nextUuid && !visited.has(nextUuid)) {
                     traverse(nextUuid, depth + 1);
                 }
             }
         };
-        
+
         traverse(roleUuid, 0);
-        
-        // 去重关系
-        const uniqueRelationships = relationships.filter((rel, index, arr) => 
-            arr.findIndex(r => 
+
+        // De-duplicate relationships
+        const uniqueRelationships = relationships.filter((rel, index, arr) =>
+            arr.findIndex(r =>
                 r.metadata?.sourceRoleUuid === rel.metadata?.sourceRoleUuid &&
                 r.metadata?.targetRoleUuid === rel.metadata?.targetRoleUuid &&
                 r.type === rel.type
             ) === index
         );
-        
+
         return {
             nodes,
             relationships: uniqueRelationships
@@ -235,7 +235,7 @@ export class RelationshipQueryService {
     }
 }
 
-// 导出便捷的查询函数
+// Export convenient query functions
 export const queryRelationshipsByUuid = RelationshipQueryService.queryByRoleUuid;
 export const queryRelationshipsByName = RelationshipQueryService.queryByRoleName;
 export const getRelationshipStatistics = RelationshipQueryService.getRelationshipStatistics;

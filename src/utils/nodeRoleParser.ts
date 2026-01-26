@@ -5,15 +5,15 @@ import * as path from 'path';
 import JSON5 from 'json5';
 
 /**
- * 节点角色解析器类
+ * Node Role Parser Class
  */
 export class NodeRoleParser {
   private nodeMap: Map<string, GraphRoleNode> = new Map();
 
   /**
-   * 解析图形数据，提取角色关系
-   * @param graphData 图形数据
-   * @returns 解析出的关系数组
+   * Parse graph data and extract role relationships
+   * @param graphData Graph data
+   * @returns Array of parsed relationships
    */
   public parseGraphData(graphData: GraphData): RoleRelationship[] {
     this.buildNodeMap(graphData.nodes);
@@ -23,7 +23,7 @@ export class NodeRoleParser {
       const relationship = this.parseLineToRelationship(line);
       if (relationship) {
         relationships.push(relationship);
-        // 将关系添加到全局管理器
+        // Add relationship to global manager
         globalRelationshipManager.addRelationship(relationship);
       }
     }
@@ -32,8 +32,8 @@ export class NodeRoleParser {
   }
 
   /**
-   * 构建节点映射表
-   * @param nodes 节点数组
+   * Build node mapping table
+   * @param nodes Array of nodes
    */
   private buildNodeMap(nodes: GraphRoleNode[]): void {
     this.nodeMap.clear();
@@ -43,20 +43,20 @@ export class NodeRoleParser {
   }
 
   /**
-   * 将连线数据转换为关系对象
-   * @param line 连线数据
-   * @returns 关系对象或null
+   * Convert line data to relationship object
+   * @param line Line data
+   * @returns Relationship object or null
    */
   private parseLineToRelationship(line: GraphRelationshipLine): RoleRelationship | null {
     const fromNode = this.nodeMap.get(line.from);
     const toNode = this.nodeMap.get(line.to);
 
     if (!fromNode || !toNode) {
-      console.warn(`无法找到节点: from=${line.from}, to=${line.to}`);
+      console.warn(`Unable to find nodes: from=${line.from}, to=${line.to}`);
       return null;
     }
 
-    // 使用节点数据中的角色名称，优先使用data.text，其次使用text
+    // Use role names from node data, prioritizing data.text, then text
     const sourceRoleName = fromNode.data.text || fromNode.text;
     const targetRoleName = toNode.data.text || toNode.text;
 
@@ -64,7 +64,7 @@ export class NodeRoleParser {
       sourceRole: sourceRoleName,
       targetRole: targetRoleName,
       literalValue: line.text,
-      type: line.data.type, // 直接使用连线数据中的类型
+      type: line.data.type, // Use type directly from line data
       metadata: {
         sourceRoleUuid: fromNode.data.roleUuid,
         targetRoleUuid: toNode.data.roleUuid,
@@ -78,35 +78,35 @@ export class NodeRoleParser {
   }
 
   /**
-   * 映射关系类型字符串到标准类型
-   * @param typeString 类型字符串
-   * @returns 关系类型字符串
+   * Map relationship type string to standard type
+   * @param typeString Type string
+   * @returns Relationship type string
    */
 
 
   /**
-   * 从文件解析关系数据
-   * @param filePath 文件路径
-   * @returns 解析出的关系数组
+   * Parse relationship data from file
+   * @param filePath File path
+   * @returns Array of parsed relationships
    */
   public async parseFromFile(filePath: string): Promise<RoleRelationship[]> {
-    // 使用静态导入的模块，避免任何动态 import
+    // Use static imports, avoid dynamic imports
     try {
       const fullPath = path.resolve(filePath);
-      console.log(`正在解析文件: ${fullPath}`);
+      console.log(`Parsing file: ${fullPath}`);
 
       const content = fs.readFileSync(fullPath, 'utf-8');
       let graphData: GraphData;
 
       try {
-        // 优先使用 JSON5 解析以兼容 rjson5 / ojson5
+        // Prefer JSON5 for parsing to support rjson5 / ojson5
         graphData = (JSON5 as any).parse(content);
       } catch (json5Err) {
         try {
-          // 回退到标准 JSON 解析
+          // Fallback to standard JSON parsing
           graphData = JSON.parse(content);
         } catch (jsonErr) {
-          // 两者都失败，抛出带详细信息的错误
+          // Both failed, throw error with details
           const err: any = new Error(
             `JSON5 parse failed: ${String(json5Err) || ''}; JSON parse failed: ${String(jsonErr) || ''}`
           );
@@ -116,7 +116,7 @@ export class NodeRoleParser {
 
       const relationships = this.parseGraphData(graphData);
 
-      // 为每个关系添加源文件信息
+      // Add source file info to each relationship
       for (const relationship of relationships) {
         if (relationship.metadata) {
           relationship.metadata.sourceFile = fullPath;
@@ -125,29 +125,29 @@ export class NodeRoleParser {
 
       return relationships;
     } catch (error) {
-      console.error(`解析文件失败: ${filePath}`, error);
+      console.error(`Failed to parse file: ${filePath}`, error);
       throw error;
     }
   }
 
   /**
-   * 清空节点映射
+   * Clear node mapping
    */
   public clear(): void {
     this.nodeMap.clear();
   }
 
   /**
-   * 获取当前解析的节点数量
+   * Get count of currently parsed nodes
    */
   public getNodeCount(): number {
     return this.nodeMap.size;
   }
 
   /**
-   * 根据角色UUID查找节点
-   * @param roleUuid 角色UUID
-   * @returns 节点数据或undefined
+   * Find node by role UUID
+   * @param roleUuid Role UUID
+   * @returns Node data or undefined
    */
   public findNodeByRoleUuid(roleUuid: string): GraphRoleNode | undefined {
     for (const node of this.nodeMap.values()) {
@@ -159,9 +159,9 @@ export class NodeRoleParser {
   }
 
   /**
-   * 根据角色名称查找节点
-   * @param roleName 角色名称
-   * @returns 节点数据数组
+   * Find nodes by role name
+   * @param roleName Role name
+   * @returns Array of node data
    */
   public findNodesByRoleName(roleName: string): GraphRoleNode[] {
     const results: GraphRoleNode[] = [];
@@ -174,5 +174,5 @@ export class NodeRoleParser {
   }
 }
 
-// 导出单例实例
+// Export singleton instance
 export const nodeRoleParser = new NodeRoleParser();

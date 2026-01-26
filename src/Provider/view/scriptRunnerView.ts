@@ -12,7 +12,7 @@ class ScriptItem extends vscode.TreeItem {
     const isDir = fs.existsSync(fullPath) && fs.statSync(fullPath).isDirectory()
     this.contextValue = isDir ? 'andrea.script.dir' : 'andrea.script.file'
     this.iconPath = isDir ? new vscode.ThemeIcon('folder') : new vscode.ThemeIcon('file-code')
-    // 文件可以点击打开，目录可以右键新建脚本
+    // Files can be clicked to open, directories can be right-clicked to create new scripts
     if (!isDir) {
       this.command = { command: 'andrea.scripts.open', title: 'Open', arguments: [this] }
     }
@@ -21,19 +21,19 @@ class ScriptItem extends vscode.TreeItem {
 
 class NewScriptItem extends vscode.TreeItem {
   constructor(public baseDir: string) {
-    super('新建脚本...', vscode.TreeItemCollapsibleState.None)
+    super('New Script...', vscode.TreeItemCollapsibleState.None)
     this.contextValue = 'andrea.script.newItem'
     this.iconPath = new vscode.ThemeIcon('new-file')
-    this.command = { command: 'andrea.scripts.newScript', title: '新建脚本', arguments: [new ScriptItem(baseDir, baseDir, vscode.TreeItemCollapsibleState.None)] }
+    this.command = { command: 'andrea.scripts.newScript', title: 'New Script', arguments: [new ScriptItem(baseDir, baseDir, vscode.TreeItemCollapsibleState.None)] }
   }
 }
 
 class ServersRootItem extends vscode.TreeItem {
-  public fullPath: string  // 添加 fullPath 属性以兼容 ScriptItem 类型
+  public fullPath: string  // Add fullPath property for compatibility with ScriptItem type
   constructor(public baseDir: string) {
-    super('MCP 服务器', vscode.TreeItemCollapsibleState.Collapsed)
+    super('MCP Servers', vscode.TreeItemCollapsibleState.Collapsed)
     this.fullPath = baseDir  // 设置 fullPath
-    // 指向 MCP 配置文件而不是脚本目录
+    // Point to MCP configuration file instead of script directory
     const mcpConfigPath = getMcpConfigPath()
     this.resourceUri = vscode.Uri.file(mcpConfigPath)
     this.contextValue = 'andrea.mcp.servers.root'
@@ -47,7 +47,7 @@ class ServerItem extends vscode.TreeItem {
     this.contextValue = enabled ? 'andrea.mcp.server.enabled' : 'andrea.mcp.server.disabled'
     this.iconPath = new vscode.ThemeIcon(enabled ? 'check' : 'circle-slash')
     this.command = { command: 'andrea.scripts.toggleSingleServer', title: 'Toggle', arguments: [this] }
-    // 使用实际的MCP服务器URL，如果没有URL则使用默认格式
+    // Use actual MCP server URL, if no URL then use default format
     this.resourceUri = serverUrl ? vscode.Uri.parse(serverUrl) : vscode.Uri.parse(`mcp-server://${name}`)
   }
 }
@@ -59,7 +59,7 @@ export class ScriptTreeProvider implements vscode.TreeDataProvider<ScriptItem> {
   refresh() { this._onDidChangeTreeData.fire() }
   getTreeItem(e: ScriptItem) { return e }
   async getChildren(element?: ScriptItem): Promise<ScriptItem[]> {
-    // 处理 MCP 服务器根节点
+    // Handle MCP server root node
     if (element && (element as any).contextValue === 'andrea.mcp.servers.root') {
       const statuses = listServerStatuses()
       const config = readMcpConfig()
@@ -76,7 +76,7 @@ export class ScriptTreeProvider implements vscode.TreeDataProvider<ScriptItem> {
     const entries = fs.readdirSync(dir)
     const out: ScriptItem[] = []
 
-    // 根节点：先添加 MCP 服务器部分，再添加新建脚本
+    // Root node: add MCP servers section first, then add new script item
     if (!element) {
       out.push(new ServersRootItem(this.rootDir) as unknown as ScriptItem)
       out.push(new NewScriptItem(this.rootDir) as unknown as ScriptItem)
@@ -107,7 +107,7 @@ export function registerScriptRunnerView(context: vscode.ExtensionContext) {
   const view = vscode.window.createTreeView('andrea.scriptsView', { treeDataProvider: provider, showCollapseAll: true })
   context.subscriptions.push(view)
 
-  // 监听 MCP 配置变更并刷新树视图
+  // Listen for MCP configuration changes and refresh tree view
   const configChangeEmitter = getConfigChangeEmitter()
   context.subscriptions.push(
     configChangeEmitter.event(() => {
@@ -130,9 +130,9 @@ export function registerScriptRunnerView(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand('andrea.scripts.refresh', () => provider.refresh()),
     vscode.commands.registerCommand('andrea.scripts.debugMcpServers', async () => {
       const statuses = listServerStatuses()
-      const msg = statuses.length === 0 
-        ? '未找到 MCP 服务器配置' 
-        : `找到 ${statuses.length} 个服务器:\n${statuses.map(s => `- ${s.name} (${s.enabled ? '已启用' : '已禁用'})`).join('\n')}`
+      const msg = statuses.length === 0
+        ? 'No MCP server configuration found'
+        : `Found ${statuses.length} servers:\n${statuses.map(s => `- ${s.name} (${s.enabled ? 'Enabled' : 'Disabled'})`).join('\n')}`
       vscode.window.showInformationMessage(msg, { modal: true })
       console.log('MCP Servers Debug:', statuses)
     }),
@@ -140,7 +140,7 @@ export function registerScriptRunnerView(context: vscode.ExtensionContext) {
       try {
         await vscode.commands.executeCommand('revealFileInOS', vscode.Uri.file(abs))
       } catch (e: any) {
-        vscode.window.showErrorMessage('打开脚本文件夹失败: ' + (e?.message || String(e)))
+        vscode.window.showErrorMessage('Failed to open script folder: ' + (e?.message || String(e)))
       }
     }),
     vscode.commands.registerCommand('andrea.scripts.openMcpConfig', async () => {
@@ -151,14 +151,14 @@ export function registerScriptRunnerView(context: vscode.ExtensionContext) {
       const statuses = listServerStatuses()
       if (!statuses.length) { await openMcpConfig(); return }
       const items = statuses.map(s => ({ label: s.name, picked: s.enabled }))
-      const selected = await vscode.window.showQuickPick(items, { title: '启用/禁用 MCP 服务器', canPickMany: true })
+      const selected = await vscode.window.showQuickPick(items, { title: 'Enable/Disable MCP Servers', canPickMany: true })
       if (!selected) return
       const enables: Record<string, boolean> = {}
       for (const s of statuses) enables[s.name] = !!selected.find(it => it.label === s.name)
       setServersEnabled(enables)
-      vscode.window.showInformationMessage('已更新 MCP 服务器启用状态')
+      vscode.window.showInformationMessage('MCP server enabled status updated')
 
-      // 强制刷新树视图，确保显示最新的服务器状态
+      // Force refresh tree view to ensure latest server status is displayed
       provider.refresh()
     }),
     vscode.commands.registerCommand('andrea.scripts.toggleSingleServer', async (item: any) => {
@@ -170,7 +170,7 @@ export function registerScriptRunnerView(context: vscode.ExtensionContext) {
       const enables: Record<string, boolean> = {}
       for (const s of statuses) enables[s.name] = s.name === name ? !current.enabled : s.enabled
       setServersEnabled(enables)
-      vscode.window.showInformationMessage(`已${current.enabled ? '禁用' : '启用'}: ${name}。下次脚本运行时生效。`)
+      vscode.window.showInformationMessage(`${current.enabled ? 'Disabled' : 'Enabled'}: ${name}. Effective at next script run.`)
       provider.refresh()
     }),
     vscode.commands.registerCommand('andrea.scripts.open', async (item: ScriptItem) => { await vscode.commands.executeCommand('vscode.open', vscode.Uri.file(item.fullPath)) }),
@@ -178,7 +178,7 @@ export function registerScriptRunnerView(context: vscode.ExtensionContext) {
       const httpEnv = process.env.MCP_CHROME_HTTP_URL || process.env.MCP_HTTP_URL
       const enabledNames = getEnabledServerNames()
       if (httpEnv) {
-        // 环境变量强制使用一个 HTTP 端点
+        // Environment variable forces use of an HTTP endpoint
         try {
           const result = await runScriptWithContext(item.fullPath, {}, { client: { httpUrl: httpEnv }, label: 'env' })
           const out = getScriptOutputChannel()
@@ -187,10 +187,10 @@ export function registerScriptRunnerView(context: vscode.ExtensionContext) {
           out.show(true)
         } catch (e: any) {
           const msg = e?.message || String(e)
-          const chosen = await vscode.window.showErrorMessage('脚本运行失败: ' + msg, '打开 MCP 配置', '选择 MCP 服务器', '查看输出')
-          if (chosen === '打开 MCP 配置') await vscode.commands.executeCommand('andrea.scripts.openMcpConfig')
-          else if (chosen === '选择 MCP 服务器') await vscode.commands.executeCommand('andrea.scripts.selectMcpServer')
-          else if (chosen === '查看输出') getScriptOutputChannel().show(true)
+          const chosen = await vscode.window.showErrorMessage('Script execution failed: ' + msg, 'Open MCP Config', 'Select MCP Server', 'View Output')
+          if (chosen === 'Open MCP Config') await vscode.commands.executeCommand('andrea.scripts.openMcpConfig')
+          else if (chosen === 'Select MCP Server') await vscode.commands.executeCommand('andrea.scripts.selectMcpServer')
+          else if (chosen === 'View Output') getScriptOutputChannel().show(true)
         }
         return
       }
@@ -198,16 +198,16 @@ export function registerScriptRunnerView(context: vscode.ExtensionContext) {
       const out = getScriptOutputChannel()
 
       if (names.length === 0) {
-        // 没有启用的MCP服务器时，直接运行脚本（不使用MCP）
+        // Run script directly when no MCP servers are enabled (not using MCP)
         try {
           const result = await runScriptWithContext(item.fullPath, {}, { client: {}, label: 'no-mcp' })
-          out.appendLine(`[无MCP] Result ${item.fullPath}`)
+          out.appendLine(`[No MCP] Result ${item.fullPath}`)
           out.appendLine(typeof result === 'string' ? result : JSON.stringify(result))
         } catch (e: any) {
-          out.appendLine(`[无MCP] 运行失败: ${e?.message || String(e)}`)
+          out.appendLine(`[No MCP] Execution failed: ${e?.message || String(e)}`)
         }
       } else {
-        // 有启用的MCP服务器时，同时运行（每个服务器一个实例）
+        // Run simultaneously when MCP servers are enabled (one instance per server)
         const runs = names.map(async name => {
           const clientOpts = getClientOptionsByName(name)
           try {
@@ -215,7 +215,7 @@ export function registerScriptRunnerView(context: vscode.ExtensionContext) {
             out.appendLine(`[${name}] Result ${item.fullPath}`)
             out.appendLine(typeof result === 'string' ? result : JSON.stringify(result))
           } catch (e: any) {
-            out.appendLine(`[${name}] 运行失败: ${e?.message || String(e)}`)
+            out.appendLine(`[${name}] Execution failed: ${e?.message || String(e)}`)
           }
         })
         await Promise.all(runs)
@@ -226,10 +226,10 @@ export function registerScriptRunnerView(context: vscode.ExtensionContext) {
     // removed: runWithServers – normal run already uses all enabled servers
     vscode.commands.registerCommand('andrea.scripts.newScript', async (node?: ScriptItem) => {
       const base = node && fs.existsSync(node.fullPath) && fs.statSync(node.fullPath).isDirectory() ? node.fullPath : abs
-      const name = await vscode.window.showInputBox({ prompt: '输入脚本文件名', value: 'new-script.js' })
+      const name = await vscode.window.showInputBox({ prompt: 'Enter script filename', value: 'new-script.js' })
       if (!name) return
       const full = path.join(base, name)
-      if (fs.existsSync(full)) { vscode.window.showErrorMessage('文件已存在'); return }
+      if (fs.existsSync(full)) { vscode.window.showErrorMessage('File already exists'); return }
       fs.writeFileSync(full, 'export async function run(ctx, args) { return { ok: true, activeDoc: ctx.activeDoc } }')
       provider.refresh()
       const doc = await vscode.workspace.openTextDocument(full)
@@ -238,18 +238,18 @@ export function registerScriptRunnerView(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand('andrea.scripts.deleteScript', async (item: ScriptItem) => {
       const p = item.fullPath
       const isDir = fs.statSync(p).isDirectory()
-      const confirm = await vscode.window.showWarningMessage(`确定删除${isDir ? '文件夹' : '文件'} ${path.basename(p)}?`, { modal: true }, '确定')
-      if (confirm !== '确定') return
-      try { if (isDir) fs.rmSync(p, { recursive: true, force: true }); else fs.unlinkSync(p) } catch (e) { vscode.window.showErrorMessage('删除失败: ' + e); return }
+      const confirm = await vscode.window.showWarningMessage(`Are you sure you want to delete ${isDir ? 'folder' : 'file'} ${path.basename(p)}?`, { modal: true }, 'Confirm')
+      if (confirm !== 'Confirm') return
+      try { if (isDir) fs.rmSync(p, { recursive: true, force: true }); else fs.unlinkSync(p) } catch (e) { vscode.window.showErrorMessage('Deletion failed: ' + e); return }
       provider.refresh()
     }),
     vscode.commands.registerCommand('andrea.scripts.renameScript', async (item: ScriptItem) => {
       const old = path.basename(item.fullPath)
-      const input = await vscode.window.showInputBox({ prompt: '重命名脚本', value: old })
+      const input = await vscode.window.showInputBox({ prompt: 'Rename script', value: old })
       if (!input || input === old) return
       const dest = path.join(path.dirname(item.fullPath), input)
-      if (fs.existsSync(dest)) { vscode.window.showErrorMessage('目标已存在'); return }
-      try { fs.renameSync(item.fullPath, dest) } catch (e) { vscode.window.showErrorMessage('重命名失败: ' + e); return }
+      if (fs.existsSync(dest)) { vscode.window.showErrorMessage('Target already exists'); return }
+      try { fs.renameSync(item.fullPath, dest) } catch (e) { vscode.window.showErrorMessage('Rename failed: ' + e); return }
       provider.refresh()
     })
   )

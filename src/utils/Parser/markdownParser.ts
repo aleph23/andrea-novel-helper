@@ -1,6 +1,6 @@
 /**
- * Markdown 文件解析器
- * 支持角色表、敏感词表、词汇表的 Markdown 格式解析
+ * Markdown File Parser
+ * Supports parsing of Markdown-formatted character galleries, sensitive words, and vocabulary lists.
  */
 
 import { Role } from '../../extension';
@@ -8,10 +8,10 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 
 /**
- * 字段的中文别名映射
+ * Chinese alias mapping for fields
  */
 export const FIELD_ALIASES: { [key: string]: string } = {
-    // 基础字段
+    // Base fields
     'name': '名称',
     'description': '描述',
     'type': '类型',
@@ -20,15 +20,15 @@ export const FIELD_ALIASES: { [key: string]: string } = {
     'affiliation': '从属',
     'alias': '别名',
     'aliases': '别名',
-    // 文本样式字段
+    // Text style fields
     'style': '样式',
     'backgroundColor': '背景色',
     'bold': '粗体',
     'italic': '斜体',
     'strikethrough': '删除线',
     'underline': '下划线',
-    
-    // 扩展字段
+
+    // Extension fields
     'age': '年龄',
     'gender': '性别',
     'occupation': '职业',
@@ -63,7 +63,7 @@ export const FIELD_ALIASES: { [key: string]: string } = {
     'education': '教育',
     'hobby': '爱好',
     'hobbies': '爱好',
-    // 敏感词修复候选（标准字段：fixes；兼容旧 fixs）
+    // Sensitive word repair candidates (Standard field: fixes; compatible with old fixs)
     'fixes': '修复',
     'fixs': '修复',
     'fix': '修复',
@@ -72,47 +72,47 @@ export const FIELD_ALIASES: { [key: string]: string } = {
 };
 
 /**
- * 根据中文别名或英文原名获取标准字段名
+ * Get standard field name based on Chinese alias or English original name
  */
 function getStandardFieldName(fieldName: string): string {
     const normalizedField = fieldName.toLowerCase().trim();
-    
-    // 如果是英文原名，直接返回
+
+    // If it's the English original name, return it directly
     if (Object.keys(FIELD_ALIASES).includes(normalizedField)) {
         return normalizedField;
     }
-    
-    // 查找中文别名对应的英文原名
+
+    // Find the English original name corresponding to the Chinese alias
     for (const [english, chinese] of Object.entries(FIELD_ALIASES)) {
         if (chinese === fieldName.trim()) {
             return english;
         }
     }
-    
-    // 如果没找到别名，返回原字段名（转小写）
+
+    // If no alias is found, return the original field name (lowercase)
     return normalizedField;
 }
 
 /**
- * 解析 Markdown 内容为角色数组
+ * Parse Markdown content into an array of Role objects
  */
 export function parseMarkdownRoles(content: string, filePath: string, packagePath: string, defaultType: string): Role[] {
     const roles: Role[] = [];
-    // 不再强制追加额外空行；直接按原始内容行遍历，末尾通过循环后统一 flush。
+    // No longer force adding an extra newline; iterate through original content lines and flush at the end.
     const lines = content.split(/\r?\n/);
-    
+
     let currentRole: Partial<Role> | null = null;
     let currentField = '';
     let currentContent: string[] = [];
-    let roleHeaderLevel = 0; // 记录角色标题的级别
-    let isInRole = false; // 标记是否在角色定义中
-    let roleDirectContent: string[] = []; // 角色下面的直接内容（不属于任何字段）
-    
+    let roleHeaderLevel = 0; // Recorded level of the character title
+    let isInRole = false; // Flag for character definition state
+    let roleDirectContent: string[] = []; // Direct content under a character (not belonging to any field)
+
     for (let i = 0; i < lines.length; i++) {
         const line = lines[i];
         const trimmedLine = line.trim();
-        
-        // 跳过空行
+
+        // Skip empty lines
         if (!trimmedLine) {
             if (currentContent.length > 0) {
                 currentContent.push('');
@@ -121,45 +121,45 @@ export function parseMarkdownRoles(content: string, filePath: string, packagePat
             }
             continue;
         }
-        
-        // 检测标题级别
+
+        // Detect header level
         const headerMatch = trimmedLine.match(/^(#+)\s+(.+)$/);
         if (headerMatch) {
             const headerLevel = headerMatch[1].length;
             const headerText = headerMatch[2].trim();
-            
-            // 检查是否有下一个可能的字段标题（子标题）
+
+            // Check for next possible field headers (subheaders)
             const hasSubHeaders = lines.slice(i + 1).some(nextLine => {
                 const nextHeaderMatch = nextLine.trim().match(/^(#+)\s+(.+)$/);
                 return nextHeaderMatch && nextHeaderMatch[1].length > headerLevel;
             });
-            
-            // 如果这是比当前角色标题级别低或相等的标题，可能是新角色
+
+            // If this header level is lower than or equal to current character title level, it might be a new character
             if (!isInRole || headerLevel <= roleHeaderLevel) {
-                // 保存当前角色
+                // Save current character
                 if (currentRole && currentRole.name) {
                     saveCurrentField(currentRole, currentField, currentContent, filePath);
-                    // 保存角色的直接内容到描述字段（如果没有描述字段的话）
+                    // Save character's direct content to description field (if no description exists)
                     saveRoleDirectContent(currentRole, roleDirectContent, filePath);
                     finalizeRole(currentRole, roles, filePath, packagePath, defaultType);
                 }
-                
-                // 检查是否是直接字段标题（即下一级标题是已知字段）
+
+                // Check if it's a direct field header (next level is a known field)
                 const hasDirectFieldHeaders = lines.slice(i + 1).some(nextLine => {
                     const nextHeaderMatch = nextLine.trim().match(/^(#+)\s+(.+)$/);
                     if (nextHeaderMatch && nextHeaderMatch[1].length === headerLevel + 1) {
                         const nextHeaderText = nextHeaderMatch[2].trim();
                         const standardFieldName = getStandardFieldName(nextHeaderText);
-                        // 检查是否是已知的基础字段或扩展字段
-                        return Object.keys(FIELD_ALIASES).includes(standardFieldName) || 
+                        // Check if it's a known base or extension field
+                        return Object.keys(FIELD_ALIASES).includes(standardFieldName) ||
                                Object.values(FIELD_ALIASES).includes(nextHeaderText.trim());
                     }
                     return false;
                 });
-                
-                // 判断是否是角色标题：有子标题且其中包含任何已知的字段标题
+
+                // Determine if it's a character title: has subheaders containing any known field title
                 if (hasSubHeaders && hasDirectFieldHeaders) {
-                    // 开始新角色
+                    // Start new character
                     currentRole = { name: headerText };
                     roleHeaderLevel = headerLevel;
                     currentField = '';
@@ -168,7 +168,7 @@ export function parseMarkdownRoles(content: string, filePath: string, packagePat
                     isInRole = true;
                     continue;
                 } else if (hasSubHeaders) {
-                    // 如果有子标题但不是字段标题，跳过（可能是章节标题）
+                    // If subheaders exist but none are field titles, skip (might be a chapter title)
                     currentRole = null;
                     currentField = '';
                     currentContent = [];
@@ -177,7 +177,7 @@ export function parseMarkdownRoles(content: string, filePath: string, packagePat
                     isInRole = false;
                     continue;
                 } else {
-                    // 没有子标题的标题，创建简单角色（只有名字）
+                    // Title without subheaders, create simple character (name only)
                     const simpleRole: Role = {
                         name: headerText,
                         type: defaultType,
@@ -185,7 +185,7 @@ export function parseMarkdownRoles(content: string, filePath: string, packagePat
                         sourcePath: filePath
                     };
                     roles.push(simpleRole);
-                    
+
                     currentRole = null;
                     currentField = '';
                     currentContent = [];
@@ -195,91 +195,91 @@ export function parseMarkdownRoles(content: string, filePath: string, packagePat
                     continue;
                 }
             }
-            
-            // 如果在角色中，且是直接子标题（字段标题）
+
+            // If inside a character and it's a direct subheader (field title)
             if (isInRole && currentRole && headerLevel === roleHeaderLevel + 1) {
-                // 保存上一个字段
+                // Save previous field
                 saveCurrentField(currentRole, currentField, currentContent, filePath);
-                
-                // 开始新字段
+
+                // Start new field
                 currentField = getStandardFieldName(headerText);
                 currentContent = [];
                 continue;
             }
-            
-            // 如果是字段内的子标题，则作为内容处理
+
+            // If it's a subheader within a field, treat as content
             if (isInRole && currentRole && headerLevel > roleHeaderLevel + 1) {
                 currentContent.push(line);
                 continue;
             }
         }
-        
-        // 处理普通内容
+
+        // Handle regular content
         if (isInRole && currentRole) {
             if (currentField) {
-                // 如果有当前字段，内容归属于该字段
+                // Content belongs to current field
                 currentContent.push(line);
             } else {
-                // 如果没有当前字段，内容归属于角色的直接内容
+                // Content belongs directly to character's direct content
                 roleDirectContent.push(line);
             }
         }
     }
-    
-    // 保存最后一个角色
+
+    // Save the last character
     if (currentRole && currentRole.name) {
         saveCurrentField(currentRole, currentField, currentContent, filePath);
-        // 保存角色的直接内容到描述字段（如果没有描述字段的话）
+        // Save character's direct content to description field (if no description exists)
         saveRoleDirectContent(currentRole, roleDirectContent, filePath);
         finalizeRole(currentRole, roles, filePath, packagePath, defaultType);
     }
-    
+
     return roles;
 }
 
 /**
- * 保存角色的直接内容（不属于任何字段的内容）到描述字段
+ * Save direct character content (not belonging to any field) to the description field
  */
 function saveRoleDirectContent(role: Partial<Role>, directContent: string[], sourcePath?: string): void {
     if (directContent.length === 0) {
         return;
     }
-    
-    // 处理 Markdown 内容，保留格式
+
+    // Process Markdown content, preserving formatting
     const processedContent = processMarkdownContent(directContent, sourcePath);
-    
+
     if (!processedContent) {
         return;
     }
-    
-    // 如果角色已经有描述字段，将直接内容添加到描述字段前面
+
+    // If character already has a description, prepend direct content
     if (role.description) {
         role.description = processedContent + '\n\n' + role.description;
     } else {
-        // 如果没有描述字段，创建描述字段
+        // Create description field if it doesn't exist
         role.description = processedContent;
     }
 }
 
 /**
- * 保存当前字段内容到角色对象
+ * Save current field content to the role object
  */
 function saveCurrentField(role: Partial<Role>, fieldName: string, content: string[], sourcePath?: string): void {
     if (!fieldName || content.length === 0) {
         return;
     }
-    
-    // 处理 Markdown 内容，保留格式
+
+    // Process Markdown content, preserving formatting
     const processedContent = processMarkdownContent(content, sourcePath);
-    
+
     if (!processedContent) {
         return;
     }
-    
-    // 根据字段类型处理内容
+
+    // Handle content based on field type
     switch (fieldName) {
         case 'name':
-            // 名字字段去除 Markdown 格式，只保留纯文本
+            // Strip Markdown formatting for names, keeping only plain text
             role.name = stripMarkdown(processedContent);
             break;
         case 'description':
@@ -292,7 +292,7 @@ function saveCurrentField(role: Partial<Role>, fieldName: string, content: strin
             role.uuid = stripMarkdown(processedContent);
             break;
         case 'color': {
-            // 提取和验证颜色格式
+            // Extract and validate color format
             const colorText = stripMarkdown(processedContent);
             const extractedColor = extractColor(colorText);
             if (extractedColor) {
@@ -301,7 +301,7 @@ function saveCurrentField(role: Partial<Role>, fieldName: string, content: strin
             break;
         }
         case 'backgroundColor': {
-            // 提取和验证背景色格式
+            // Extract and validate background color format
             const colorText = stripMarkdown(processedContent);
             const extractedColor = extractColor(colorText);
             if (extractedColor) {
@@ -313,7 +313,7 @@ function saveCurrentField(role: Partial<Role>, fieldName: string, content: strin
         case 'italic':
         case 'strikethrough':
         case 'underline': {
-            // 布尔样式字段：检查内容是否表示"true"
+            // Boolean style fields: check if content represents "true"
             const text = stripMarkdown(processedContent).toLowerCase().trim();
             const isTrue = text === 'true' || text === 'yes' || text === '是' || text === '真' || text === '1' || text === '✓' || text === '✅';
             if (isTrue) {
@@ -322,28 +322,28 @@ function saveCurrentField(role: Partial<Role>, fieldName: string, content: strin
             break;
         }
         case 'style': {
-            // style 字段：尝试解析 JSON 对象
+            // style field: attempt to parse JSON object
             const styleText = stripMarkdown(processedContent).trim();
             try {
-                // 尝试解析为 JSON
+                // Try JSON parsing
                 const parsed = JSON.parse(styleText);
                 if (typeof parsed === 'object' && parsed !== null) {
                     (role as any).style = parsed;
                 }
             } catch {
-                // 如果不是 JSON，则忽略（style 必须是有效的 JSON 对象）
+                // Ignore if not a valid JSON object (style must be valid JSON)
                 console.warn(`Invalid style format in markdown: ${styleText}`);
             }
             break;
         }
         case 'fixes':
-        case 'fixs': // 兼容旧字段
+        case 'fixs': // Compatible with old field
         case 'fix':
         case 'replacements':
         case 'replacement': {
-            // 解析修复候选：支持
-            // 1) 逗号/中文逗号/顿号/分号/空格 分隔
-            // 2) 换行分隔
+            // Parse repair candidates: supports
+            // 1) Comma/Chinese comma/ideographic comma/semicolon/space separation
+            // 2) Newline separation
             const raw = stripMarkdown(processedContent);
             const fixTokens = raw.split(/[，,;；\n\r\t\s·、]+/)
                 .map(t => t.trim())
@@ -358,7 +358,7 @@ function saveCurrentField(role: Partial<Role>, fieldName: string, content: strin
             break;
         case 'alias':
         case 'aliases':
-            // 处理别名：支持逗号分隔或换行分隔
+            // Handle aliases: supports comma or newline separation
             const aliases = stripMarkdown(processedContent)
                 .split(/[,\n]/)
                 .map(alias => alias.trim())
@@ -368,34 +368,34 @@ function saveCurrentField(role: Partial<Role>, fieldName: string, content: strin
             }
             break;
         default:
-            // 其他字段保留 Markdown 格式
+            // Other fields preserve Markdown format
             (role as any)[fieldName] = processedContent;
             break;
     }
 }
 
 /**
- * 将 Markdown 行中的相对路径图片转换为绝对路径
+ * Convert relative image paths in Markdown lines to absolute paths
  */
 function convertRelativeImagePaths(line: string, sourcePath: string): string {
-    // 匹配 Markdown 图片语法：![alt](path) 或 ![alt](path "title")
+    // Match Markdown image syntax: ![alt](path) or ![alt](path "title")
     const imageRegex = /!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)/g;
-    
+
     return line.replace(imageRegex, (match, alt, imagePath, title) => {
-        // 如果已经是绝对路径或者是 URL，则不处理
+        // Skip absolute paths, URLs, or data URIs
         if (path.isAbsolute(imagePath) || imagePath.startsWith('http://') || imagePath.startsWith('https://') || imagePath.startsWith('data:')) {
             return match;
         }
-        
+
         try {
-            // 获取 Markdown 文件所在的目录
+            // Get directory containing the Markdown file
             const sourceDir = path.dirname(sourcePath);
-            // 解析相对路径为绝对路径
+            // Resolve relative path to absolute
             const absolutePath = path.resolve(sourceDir, imagePath);
-            // 转换为 VS Code 可识别的 file:// URI
+            // Convert to file:// URI recognized by VS Code
             const fileUri = vscode.Uri.file(absolutePath).toString();
-            
-            // 重构图片链接
+
+            // Reconstruct image link
             if (title) {
                 return `![${alt}](${fileUri} "${title}")`;
             } else {
@@ -403,38 +403,38 @@ function convertRelativeImagePaths(line: string, sourcePath: string): string {
             }
         } catch (error) {
             console.warn(`Failed to convert image path: ${imagePath}`, error);
-            return match; // 出错时返回原始内容
+            return match; // Return original content on error
         }
     });
 }
 
 /**
- * 处理 Markdown 内容，保留格式并清理
+ * Process Markdown content, preserving format and cleaning up
  */
 function processMarkdownContent(lines: string[], sourcePath?: string): string {
     if (lines.length === 0) {
         return '';
     }
-    
-    // 移除前后的空行
+
+    // Remove leading and trailing empty lines
     let startIndex = 0;
     let endIndex = lines.length - 1;
-    
+
     while (startIndex < lines.length && lines[startIndex].trim() === '') {
         startIndex++;
     }
-    
+
     while (endIndex >= 0 && lines[endIndex].trim() === '') {
         endIndex--;
     }
-    
+
     if (startIndex > endIndex) {
         return '';
     }
-    
+
     const contentLines = lines.slice(startIndex, endIndex + 1);
-    
-    // 处理缩进：移除公共前导空格
+
+    // Handle indentation: remove common leading spaces
     const minIndent = contentLines
         .filter(line => line.trim() !== '')
         .reduce((min, line) => {
@@ -442,7 +442,7 @@ function processMarkdownContent(lines: string[], sourcePath?: string): string {
             const indent = match ? match[1].length : 0;
             return Math.min(min, indent);
         }, Infinity);
-    
+
     let processedLines = contentLines;
     if (minIndent > 0 && minIndent !== Infinity) {
         processedLines = contentLines.map(line => {
@@ -452,26 +452,26 @@ function processMarkdownContent(lines: string[], sourcePath?: string): string {
             return line.slice(minIndent);
         });
     }
-    
-    // 处理图片路径：将相对路径转换为绝对路径
+
+    // Handle image paths: convert relative to absolute
     if (sourcePath) {
-        processedLines = processedLines.map(line => 
+        processedLines = processedLines.map(line =>
             convertRelativeImagePaths(line, sourcePath)
         );
     }
-    
+
     return processedLines.join('\n');
 }
 
 /**
- * 从文本中提取颜色值
- * 支持多种颜色格式：#RGB, #RRGGBB, #RRGGBBAA, RGB(), RGBA(), HSL(), HSLA(), HSV(), HSVA() 以及带描述的颜色
- * 
- * 示例：
+ * Extract color value from text
+ * Supports multiple formats: #RGB, #RRGGBB, #RRGGBBAA, RGB(), RGBA(), HSL(), HSLA(), HSV(), HSVA() and colors with descriptions.
+ *
+ * Examples:
  * - "#ff1e40" -> "#ff1e40"
  * - "#ff1e40ff" -> "#ff1e40ff"
- * - "#ff1e40 (红色)" -> "#ff1e40"
- * - "红色 #ff1e40 很漂亮" -> "#ff1e40"
+ * - "#ff1e40 (Red)" -> "#ff1e40"
+ * - "Beautiful #ff1e40 red" -> "#ff1e40"
  * - "#abc" -> "#abc"
  * - "#abcd" -> "#abcd"
  * - "rgb(255, 30, 64)" -> "rgb(255, 30, 64)"
@@ -483,35 +483,35 @@ function extractColor(text: string): string | null {
     if (!text) {
         return null;
     }
-    
-    // 支持的颜色格式（按优先级排序：先匹配更复杂的格式）
+
+    // Supported color formats (sorted by priority: match more complex formats first)
     const colorPatterns = [
-        // RGB/RGBA 格式
+        // RGB/RGBA format
         /rgba?\s*\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*(?:,\s*(0?\.\d+|1(?:\.0+)?|\d+(?:\.\d+)?%?))?\s*\)/i,
-        // HSL/HSLA 格式
+        // HSL/HSLA format
         /hsla?\s*\(\s*(\d{1,3})\s*,\s*(\d{1,3})%?\s*,\s*(\d{1,3})%?\s*(?:,\s*(0?\.\d+|1(?:\.0+)?|\d+(?:\.\d+)?%?))?\s*\)/i,
-        // HSV/HSVA 格式
+        // HSV/HSVA format
         /hsva?\s*\(\s*(\d{1,3})\s*,\s*(\d{1,3})%?\s*,\s*(\d{1,3})%?\s*(?:,\s*(0?\.\d+|1(?:\.0+)?|\d+(?:\.\d+)?%?))?\s*\)/i,
-        // HEX 格式
-        /#[0-9A-Fa-f]{8}/, // #RRGGBBAA (8位，包含透明度)
-        /#[0-9A-Fa-f]{6}/, // #RRGGBB (6位标准格式)
-        /#[0-9A-Fa-f]{4}/, // #RGBA (4位，包含透明度)
-        /#[0-9A-Fa-f]{3}/  // #RGB (3位短格式)
+        // HEX format
+        /#[0-9A-Fa-f]{8}/, // #RRGGBBAA (8 chars, includes alpha)
+        /#[0-9A-Fa-f]{6}/, // #RRGGBB (6 chars standard)
+        /#[0-9A-Fa-f]{4}/, // #RGBA (4 chars, includes alpha)
+        /#[0-9A-Fa-f]{3}/  // #RGB (3 chars short format)
     ];
-    
-    // 尝试匹配各种颜色格式
+
+    // Attempt matching various color formats
     for (const pattern of colorPatterns) {
         const match = text.match(pattern);
         if (match) {
             const colorValue = match[0];
-            // 验证提取的颜色值是否有效
+            // Validate extracted color value
             if (validateColorValue(colorValue)) {
                 return colorValue;
             }
         }
     }
-    
-    // 如果没有找到颜色值，检查是否是纯颜色文本（去除所有非颜色字符后重试HEX格式）
+
+    // If no color found, check for pure hex strings after removing non-hex chars
     const cleanText = text.replace(/[^#0-9A-Fa-f]/g, '');
     if (cleanText.startsWith('#')) {
         const hexPatterns = [
@@ -526,20 +526,20 @@ function extractColor(text: string): string | null {
             }
         }
     }
-    
+
     return null;
 }
 
 /**
- * 验证颜色值是否有效
+ * Validate color value
  */
 function validateColorValue(colorValue: string): boolean {
-    // HEX 格式验证
+    // HEX format validation
     if (colorValue.startsWith('#')) {
         return /^#[0-9A-Fa-f]{3,8}$/.test(colorValue);
     }
-    
-    // RGB/RGBA 格式验证
+
+    // RGB/RGBA format validation
     if (colorValue.toLowerCase().startsWith('rgb')) {
         const rgbMatch = colorValue.match(/rgba?\s*\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*(?:,\s*(0?\.\d+|1(?:\.0+)?|\d+(?:\.\d+)?%?))?\s*\)/i);
         if (rgbMatch) {
@@ -547,26 +547,26 @@ function validateColorValue(colorValue: string): boolean {
             const red = parseInt(r, 10);
             const green = parseInt(g, 10);
             const blue = parseInt(b, 10);
-            
-            // 检查 RGB 值是否在有效范围内 (0-255)
+
+            // Check RGB values range (0-255)
             if (red < 0 || red > 255 || green < 0 || green > 255 || blue < 0 || blue > 255) {
                 return false;
             }
-            
-            // 检查透明度值是否在有效范围内 (0-1)
+
+            // Check alpha range (0-1)
             if (a !== undefined) {
                 const alpha = a.endsWith('%') ? parseFloat(a) / 100 : parseFloat(a);
                 if (alpha < 0 || alpha > 1) {
                     return false;
                 }
             }
-            
+
             return true;
         }
         return false;
     }
-    
-    // HSL/HSLA 格式验证
+
+    // HSL/HSLA format validation
     if (colorValue.toLowerCase().startsWith('hsl')) {
         const hslMatch = colorValue.match(/hsla?\s*\(\s*(\d{1,3})\s*,\s*(\d{1,3})%?\s*,\s*(\d{1,3})%?\s*(?:,\s*(0?\.\d+|1(?:\.0+)?|\d+(?:\.\d+)?%?))?\s*\)/i);
         if (hslMatch) {
@@ -574,26 +574,26 @@ function validateColorValue(colorValue: string): boolean {
             const hue = parseInt(h, 10);
             const saturation = parseInt(s, 10);
             const lightness = parseInt(l, 10);
-            
-            // 检查 HSL 值是否在有效范围内
+
+            // Check HSL values range
             if (hue < 0 || hue > 360 || saturation < 0 || saturation > 100 || lightness < 0 || lightness > 100) {
                 return false;
             }
-            
-            // 检查透明度值是否在有效范围内 (0-1)
+
+            // Check alpha range (0-1)
             if (a !== undefined) {
                 const alpha = a.endsWith('%') ? parseFloat(a) / 100 : parseFloat(a);
                 if (alpha < 0 || alpha > 1) {
                     return false;
                 }
             }
-            
+
             return true;
         }
         return false;
     }
-    
-    // HSV/HSVA 格式验证
+
+    // HSV/HSVA format validation
     if (colorValue.toLowerCase().startsWith('hsv')) {
         const hsvMatch = colorValue.match(/hsva?\s*\(\s*(\d{1,3})\s*,\s*(\d{1,3})%?\s*,\s*(\d{1,3})%?\s*(?:,\s*(0?\.\d+|1(?:\.0+)?|\d+(?:\.\d+)?%?))?\s*\)/i);
         if (hsvMatch) {
@@ -601,72 +601,72 @@ function validateColorValue(colorValue: string): boolean {
             const hue = parseInt(h, 10);
             const saturation = parseInt(s, 10);
             const value = parseInt(v, 10);
-            
-            // 检查 HSV 值是否在有效范围内
+
+            // Check HSV values range
             if (hue < 0 || hue > 360 || saturation < 0 || saturation > 100 || value < 0 || value > 100) {
                 return false;
             }
-            
-            // 检查透明度值是否在有效范围内 (0-1)
+
+            // Check alpha range (0-1)
             if (a !== undefined) {
                 const alpha = a.endsWith('%') ? parseFloat(a) / 100 : parseFloat(a);
                 if (alpha < 0 || alpha > 1) {
                     return false;
                 }
             }
-            
+
             return true;
         }
         return false;
     }
-    
+
     return false;
 }
 
 /**
- * 去除 Markdown 格式，返回纯文本
+ * Strips Markdown formatting, returning plain text
  */
 function stripMarkdown(text: string): string {
     return text
-        // 移除标题标记
+        // Remove header markers
         .replace(/^#{1,6}\s+/gm, '')
-        // 移除粗体和斜体
+        // Remove bold and italic
         .replace(/\*\*([^*]+)\*\*/g, '$1')
         .replace(/\*([^*]+)\*/g, '$1')
         .replace(/__([^_]+)__/g, '$1')
         .replace(/_([^_]+)_/g, '$1')
-        // 移除代码块
+        // Remove code blocks
         .replace(/```[\s\S]*?```/g, '')
         .replace(/`([^`]+)`/g, '$1')
-        // 移除链接
+        // Remove links
         .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
-        // 移除图片
+        // Remove images
         .replace(/!\[([^\]]*)\]\([^)]+\)/g, '$1')
-        // 移除标准列表标记（Markdown 格式）
+        // Remove standard list markers (Markdown)
         .replace(/^[\s]*[-*+]\s+/gm, '')
         .replace(/^[\s]*\d+\.\s+/gm, '')
-        // 移除 Unicode 列表符号（• ◦ ▪ ▫ ‣ ⁃ ∙ 等）
+        // Remove Unicode list symbols (• ◦ ▪ ▫ ‣ ⁃ ∙, etc.)
         .replace(/^[\s]*[•◦▪▫‣⁃∙▸▹▻►⋆★☆♦♧♠♣♡♢]\s*/gm, '')
-        // 移除中文列表标记（一、二、三... 或 1、2、3... 或 (1) (2) 等）
+        // Remove Chinese list markers
         .replace(/^[\s]*[一二三四五六七八九十]+[、．]\s*/gm, '')
         .replace(/^[\s]*\d+[、．]\s*/gm, '')
         .replace(/^[\s]*[（(]\d+[）)]\s*/gm, '')
         .replace(/^[\s]*[（(][一二三四五六七八九十]+[）)]\s*/gm, '')
-        // 移除引用标记
+        // Remove blockquote markers
         .replace(/^>\s*/gm, '')
-        // 清理多余空白
+        // Clean up redundant whitespace
         .replace(/\n\s*\n/g, '\n')
         .trim();
 }
 
 /**
- * 完成角色对象的构建
+ * Finalize character object construction
  */
 function finalizeRole(role: Partial<Role>, roles: Role[], filePath: string, packagePath: string, defaultType: string): void {
     if (!role.name) {
         return;
     }
-    
+
     const finalRole: Role = {
         name: role.name,
         type: role.type || defaultType,
@@ -675,20 +675,20 @@ function finalizeRole(role: Partial<Role>, roles: Role[], filePath: string, pack
         affiliation: role.affiliation,
         packagePath,
         sourcePath: filePath,
-        ...role // 包含所有其他扩展字段
+        ...role // Includes all other extension fields
     };
-    
+
     roles.push(finalRole);
 }
 
 /**
- * 生成 Markdown 格式的角色模板
+ * Generate Markdown character template
  */
-// 迁移模板：改由 templates/templateGenerators 提供
+// Template migration: now provided by templates/templateGenerators
 export { generateMarkdownTemplate } from '../../templates/templateGenerators';
 
 /**
- * 验证文件名是否符合要求
+ * Validate if filename meets requirements
  */
 export function validateMarkdownFileName(fileName: string, roleType: string): boolean {
     const keywords: { [key: string]: string[] } = {
@@ -696,15 +696,15 @@ export function validateMarkdownFileName(fileName: string, roleType: string): bo
         '敏感词': ['sensitive', 'word', '敏感', '敏感词'],
         '词汇': ['vocabulary', 'vocab', 'term', '词汇', '术语']
     };
-    
+
     const fileKeywords = keywords[roleType] || [];
     const lowerFileName = fileName.toLowerCase();
-    
+
     return fileKeywords.some((keyword: string) => lowerFileName.includes(keyword.toLowerCase()));
 }
 
 /**
- * 生成默认文件名
+ * Generate default filename
  */
 export function generateDefaultFileName(roleType: string): string {
     const defaultNames: { [key: string]: string } = {
@@ -712,28 +712,28 @@ export function generateDefaultFileName(roleType: string): string {
         '敏感词': 'sensitive-words',
         '词汇': 'vocabulary'
     };
-    
+
     return defaultNames[roleType] || 'character-gallery';
 }
 
 /**
- * 获取角色的扩展字段（除了基础字段之外的字段）
+ * Get extension fields of a character (excluding base fields)
  */
 export function getExtensionFields(role: Role): Array<[string, any]> {
     const baseFields = new Set(['name', 'description', 'type', 'color', 'affiliation', 'aliases', 'fixes', 'packagePath', 'sourcePath']);
     const extensionFields: Array<[string, any]> = [];
-    
+
     for (const [key, value] of Object.entries(role)) {
         if (!baseFields.has(key) && value !== undefined && value !== null && value !== '') {
             extensionFields.push([key, value]);
         }
     }
-    
+
     return extensionFields;
 }
 
 /**
- * 生成自定义文件名
+ * Generate custom filename
  */
 export function generateCustomFileName(customName: string, roleType: string): string {
     const keywords: { [key: string]: string } = {
@@ -741,14 +741,14 @@ export function generateCustomFileName(customName: string, roleType: string): st
         '敏感词': 'sensitive',
         '词汇': 'vocabulary'
     };
-    
+
     const keyword = keywords[roleType] || 'character';
-    
-    // 清理自定义名称
+
+    // Clean custom name
     const cleanName = customName
         .replace(/[^a-zA-Z0-9\u4e00-\u9fa5_-]/g, '_')
         .replace(/_+/g, '_')
         .replace(/^_|_$/g, '');
-    
+
     return `${cleanName}_${keyword}`;
 }

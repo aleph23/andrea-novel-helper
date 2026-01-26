@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import * as fs from 'fs';
 import * as path from 'path';
 
-// 预定义的常用忽略规则
+// Predefined common ignore rules
 export interface WcignoreRule {
     pattern: string;
     description: string;
@@ -11,36 +11,36 @@ export interface WcignoreRule {
 }
 
 export const COMMON_WCIGNORE_RULES: WcignoreRule[] = [
-    // 项目资源文件
-    { pattern: 'novel-helper/', description: 'Andrea Novel Helper 数据目录', category: 'project' },
-    { pattern: '*.vsix', description: 'VS Code 扩展包文件', category: 'project' },
-    { pattern: 'node_modules/', description: 'Node.js 依赖包目录', category: 'project' },
-    
-    // 编辑器配置
-    { pattern: '.vscode/', description: 'VS Code 工作区配置', category: 'editor' },
-    { pattern: '.idea/', description: 'IntelliJ IDEA 配置', category: 'editor' },
-    { pattern: '*.sublime-*', description: 'Sublime Text 配置文件', category: 'editor' },
-    
-    // 系统文件
-    { pattern: '.DS_Store', description: 'macOS 系统文件', category: 'system' },
-    { pattern: 'Thumbs.db', description: 'Windows 缩略图缓存', category: 'system' },
-    { pattern: 'desktop.ini', description: 'Windows 桌面配置', category: 'system' },
-    
-    // 版本控制
-    { pattern: '.git/', description: 'Git 版本控制目录', category: 'system' },
-    { pattern: '.svn/', description: 'SVN 版本控制目录', category: 'system' },
-    { pattern: '.hg/', description: 'Mercurial 版本控制目录', category: 'system' },
-    
-    // 其他常见
-    { pattern: '*.tmp', description: '临时文件', category: 'system' },
-    { pattern: '*.log', description: '日志文件', category: 'system' },
-    { pattern: '.out-of-code-insights/', description: '划词注解扩展数据', category: 'editor' },
+    // Project resource files
+    { pattern: 'novel-helper/', description: 'Andrea Novel Helper data directory', category: 'project' },
+    { pattern: '*.vsix', description: 'VS Code extension package files', category: 'project' },
+    { pattern: 'node_modules/', description: 'Node.js dependency directory', category: 'project' },
+
+    // Editor configurations
+    { pattern: '.vscode/', description: 'VS Code workspace configuration', category: 'editor' },
+    { pattern: '.idea/', description: 'IntelliJ IDEA configuration', category: 'editor' },
+    { pattern: '*.sublime-*', description: 'Sublime Text configuration files', category: 'editor' },
+
+    // System files
+    { pattern: '.DS_Store', description: 'macOS system file', category: 'system' },
+    { pattern: 'Thumbs.db', description: 'Windows thumbnail cache', category: 'system' },
+    { pattern: 'desktop.ini', description: 'Windows desktop configuration', category: 'system' },
+
+    // Version control
+    { pattern: '.git/', description: 'Git version control directory', category: 'system' },
+    { pattern: '.svn/', description: 'SVN version control directory', category: 'system' },
+    { pattern: '.hg/', description: 'Mercurial version control directory', category: 'system' },
+
+    // Other common
+    { pattern: '*.tmp', description: 'Temporary files', category: 'system' },
+    { pattern: '*.log', description: 'Log files', category: 'system' },
+    { pattern: '.out-of-code-insights/', description: 'Out-of-code Insights extension data', category: 'editor' },
 ];
 
 export class WcignoreManager {
     private workspaceRoot: string;
     private wcignorePath: string;
-    // 始终放首屏的推荐项
+    // Recommended items to always show in primary view
     public static readonly ALWAYS_PRIMARY = new Set<string>(['novel-helper/', '.vscode/', '.out-of-code-insights/']);
 
     constructor(workspaceRoot: string) {
@@ -49,52 +49,52 @@ export class WcignoreManager {
     }
 
     /**
-     * 读取当前 .wcignore 文件内容
+     * Read current .wcignore file content
      */
     public readWcignore(): string {
         try {
             return fs.existsSync(this.wcignorePath) ? fs.readFileSync(this.wcignorePath, 'utf8') : '';
         } catch (error) {
-            console.error('读取 .wcignore 失败:', error);
+            console.error('Failed to read .wcignore:', error);
             return '';
         }
     }
 
     /**
-     * 写入 .wcignore 文件
+     * Write .wcignore file
      */
     public writeWcignore(content: string): void {
         try {
             fs.writeFileSync(this.wcignorePath, content, 'utf8');
         } catch (error) {
-            throw new Error(`写入 .wcignore 失败: ${error instanceof Error ? error.message : String(error)}`);
+            throw new Error(`Failed to write .wcignore: ${error instanceof Error ? error.message : String(error)}`);
         }
     }
 
     /**
-     * 解析 .wcignore 内容，返回规则状态
+     * Parse .wcignore content and return rule status
      */
     public parseCurrentRules(): WcignoreRule[] {
         const content = this.readWcignore();
         const lines = content.split(/\r?\n/);
         const activePatterns = new Set<string>();
 
-        // 提取所有有效模式（支持行内注释与 \\# 字面量）
+        // Extract all valid patterns (supporting inline comments and \# literals)
         for (const raw of lines) {
             const pat = this.parseLineToPattern(raw);
             if (pat) { activePatterns.add(pat); }
         }
 
-        // 归一表：用于合并“语言一致”的预制项与自定义项
+        // Normalization table: used to merge built-in and custom items with "consistent language"
         const builtinByNorm = new Map<string, WcignoreRule>();
         for (const br of COMMON_WCIGNORE_RULES) {
             builtinByNorm.set(this.normalizeForCompare(br.pattern), { ...br, enabled: false });
         }
 
-        // 先创建结果列表，预置所有内置规则为未启用
+        // Initialize result list with all built-in rules set to disabled
         const result: WcignoreRule[] = Array.from(builtinByNorm.values());
 
-        // 应用当前启用的模式：命中内置（按归一规则）则置为启用；否则作为自定义
+        // Apply currently enabled patterns: mark matching built-in (normalized) as enabled; otherwise treat as custom
         for (const pattern of activePatterns) {
             const norm = this.normalizeForCompare(pattern);
             const hit = builtinByNorm.get(norm);
@@ -103,7 +103,7 @@ export class WcignoreManager {
             } else {
                 result.push({
                     pattern,
-                    description: '自定义规则',
+                    description: 'Custom rule',
                     category: 'custom',
                     enabled: true
                 });
@@ -114,59 +114,59 @@ export class WcignoreManager {
     }
 
     /**
-     * 行解析：支持行内注释、转义字符和引号路径
-     * - 未转义的 # 作为注释起始，\\# 保留
-     * - 支持双引号和单引号路径
-     * - 去除首尾空白，空行返回 null
+     * Parse a line: supports inline comments, escape characters, and quoted paths
+     * - Unescaped # starts a comment, \# is preserved
+     * - Supports double and single quoted paths
+     * - Strips leading/trailing whitespace, returns null for empty lines
      */
     private parseLineToPattern(rawLine: string | undefined | null): string | null {
         if (rawLine === null || rawLine === undefined) { return null; }
         let line = rawLine.replace(/\r$/, '');
         if (line.replace(/^\s+/, '').startsWith('#')) { return null; }
-        
+
         let out = '';
         let escaping = false;
         let inQuotes: '"' | "'" | null = null;
-        
+
         for (let i = 0; i < line.length; i++) {
             const ch = line[i];
-            
+
             if (escaping) {
                 out += ch;
                 escaping = false;
                 continue;
             }
-            
+
             if (ch === '\\') {
                 escaping = true;
                 continue;
             }
-            
-            // 处理引号
+
+            // Handle quotes
             if (!inQuotes && (ch === '"' || ch === "'")) {
                 inQuotes = ch;
-                continue; // 不包含引号本身
+                continue; // Skip the quote itself
             }
-            
+
             if (inQuotes && ch === inQuotes) {
                 inQuotes = null;
-                continue; // 不包含引号本身
+                continue; // Skip the quote itself
             }
-            
-            // 只有在非引号内才处理注释
+
+            // Handle comments only when not inside quotes
             if (!inQuotes && ch === '#') {
                 break;
             }
-            
+
             out += ch;
         }
-        
+
         const pattern = out.trim();
         return pattern ? pattern : null;
     }
 
     /**
-     * 按“已启用/检测存在/强推荐”将内置规则划分为首屏(primary)与更多(secondary)
+     * Classify built-in rules into primary and secondary categories based on enabled/detected/recommended status
      */
     public classifyBuiltins(currentRules?: WcignoreRule[]): { primary: WcignoreRule[]; secondary: WcignoreRule[] } {
         const rules = currentRules ?? this.parseCurrentRules();
@@ -187,7 +187,7 @@ export class WcignoreManager {
     }
 
     /**
-     * 判断模式对应的路径是否存在（仅对无通配、简单文件/目录名进行）
+     * Determine if a path corresponding to a pattern exists (only for simple file/directory names without wildcards)
      */
     public existsForPattern(pattern: string): boolean {
         const hasWildcard = /[\*\?\[\]]/.test(pattern);
@@ -199,71 +199,71 @@ export class WcignoreManager {
     }
 
     /**
-     * 确保某行存在于 .wcignore 中
+     * Ensure a line exists in the .wcignore file
      */
     public ensureLine(line: string): boolean {
         const content = this.readWcignore();
         const lines = content.split(/\r?\n/);
         const trimmedLine = line.trim();
-        
-        // 检查是否已存在
+
+        // Check if already exists
         const exists = lines.some(l => l.trim() === trimmedLine);
         if (exists) {
-            return false; // 没有变化
+            return false; // No change
         }
 
-        // 添加新行
+        // Add new line
         let newContent = content;
         if (newContent && !newContent.endsWith('\n')) {
             newContent += '\n';
         }
         newContent += trimmedLine + '\n';
-        
+
         this.writeWcignore(newContent);
-        return true; // 有变化
+        return true; // Changes made
     }
 
     /**
-     * 从 .wcignore 中移除某行
+     * Remove a line from the .wcignore file
      */
     public removeLine(line: string): boolean {
         const content = this.readWcignore();
         const lines = content.split(/\r?\n/);
         const trimmedLine = line.trim();
-        
+
         const newLines = lines.filter(l => l.trim() !== trimmedLine);
-        
+
         if (newLines.length === lines.length) {
-            return false; // 没有变化
+            return false; // No change
         }
 
         this.writeWcignore(newLines.join('\n'));
-        return true; // 有变化
+        return true; // Changes made
     }
 
     /**
-     * 添加分类注释和规则
+     * Add category comments and rules
      */
     public updateRulesByCategory(category: string, rules: WcignoreRule[], enabled: boolean): void {
         let content = this.readWcignore();
-        
+
         const categoryComment = `# ${this.getCategoryDisplayName(category)}`;
         const patterns = rules.map(r => r.pattern);
 
         if (enabled) {
-            // 添加规则
+            // Add rules
             if (!content.includes(categoryComment)) {
                 if (content && !content.endsWith('\n')) {
                     content += '\n';
                 }
                 content += '\n' + categoryComment + '\n';
             }
-            
+
             for (const pattern of patterns) {
                 this.ensureLine(pattern);
             }
         } else {
-            // 移除规则
+            // Remove rules
             for (const pattern of patterns) {
                 this.removeLine(pattern);
             }
@@ -271,12 +271,12 @@ export class WcignoreManager {
     }
 
     /**
-     * 批量更新规则
+     * Batch update rules
      */
     public batchUpdateRules(rules: WcignoreRule[]): void {
-        // 按分类组织规则
+        // Organize rules by category
         const rulesByCategory = new Map<string, WcignoreRule[]>();
-        
+
         for (const rule of rules) {
             if (!rulesByCategory.has(rule.category)) {
                 rulesByCategory.set(rule.category, []);
@@ -284,17 +284,17 @@ export class WcignoreManager {
             rulesByCategory.get(rule.category)!.push(rule);
         }
 
-        // 重新生成整个文件
+        // Regenerate entire file
         let newContent = '';
-        
-        // 添加文件头注释
-        newContent += '# Andrea Novel Helper - WordCount 忽略规则\n';
-        newContent += '# 此文件控制写作资源管理器中显示的文件和文件夹\n';
-        newContent += '# 语法与 .gitignore 相同\n\n';
 
-        // 按分类添加规则
+        // Add file header comments
+        newContent += '# Andrea Novel Helper - WordCount Ignore Rules\n';
+        newContent += '# Controls which files and folders are shown in the writing resource explorer\n';
+        newContent += '# Syntax is identical to .gitignore\n\n';
+
+        // Add rules by category
         const categoryOrder = ['project', 'editor', 'system', 'custom'];
-        
+
         for (const category of categoryOrder) {
             const categoryRules = rulesByCategory.get(category);
             if (!categoryRules || categoryRules.filter(r => r.enabled).length === 0) {
@@ -302,13 +302,13 @@ export class WcignoreManager {
             }
 
             newContent += `# ${this.getCategoryDisplayName(category)}\n`;
-            
+
             for (const rule of categoryRules) {
                 if (rule.enabled) {
                     newContent += `${rule.pattern}  # ${rule.description}\n`;
                 }
             }
-            
+
             newContent += '\n';
         }
 
@@ -317,43 +317,43 @@ export class WcignoreManager {
 
     private getCategoryDisplayName(category: string): string {
         const names: Record<string, string> = {
-            'project': '项目资源文件',
-            'editor': '编辑器配置',
-            'system': '系统文件',
-            'custom': '自定义规则'
+            'project': 'Project resource files',
+            'editor': 'Editor configurations',
+            'system': 'System files',
+            'custom': 'Custom rules'
         };
         return names[category] || category;
     }
 
     /**
-     * 获取 .wcignore 文件路径
+     * Get .wcignore file path
      */
     public getWcignorePath(): string {
         return this.wcignorePath;
     }
 
     /**
-     * 检查 .wcignore 文件是否存在
+     * Check if .wcignore file exists
      */
     public exists(): boolean {
         return fs.existsSync(this.wcignorePath);
     }
 
     /**
-     * 生成用于比较归并的规范化 key（去前导 ./ 和 /，统一分隔符）
+     * Generate a normalized key for merging (strips leading ./ and /, unifies separators)
      */
     public normalizeForCompare(pattern: string): string {
         let p = (pattern || '').trim();
         if (p.startsWith('./')) { p = p.slice(2); }
         if (p.startsWith('/')) { p = p.slice(1); }
-        // 统一 \ 为 /
+        // Unify backslashes to forward slashes
         p = p.replace(/\\/g, '/');
-        // 注意：保留末尾的 / 和 /*，因为它们有不同的语义
+        // Note: Preserve trailing / and /* as they have different semantics
         return p;
     }
 
     /**
-     * 判断给定模式在提供的规则集中（或当前文件中）是否已存在启用的等价规则
+     * Determine if an equivalent rule already exists in the provided rule set (or current file)
      */
     public isDuplicate(pattern: string, rules?: WcignoreRule[]): boolean {
         const norm = this.normalizeForCompare(pattern);
@@ -367,7 +367,7 @@ export class WcignoreManager {
         return false;
     }
 
-    /** 确保 .wcignore 存在（不存在则用默认模板创建） */
+    /** Ensure .wcignore exists (create with default template if missing) */
     public ensureExists(): void {
         if (!this.exists()) {
             this.createDefault();
@@ -375,27 +375,27 @@ export class WcignoreManager {
     }
 
     /**
-     * 创建默认的 .wcignore 文件
+     * Create default .wcignore file
      */
     public createDefault(): void {
-        const defaultRules = COMMON_WCIGNORE_RULES.filter(rule => 
+        const defaultRules = COMMON_WCIGNORE_RULES.filter(rule =>
             rule.category === 'project' || rule.pattern === '.vscode/'
         ).map(rule => ({ ...rule, enabled: true }));
-        
+
         this.batchUpdateRules(defaultRules);
     }
 
     /**
-     * 添加/移除自定义规则的便捷方法
+     * Convenience methods for adding/removing custom rules
      */
     public addCustomRule(pattern: string): void {
-    const p = (pattern || '').trim();
-    if (!p) { return; }
+        const p = (pattern || '').trim();
+        if (!p) { return; }
         this.ensureLine(p);
     }
     public removeCustomRule(pattern: string): void {
-    const p = (pattern || '').trim();
-    if (!p) { return; }
+        const p = (pattern || '').trim();
+        if (!p) { return; }
         this.removeLine(p);
     }
 }

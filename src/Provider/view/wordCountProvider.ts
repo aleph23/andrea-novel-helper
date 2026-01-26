@@ -16,12 +16,12 @@ import { getFileByPath, updateFileWritingStats, getFileUuid, registerFileChangeC
 import { getCutClipboard } from '../../utils/WordCount/wordCountCutHelper';
 import { WordCountOrderManager } from '../../utils/Order/wordCountOrder';
 
-// 特殊文件（无扩展名但需要显示）
+// Special files (no extension but need to be displayed)
 function isSpecialVisibleFile(name: string): boolean {
     return name === '.gitignore' || name === '.wcignore';
 }
 
-// 获取完整的允许文件扩展名列表（支持文件 + 参考文件）
+// Get complete list of allowed file extensions (supported files + reference files)
 function getAllowedExtensions(): string[] {
     const supportedExts = getSupportedExtensions();
     const refExts = (vscode.workspace.getConfiguration('AndreaNovelHelper')
@@ -30,7 +30,7 @@ function getAllowedExtensions(): string[] {
     return [...supportedExts, ...refExts];
 }
 
-// 统一忽略判断工具
+// Unified ignore determination tool
 function shouldIgnoreWordCountFile(fullPath: string, ignoreParser: CombinedIgnoreParser | null, config: { workspaceRoot: string, respectWcignore: boolean, respectGitignore?: boolean, includePatterns?: string[], excludePatterns?: string[], allowedLanguages?: string[] }) {
     return isFileIgnored(fullPath, {
         workspaceRoot: config.workspaceRoot,
@@ -43,7 +43,7 @@ function shouldIgnoreWordCountFile(fullPath: string, ignoreParser: CombinedIgnor
     });
 }
 
-// —— 调试工具 ——
+// —— Debugging Tools ——
 function wcDebugEnabled(): boolean {
     try {
         return vscode.workspace.getConfiguration('AndreaNovelHelper').get<boolean>('wordCount.debug', false) ?? false;
@@ -55,20 +55,20 @@ function wcDebug(...args: any[]) {
     }
 }
 
-// 新建文章/文件夹的特殊节点
+// Special nodes for creating new articles/folders
 class NewItemNode extends vscode.TreeItem {
     constructor(public readonly baseDir: string, public readonly nodeType: 'newFile' | 'newFolder') {
-        super(`+ 新建${nodeType === 'newFile' ? '文章' : '文件夹'}`, vscode.TreeItemCollapsibleState.None);
+        super(`+ New ${nodeType === 'newFile' ? 'Article' : 'Folder'}`, vscode.TreeItemCollapsibleState.None);
 
         this.resourceUri = vscode.Uri.file(baseDir);
         this.contextValue = nodeType === 'newFile' ? 'wordCountNewFile' : 'wordCountNewFolder';
         this.iconPath = new vscode.ThemeIcon(nodeType === 'newFile' ? 'file-add' : 'folder-add');
-        this.description = nodeType === 'newFile' ? '创建新的 Markdown 或文本文件' : '创建新的文件夹';
+        this.description = nodeType === 'newFile' ? 'Create a new Markdown or text file' : 'Create a new folder';
 
-        // 点击直接触发创建命令
+        // Click to directly trigger the creation command
         this.command = {
             command: nodeType === 'newFile' ? 'AndreaNovelHelper.wordCount.createNewFile' : 'AndreaNovelHelper.wordCount.createNewFolder',
-            title: nodeType === 'newFile' ? '新建文章' : '新建文件夹',
+            title: nodeType === 'newFile' ? 'New Article' : 'New Folder',
             arguments: [this]
         };
 
@@ -80,67 +80,67 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
     private _onDidChange = new vscode.EventEmitter<WordCountItem | NewItemNode | undefined>();
     readonly onDidChangeTreeData = this._onDidChange.event;
     private itemsById = new Map<string, WordCountItem | NewItemNode>();
-    
-    // TreeView 引用，用于更新标题栏描述
+
+    // TreeView reference, used to update title bar description
     private treeView: vscode.TreeView<WordCountItem | NewItemNode> | undefined;
 
-    // 缓存机制
+    // Caching mechanism
     private statsCache = new Map<string, { stats: TextStats; mtime: number; size?: number }>();
-    // 文件旧值缓存：当文件被修改时暂存旧值供 UI 显示（只显示旋转图标，保持旧字数），直到新值计算完成
+    // Old file value cache: when a file is modified, store the old value for UI display (only show rotating icon, keep old word count) until the new value calculation is complete
     private previousStatsCache = new Map<string, { stats: TextStats; mtime: number; size?: number }>();
-    // 目录临时聚合缓存（仅内存，含时间戳；文件/目录变化、强制重算或 TTL 过期时失效）
+    // Directory temporary aggregation cache (memory only, including timestamp; invalidated on file/directory changes, manual recalculation, or TTL expiration)
     private dirAggCache = new Map<string, { stats: TextStats; ts: number }>();
-    // 目录旧值缓存：当聚合被失效删除时暂存旧值供 UI 显示，直到新值计算完成
+    // Directory old value cache: when an aggregation is invalidated/deleted, store the old value for UI display until the new value calculation is complete
     private previousDirAggCache = new Map<string, { stats: TextStats; ts: number }>();
-    // 格式化缓存年龄
+    // Format cache age
     private formatCacheAge(ms: number): string {
         if (ms < 1000) return '<1s';
         if (ms < 60_000) return (ms / 1000).toFixed(ms < 5000 ? 1 : 0) + 's';
         const m = Math.floor(ms / 60000); const s = Math.floor((ms % 60000) / 1000);
         return `${m}m${s > 0 ? s + 's' : ''}`;
     }
-    // 目录聚合进行中的 Promise，用于并发去重
+    // Promises for in-progress directory aggregation, used for concurrent deduplication
     private inFlightDirAgg = new Map<string, Promise<TextStats>>();
-    // 事件驱动目录重算：子目录完成后向父目录发送链式信号
+    // Event-driven directory recalculation: chain signals to parent directory when subdirectories complete
     private dirRecalcQueue: string[] = [];
     private dirRecalcQueued = new Set<string>();
     private dirRecalcProcessing = false;
     private isInitializing = false;
     private pendingRefresh = false;
     private refreshThrottleTimer: NodeJS.Timeout | null = null;
-    
-    // 解耦：计算线程只标记脏节点，UI线程统一调度刷新
+
+    // Decoupling: calculation thread only marks dirty nodes, UI thread coordinates refreshes
     private dirtyRoots = new Set<string>();
     private pendingRefreshScheduled = false;
     private ignoreParser: CombinedIgnoreParser | null = null;
 
-    // 大文件异步精确统计支持
-    private largeApproxPending = new Set<string>(); // 仍为估算结果等待精确统计
-    private largeProcessingQueue: string[] = []; // 等待后台处理队列
-    private largeProcessingRunning = false; // 是否在运行队列
+    // Support for asynchronous accurate statistics of large files
+    private largeApproxPending = new Set<string>(); // Waiting for accurate statistics while still using estimated results
+    private largeProcessingQueue: string[] = []; // Queue waiting for background processing
+    private largeProcessingRunning = false; // Whether the processing queue is running
 
-    // Git Guard 用于缓存优化
+    // Git Guard used for cache optimization
     public gitGuard: GitGuard;
     private orderManager: WordCountOrderManager | null = null;
-    // 强制重算列表：包含后一次访问时无条件重新计算并跳过持久化缓存
+    // Forced recalculation list: paths that will skip persistent cache and be recalculated on access
     private forcedPaths = new Set<string>();
-    // 额外注册重算的文件完整路径列表，便于比对和调试
+    // List of full file paths additionally registered for recalculation, for comparison and debugging
     public recountRegisteredFiles: string[] = [];
 
-    // 状态持久化
+    // State persistence
     private expandedNodes = new Set<string>();
     private memento: vscode.Memento;
-    private hasGitRepo = false;            // 是否存在 Git 仓库 (.git)
-    private cacheTrusted = false;          // 仅在有 Git 时才认为缓存可信
-    private verifying = new Set<string>(); // 正在校验的文件，避免并发重复
+    private hasGitRepo = false;            // Whether a Git repository (.git) exists
+    private cacheTrusted = false;          // Trust cache only when Git exists
+    private verifying = new Set<string>(); // Files currently being verified, avoid concurrent duplication
 
-    // 新增：在类里加一个去重用的集合
+    // Added: A set used for deduplication within the class
     private inFlightFileStats = new Set<string>();
 
-    // 新增：首次加载进度仅显示一次
+    // Added: Show initial loading progress only once
     private initialProgressStarted = false;
     private initialProgressCompleted = false;
-    // 新增：计算进度循环是否运行中（避免重复弹出）
+    // Added: Whether the calculation progress loop is running (avoid duplicate popups)
     private computeProgressLoopRunning = false;
 
 
@@ -149,14 +149,14 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
         this.gitGuard = new GitGuard();
         this.orderManager = orderManager ?? null;
 
-        // 从工作区状态恢复展开状态
+        // Restore expanded state from workspace state
         const savedState = this.memento.get<string[]>('wordCountExpandedNodes', []);
         this.expandedNodes = new Set(savedState);
 
-        // 初始化 GitGuard
+        // Initialize GitGuard
         this.initializeGitGuard();
 
-        // 注册全局文件追踪回调
+        // Register global file tracking callback
         registerFileChangeCallback('wordCount', (event: FileChangeEvent) => {
             this.handleFileChange(event);
         });
@@ -165,73 +165,73 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
             const fsPath = doc.uri.fsPath;
             const fileName = path.basename(fsPath);
 
-            // 1) 忽略文件变化：轻操作 + 立即刷新
+            // 1) Ignore file changes: light operation + immediate refresh
             if (fileName === '.gitignore' || fileName === '.wcignore') {
-                this.refreshIgnoreParser(); // 内部: initIgnoreParser + clearCache + refresh
+                this.refreshIgnoreParser(); // Internal: initIgnoreParser + clearCache + refresh
                 return;
             }
 
-            // 2) 非跟踪类型直接忽略
+            // 2) Directly ignore untracked types
             const ext = path.extname(fileName).slice(1).toLowerCase();
             if (!isSpecialVisibleFile(fileName) && !getSupportedExtensions().includes(ext)) return;
 
-            // 3) 将当前缓存移到旧值缓存，清除当前缓存
+            // 3) Move current cache to old value cache, clear current cache
             const oldCache = this.statsCache.get(fsPath);
             if (oldCache) {
-                // 将旧值移到 previousStatsCache，用于显示旋转图标时保持原有字数
+                // Move old value to previousStatsCache, used to maintain word count while displaying rotating icon
                 this.previousStatsCache.set(fsPath, oldCache);
             }
             this.invalidateCache(fsPath);
-            
+
             const parent = path.dirname(fsPath);
-            
-            // 父目录聚合缓存也标记为旧值（触发旋转图标）
+
+            // Parent directory aggregation cache also marked as old value (triggers rotating icon)
             const parentAgg = this.dirAggCache.get(parent);
             if (parentAgg) {
                 this.previousDirAggCache.set(parent, parentAgg);
                 this.dirAggCache.delete(parent);
             }
-            
-            // 关键：立即同步刷新UI显示旋转图标（不使用防抖，确保用户能看到转圈）
-            // 刷新文件本身
+
+            // CRITICAL: Synchronously refresh UI to display rotating icon immediately (no debounce, ensure user sees rotation)
+            // Refresh the file itself
             const fileItem = this.itemsById.get(fsPath);
             if (fileItem && fileItem instanceof WordCountItem) {
                 this._onDidChange.fire(fileItem);
             }
-            // 刷新父目录
+            // Refresh parent directory
             const parentItem = this.itemsById.get(parent);
             if (parentItem && parentItem instanceof WordCountItem) {
                 this._onDidChange.fire(parentItem);
             }
-            
+
             this.markDirDirty(parent);
             this.enqueueDirRecompute(parent);
 
-            // 4) 后台计算：由 scheduleFileStat 去 worker 线程精算
+            // 4) Background calculation: accurately calculated in worker thread by scheduleFileStat
             this.scheduleFileStat(fsPath);
         });
 
         vscode.workspace.onDidChangeWorkspaceFolders(() => {
-            this.refreshIgnoreParser(); // 简化：统一进这个方法
+            this.refreshIgnoreParser(); // Simplified: unified into this method
         });
 
-        // 初始化忽略解析器
+        // Initialize ignore parser
         this.initIgnoreParser();
 
-        // 检测 Git 仓库并处理缓存可信度
+        // Detect Git repo and handle cache trust accordingly
         this.detectGitRepoAndMaybeRescan();
 
-        // 延迟执行一次文件排序键迁移（确保 globalFileTracking 有时间生成 UUID）
+        // Delay file sort key migration (ensure globalFileTracking has time to generate UUIDs)
         setTimeout(() => {
             try { this.orderManager?.migrateAllFileKeys?.(); } catch { /* ignore */ }
         }, 1500);
 
-        // 新增：首次加载时显示实时进度条（仅本会话一次）
+        // Added: show real-time progress bar on first load (only once per session)
         setTimeout(() => { void this.maybeShowInitialProgress(); }, 300);
     }
 
     /**
-     * 处理全局文件追踪事件
+     * Handle global file tracking events
      */
     private handleFileChange(event: FileChangeEvent): void {
         const filePath = event.filePath;
@@ -239,17 +239,17 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
 
         wcDebug(`WordCount: File change detected - ${event.type}: ${filePath}`);
 
-        // 检查是否为支持的文件类型或参考文件类型
+        // Check if it's a supported file type or reference file type
         const ext = path.extname(fileName).slice(1).toLowerCase();
         const supportedExts = getSupportedExtensions();
         const refExts = (vscode.workspace.getConfiguration('AndreaNovelHelper')
             .get<string[]>('wordCount.referenceVisibleExtensions', []) || [])
             .map(s => (s || '').toLowerCase());
-        
+
         const isSupported = supportedExts.includes(ext);
         const isReference = refExts.includes(ext);
         const isSpecial = isSpecialVisibleFile(fileName);
-        
+
         if (!isSpecial && !isSupported && !isReference) {
             wcDebug(`WordCount: Ignoring unsupported file type: ${ext} for ${filePath}`);
             return;
@@ -265,7 +265,7 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
                 this.markDirDirty(parent);
                 this.enqueueDirRecompute(parent);
                 this.refreshDebounced();
-                // 对于新创建的文件，只有支持的文件类型才安排后台统计，参考文件不需要
+                // For newly created files, only schedule background stats for supported file types; not needed for reference files
                 if (event.type === 'create' && isSupported) {
                     wcDebug(`WordCount: Scheduling file stats for new supported file: ${filePath}`);
                     this.scheduleFileStat(filePath);
@@ -276,32 +276,32 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
             case 'rename':
                 wcDebug(`WordCount: Processing file rename: ${event.oldPath} -> ${filePath}`);
                 if (event.oldPath) {
-                    // 删除旧路径的缓存
+                    // Delete cache for old path
                     this.statsCache.delete(event.oldPath);
-                    // 删除旧路径的子文件缓存（如果是目录）
+                    // Delete child file caches for old path (if it's a directory)
                     for (const key of Array.from(this.statsCache.keys())) {
                         if (key.startsWith(event.oldPath + path.sep)) {
                             this.statsCache.delete(key);
                         }
                     }
-                    // 删除旧路径的目录聚合缓存
+                    // Delete directory aggregation cache for old path
                     for (const key of Array.from(this.dirAggCache.keys())) {
                         if (key === event.oldPath || key.startsWith(event.oldPath + path.sep)) {
                             this.dirAggCache.delete(key);
                         }
                     }
-                    // 标记旧路径的父目录为脏
+                    // Mark old path's parent directory as dirty
                     const oldParent = path.dirname(event.oldPath);
                     this.markDirDirty(oldParent);
                     this.enqueueDirRecompute(oldParent);
                 }
-                // 处理新路径
+                // Handle new path
                 this.invalidateCache(filePath);
                 const newParent = path.dirname(filePath);
                 this.markDirDirty(newParent);
                 this.enqueueDirRecompute(newParent);
                 this.refreshDebounced();
-                // 对于支持的文件类型，安排后台统计
+                // Schedule background stats for supported file types
                 if (isSupported) {
                     wcDebug(`WordCount: Scheduling file stats for renamed supported file: ${filePath}`);
                     this.scheduleFileStat(filePath);
@@ -311,18 +311,18 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
                 break;
             case 'delete':
                 wcDebug(`WordCount: Processing file deletion: ${filePath}`);
-                // 删除文件缓存
+                // Delete file cache
                 if (this.statsCache.delete(filePath)) {
                     const parentDir = path.dirname(filePath);
                     this.markDirDirty(parentDir);
                     this.enqueueDirRecompute(parentDir);
-                    // 删除子文件缓存（如果是目录）
+                    // Delete child file caches (if it's a directory)
                     for (const key of Array.from(this.statsCache.keys())) {
                         if (key.startsWith(filePath + path.sep)) {
                             this.statsCache.delete(key);
                         }
                     }
-                    // 删除目录聚合缓存
+                    // Delete directory aggregation cache
                     for (const key of Array.from(this.dirAggCache.keys())) {
                         if (key === filePath || key.startsWith(filePath + path.sep)) {
                             this.dirAggCache.delete(key);
@@ -336,7 +336,7 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
 
     private isPathForced(p: string): boolean {
         const abs = path.resolve(p);
-        // 新增：如果在 recountRegisteredFiles 列表中，直接返回 true
+        // Added: if in recountRegisteredFiles list, return true immediately
         if (this.recountRegisteredFiles.includes(abs)) return true;
         for (const base of this.forcedPaths) {
             if (abs === base) return true;
@@ -345,26 +345,26 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
         return false;
     }
 
-    // 新增：非阻塞地安排单文件统计
+    // Added: Non-blockingly schedule single file statistics
     private scheduleFileStat(full: string, skipMarkDirty = false) {
         if (this.inFlightFileStats.has(full)) return;
         this.inFlightFileStats.add(full);
-        // 新增：有新任务时尝试显示通用计算进度条
+        // Added: Try to show general calculation progress bar when there are new tasks
         this.ensureComputeProgressLoop();
         setTimeout(async () => {
             try {
-                await this.getOrCalculateFileStats(full);   // 真正算在后台
+                await this.getOrCalculateFileStats(full);   // Truly calculate in background
             } finally {
                 this.inFlightFileStats.delete(full);
-                
+
                 // 计算完成，清除文件的旧值缓存
                 this.previousStatsCache.delete(full);
-                
+
                 const parent = path.dirname(full);
-                this.markDirDirty(parent);                  // 标脏父目录
-                this.enqueueDirRecompute(parent);           // 再次触发聚合（这次能命中缓存）
-                
-                // 批量优化：如果是批量计算模式，由调用者统一标记脏节点
+                this.markDirDirty(parent);                  // Mark parent directory as dirty
+                this.enqueueDirRecompute(parent);           // Trigger aggregation again (should hit cache this time)
+
+                // Batch optimization: in batch mode, the caller handles marking dirty nodes
                 if (!skipMarkDirty) {
                     this.markDirty(parent);
                 }
@@ -372,11 +372,11 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
         }, 0);
     }
 
-    /** 将大文件加入精确统计后台队列 */
+    /** Add large file to the accurate background statistics queue */
     private scheduleLargeAccurate(filePath: string) {
         if (this.largeProcessingQueue.includes(filePath)) return;
         this.largeProcessingQueue.push(filePath);
-        // 新增：有新大文件精算任务时尝试显示通用计算进度条
+        // Added: try to show general calculation progress bar when there are new accurate calculation tasks for large files
         this.ensureComputeProgressLoop();
         this.runLargeProcessing();
     }
@@ -386,13 +386,13 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
             const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
             if (!root) return;
             this.hasGitRepo = fs.existsSync(path.join(root, '.git'));
-            this.cacheTrusted = this.hasGitRepo; // 只有存在 git 仓库才信任缓存
+            this.cacheTrusted = this.hasGitRepo; // Trust cache only when Git repo exists
             if (!this.hasGitRepo) {
-                // 无 git：立刻强制重扫（即使当前缓存可能为空，以确保逻辑一致）
+                // No git: force full rescan immediately (even if current cache might be empty, for consistency)
                 setTimeout(() => {
                     wcDebug('noGit:forceFullRescan');
                     this.forceRecountAll();
-                    vscode.window.showInformationMessage('未检测到 Git 仓库，已强制刷新字数缓存。建议在根目录执行 git init 获得更精准的增量统计。');
+                    vscode.window.showInformationMessage('No Git repository detected, word count cache forcibly refreshed. Suggest running git init in the root directory for more accurate incremental statistics.');
                 }, 300);
             }
         } catch { /* ignore */ }
@@ -411,7 +411,7 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
                 }
             });
         } catch (error) {
-            console.warn('GitGuard 初始化失败，将使用传统缓存:', error);
+            console.warn('GitGuard initialization failed, falling back to traditional cache:', error);
         }
     }
 
@@ -423,7 +423,7 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
     }
 
     /**
-     * 公开方法，用于外部刷新忽略解析器
+     * Public method for external refresh of the ignore parser
      */
     public refreshIgnoreParser() {
         this.initIgnoreParser();
@@ -436,16 +436,16 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
         this.refreshThrottleTimer = setTimeout(() => {
             this.refreshThrottleTimer = null;
             this.refresh();
-        }, 800); // 增加到 800ms 防抖避免频繁刷新
+        }, 800); // Increased to 800ms debounce to avoid frequent refreshes
     }
 
     /**
-     * 标记节点为脏（需要刷新），但不立即触发UI更新
-     * @param rootPath 需要刷新的根节点路径，undefined表示刷新整棵树
+     * Mark node as dirty (needs refresh), but do not trigger UI update immediately
+     * @param rootPath Path of the root node to refresh, undefined means refresh the entire tree
      */
     private markDirty(rootPath?: string) {
         if (rootPath === undefined) {
-            this.dirtyRoots.add('__ROOT__'); // 特殊标记表示整棵树
+            this.dirtyRoots.add('__ROOT__'); // Special marker representing the entire tree
         } else {
             this.dirtyRoots.add(rootPath);
         }
@@ -453,8 +453,8 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
     }
 
     /**
-     * 标记节点及其所有祖先目录为脏（用于深层目录计算完成后向上传播刷新）
-     * @param nodePath 节点路径
+     * Mark a node and all its ancestor directories as dirty (used to propagate refresh upward after deep directory calculation completes)
+     * @param nodePath Node path
      */
     private markDirtyWithAncestors(nodePath: string) {
         const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
@@ -462,59 +462,59 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
 
         let current = path.resolve(nodePath);
         const root = path.resolve(workspaceRoot);
-        
-        // 从当前节点开始向上标记所有祖先目录为脏
+
+        // Start from the current node and mark all ancestor directories as dirty
         while (current.startsWith(root)) {
             this.dirtyRoots.add(current);
             if (current === root) break;
             const parent = path.dirname(current);
-            if (parent === current) break; // 防止无限循环
+            if (parent === current) break; // Avoid infinite loops
             current = parent;
         }
-        
+
         this.scheduleRefresh();
     }
 
     /**
-     * 调度UI刷新（防抖）
+     * Schedule UI refresh (debounced)
      */
     private scheduleRefresh() {
         if (this.pendingRefreshScheduled) return;
         this.pendingRefreshScheduled = true;
         setTimeout(() => {
             this.processPendingRefreshes();
-        }, 50); // 50ms批量处理
+        }, 50); // 50ms batch processing
     }
 
     /**
-     * 处理所有待刷新的节点
+     * Process all nodes pending refresh
      */
     private processPendingRefreshes() {
         this.pendingRefreshScheduled = false;
         if (this.dirtyRoots.size === 0) return;
 
-        // 如果包含整棵树刷新标记，直接刷新整棵树
+        // If entire tree refresh marker is present, refresh the entire tree directly
         if (this.dirtyRoots.has('__ROOT__')) {
             this.dirtyRoots.clear();
             this.refresh();
             return;
         }
 
-        // 否则刷新所有标记的节点
+        // Otherwise, refresh all marked nodes
         const roots = Array.from(this.dirtyRoots);
         this.dirtyRoots.clear();
-        
-        // 检查是否包含工作区根目录（工作区根目录在 itemsById 中不存在，需要特殊处理）
+
+        // Check if workspace root is included (workspace root does not exist in itemsById, needs special handling)
         const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
         const hasWorkspaceRoot = workspaceRoot && roots.some(r => path.resolve(r) === path.resolve(workspaceRoot));
-        
+
         if (hasWorkspaceRoot) {
-            // 如果标记了工作区根目录，直接刷新整棵树（因为根目录没有对应的 TreeItem）
+            // If workspace root is marked, refresh the entire tree directly (as the root directory doesn't have a corresponding TreeItem)
             wcDebug('processPendingRefreshes:workspace-root-detected', 'refreshing-entire-tree');
             this.refresh();
             return;
         }
-        
+
         for (const rootPath of roots) {
             const item = this.itemsById.get(rootPath);
             if (item && item instanceof WordCountItem) {
@@ -524,28 +524,28 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
     }
 
     /**
-     * 刷新树视图
-     * @param element 可选，指定要刷新的节点。如果不传，则刷新整棵树
+     * Refresh tree view
+     * @param element Optional, specifies the node to refresh. If not passed, refreshes the entire tree
      */
     refresh(element?: WordCountItem) {
-        // 如果正在初始化大量文件，延迟刷新
+        // If initializing large numbers of files, delay refresh
         if (this.isInitializing) {
             this.refreshDebounced();
             return;
         }
-        // 增量更新：传入element只刷新该节点，不传则刷新整棵树
+        // Incremental update: if element is passed, only refresh that node, otherwise refresh the entire tree
         this._onDidChange.fire(element);
-        
-        // 刷新时同时更新标题栏显示
+
+        // Update the title bar display simultaneously when refreshing
         this.updateTreeViewTitle();
     }
 
-    // 保存展开状态到工作区
+    // Save expanded state to workspace
     private saveExpandedState(): void {
         this.memento.update('wordCountExpandedNodes', Array.from(this.expandedNodes));
     }
 
-    // 处理节点展开
+    // Handle node expansion
     onDidExpandElement(node: WordCountItem): void {
         if (node instanceof WordCountItem) {
             this.expandedNodes.add(node.id!);
@@ -553,7 +553,7 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
         }
     }
 
-    // 处理节点折叠
+    // Handle node folding
     onDidCollapseElement(node: WordCountItem): void {
         if (node instanceof WordCountItem) {
             this.expandedNodes.delete(node.id!);
@@ -568,17 +568,17 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
     }
 
     private invalidateCache(filePath: string) {
-        // 仅删除该文件自身缓存（目录不缓存）
+        // Only delete the file's own cache (directories are not cached)
         this.statsCache.delete(filePath);
     }
 
     /**
-     * 强制重算：清空全部缓存+GitGuard哈希并刷新。
+     * Forced recalculation: clear all caches + GitGuard hashes and refresh.
      */
     public forceRecountAll() {
         wcDebug('forceRecount:all');
         const roots = vscode.workspace.workspaceFolders?.map(f => f.uri.fsPath) || [];
-        // 清空缓存但保留 previousDirAgg 供 UI 占位
+        // Clear cache but keep previousDirAgg for UI placeholder
         for (const [k, v] of this.dirAggCache.entries()) this.previousDirAggCache.set(k, v);
         this.statsCache.clear();
         this.dirAggCache.clear();
@@ -586,7 +586,7 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
         roots.forEach(r => {
             const absPath = path.resolve(r);
             this.forcedPaths.add(absPath);
-            // 只注册文件路径，排除目录
+            // Only register file paths, exclude directories
             try {
                 const dirents = fs.readdirSync(absPath, { withFileTypes: true });
                 dirents.forEach(d => {
@@ -598,12 +598,12 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
             } catch { }
         });
         this.refresh();
-        // 复用首次扫描：对每个根目录触发一次 getChildren -> calculateStatsAsync
+        // Reuse initial scan: trigger getChildren -> calculateStatsAsync for each root directory
         setTimeout(() => { this.refresh(); }, 0);
     }
 
     /**
-     * 强制重算指定文件（或目录下所有文件）。
+     * Forced recalculation of specified file (or all files in directory).
      */
     public forceRecountPath(targetPath: string) {
         if (!targetPath) return;
@@ -614,7 +614,7 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
         let st: fs.Stats | null = null;
         try { st = fs.statSync(abs); } catch { return; }
 
-        // 注册重算路径（只加入文件路径，不加入目录路径）
+        // Register recalculation path (only add file paths, not directory paths)
         if (st && st.isFile()) {
             if (!this.recountRegisteredFiles.includes(abs)) {
                 this.recountRegisteredFiles.push(abs);
@@ -622,19 +622,19 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
         }
 
         if (st.isDirectory()) {
-            // 1) 迁移现有聚合到 previous：UI 过渡
+            // 1) Migrate existing aggregation to previous: UI transition
             const copy = this.dirAggCache.get(abs);
             if (copy) this.previousDirAggCache.set(abs, copy);
 
-            // 2) 删除本目录自身聚合与在算中的聚合（不递归删子目录聚合）
+            // 2) Delete current directory's own aggregation and in-progress aggregations (no recursive deletion of subdirectory aggregations)
             this.dirAggCache.delete(abs);
             this.inFlightDirAgg.delete(abs);
 
-            // 3) 清掉该目录下所有“文件级”内存缓存，让后续聚合不会直接复用旧值
+            // 3) Clear all "file-level" memory caches in the directory, so subsequent aggregations won't reuse old values
             const prefix = abs.endsWith(path.sep) ? abs : (abs + path.sep);
             for (const key of Array.from(this.statsCache.keys())) {
                 if (key === abs || key.startsWith(prefix)) {
-                    // 只处理文件路径
+                    // Only process file paths
                     try {
                         const stat = fs.statSync(key);
                         if (stat.isFile()) {
@@ -647,45 +647,45 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
                 }
             }
         } else {
-            // 单文件：清掉该文件内存缓存，并注册重算路径
+            // Single file: clear file memory cache, and register recalculation path
             this.statsCache.delete(abs);
             if (!this.recountRegisteredFiles.includes(abs)) {
                 this.recountRegisteredFiles.push(abs);
             }
         }
 
-        // 4) 标记强制：祖先目录强制逻辑会让子文件即便命中缓存也会后台重算
+        // 4) Mark forced: ancestor directory forced logic will trigger background recalculation even if cache hits
         this.forcedPaths.add(abs);
 
-        // 5) 入队链式聚合；文件则顺带立刻做一次强制精算
+        // 5) Enqueue chain aggregation; for files, also trigger one immediate forced accurate stat
         if (st.isDirectory()) {
             this.enqueueDirRecompute(abs);
         } else {
             const parent = path.dirname(abs);
             this.markDirDirty(parent);
             this.enqueueDirRecompute(parent);
-            // 关键：强制绕过所有缓存，立即后台精算该文件
+            // CRITICAL: bypass all caches, immediately accurately calculate the file in background
             void this.getOrCalculateFileStats(abs, /*forceOverride*/ true).catch(() => { });
         }
 
-        // 6) 刷新视图（一次立即 + 一次让出事件循环后）
+        // 6) Refresh view (once immediately + once after event loop yield)
         this.refresh();
         setTimeout(() => { this.refresh(); }, 0);
-        // 用防抖：把多次目录重算合并成一次 UI 刷新
+        // Use debounce: combine multiple directory recalculations into single UI refresh
         // this.refreshDebounced();
 
     }
 
 
     /**
-     * 在有 Git 仓库的情况下，对刚激活的文件进行缓存校验：
-     *  - 读取缓存（内存或持久化）
-     *  - 新鲜计算一次
-     *  - 若 total 不一致，则认为该文件所在目录缓存不可信 -> 失效该文件与其父层目录缓存
-     *  - 若一致，不写入持久化（避免无意义写 I/O）
+     * In the presence of a Git repository, perform cache verification for a newly activated file:
+     *  - Read cache (memory or persistent)
+     *  - Perform a fresh calculation
+     *  - If total is inconsistent, consider cache of the file's directory untrustworthy -> invalidate cache for the file and its parent directories
+     *  - If consistent, do not write to persistent storage (avoid pointless I/O)
      */
     public async verifyFileCache(filePath: string) {
-        if (!this.cacheTrusted) return; // 没有 Git 仓库不做校验，直接依赖强制重算策略
+        if (!this.cacheTrusted) return; // No Git repo, no verification; rely on forced recalculation strategy
         if (this.verifying.has(filePath)) return;
         this.verifying.add(filePath);
         try {
@@ -693,7 +693,7 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
             if (!stat || !stat.isFile()) return;
             const mtime = stat.mtimeMs;
 
-            // 取基线（内存缓存 或 持久化缓存）
+            // Get baseline (memory cache or persistent cache)
             let baseline: TextStats | undefined;
             const mem = this.statsCache.get(filePath);
             if (mem && mem.mtime === mtime) baseline = mem.stats;
@@ -705,24 +705,24 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
                     if (meta?.wordCountStats && meta.mtime === mtime) baseline = meta.wordCountStats;
                 }
             }
-            if (!baseline) return; // 没有可比对的缓存，无需校验
+            if (!baseline) return; // No comparable cache, no verification needed
 
-            // 新鲜计算（不触发持久化写入）
+            // Fresh calculation (does not trigger persistent writing)
             const fresh = await countAndAnalyzeOffThread(filePath);
             if (fresh.stats.total !== baseline.total) {
                 wcDebug('verification:mismatch', filePath, 'cached', baseline.total, 'fresh', fresh.stats.total);
                 this.statsCache.set(filePath, { stats: fresh.stats, mtime });
 
-                // 只失效“父目录聚合”，不要删掉文件本身的缓存
+                // Only invalidate "parent directory aggregation", do not delete the file's own cache
                 const parent = path.dirname(filePath);
                 this.markDirDirty(parent);
                 this.enqueueDirRecompute(parent);
 
-                // 点名刷新父目录（若拿不到就刷新整棵树）
+                // Refresh parent directory (refresh entire tree if not found)
                 const parentNode = this.itemsById.get(parent);
                 this._onDidChange.fire((parentNode as any) || undefined);
 
-                // 更新持久化（确保后续启动正确）
+                // Update persistence (ensure subsequent starts are correct)
                 const ft = getFileTracker();
                 if (ft) {
                     try {
@@ -734,7 +734,7 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
                 }
             } else {
                 wcDebug('verification:match', filePath, baseline.total);
-                // 若内存没有但持久化有，可填充内存；不写持久化
+                // If not in memory but in persistent cache, fill memory; do not write persistence
                 if (!mem) this.statsCache.set(filePath, { stats: baseline, mtime });
             }
         } catch { /* ignore */ }
@@ -748,7 +748,7 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
     }
 
     async getChildren(element?: WordCountItem | NewItemNode): Promise<(WordCountItem | NewItemNode)[]> {
-        // 如果是 NewItemNode，不应该有子项
+        // If it's a NewItemNode, it shouldn't have children
         if (element instanceof NewItemNode) {
             return [];
         }
@@ -761,7 +761,7 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
         wcDebug('getChildren:enter', { root, element: element?.resourceUri.fsPath });
 
         const exts = getSupportedExtensions();
-        // 参考文件扩展：仅显示不计数
+        // Reference file extensions: displayed but not counted
         const refExts = new Set<string>(
             (vscode.workspace.getConfiguration('AndreaNovelHelper')
                 .get<string[]>('wordCount.referenceVisibleExtensions', []) || [])
@@ -769,7 +769,7 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
         );
 
     let dirents: fs.Dirent[] = [];
-    // 收集当前目录下需要批量预取的文件（仅文件）
+    // Collect child files in current directory for batch prefetching (files only)
     const prefetchFiles: string[] = [];
         try {
             dirents = await fs.promises.readdir(root, { withFileTypes: true });
@@ -786,7 +786,7 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
             const full = path.join(root, d.name);
             const uri = vscode.Uri.file(full);
 
-            // 忽略规则（统一工具） - 扩展允许的文件类型包含参考文件
+            // Ignore rules (unified tool) - allowed file types include reference files
             if (shouldIgnoreWordCountFile(full, this.ignoreParser, {
                 workspaceRoot: vscode.workspace.workspaceFolders?.[0]?.uri.fsPath || '',
                 respectWcignore: vscode.workspace.getConfiguration('AndreaNovelHelper').get<boolean>('wordCount.respectWcignore', true),
@@ -798,7 +798,7 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
                 const isExpanded = this.expandedNodes.has(full);
                 const forced = this.forcedPaths.has(path.resolve(full));
                 const cacheEntry = this.dirAggCache.get(full);
-                const cacheValid = cacheEntry && !forced; // 去除 TTL 约束，仅强制/失效时重算
+                const cacheValid = cacheEntry && !forced; // Remove TTL constraint, only recalculate when forced/invalidated
                 if (cacheValid) {
                     const item = new WordCountItem(
                         uri,
@@ -812,12 +812,12 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
                     try {
                         const ageMs = Date.now() - (cacheEntry!.ts);
                         if (item.tooltip instanceof vscode.MarkdownString) {
-                            item.tooltip.appendMarkdown(`\n\n缓存年龄: **${this.formatCacheAge(ageMs)}**`);
+                            item.tooltip.appendMarkdown(`\n\nCache Age: **${this.formatCacheAge(ageMs)}**`);
                         }
                     } catch { /* ignore */ }
                     items.push(item);
                 } else if (cacheEntry && !cacheValid) {
-                    // 强制：改回占位符显示“计算中”
+                    // Forced: switch back to placeholder displaying "Calculating..."
                     const zero: TextStats = { cjkChars: 0, asciiChars: 0, words: 0, nonWSChars: 0, nonWSNoPunct: 0, total: 0 };
                     const item = new WordCountItem(
                         uri,
@@ -831,7 +831,7 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
                     items.push(item);
                     needsAsync = true;
                 } else if (this.previousDirAggCache.has(full)) {
-                    // 没有现缓存但有旧值：显示旧值 + 旋转图标，不出现“计算中”字样
+                    // No current cache but has old value: display old value + rotating icon, do not display "Calculating..." text
                     const prev = this.previousDirAggCache.get(full)!;
                     const staleItem = new WordCountItem(
                         uri,
@@ -845,7 +845,7 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
                     try {
                         const ageMs = Date.now() - prev.ts;
                         if (staleItem.tooltip instanceof vscode.MarkdownString) {
-                            staleItem.tooltip.appendMarkdown(`\n\n旧值年龄: **${this.formatCacheAge(ageMs)}** (重算中)`);
+                            staleItem.tooltip.appendMarkdown(`\n\nOld Value Age: **${this.formatCacheAge(ageMs)}** (Recalculating...)`);
                         }
                     } catch { /* ignore */ }
                     this.itemsById.set(staleItem.id, staleItem);
@@ -872,14 +872,14 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
                 if (!special && !exts.includes(ext) && !isRef) continue;
 
                 if (isRef && !exts.includes(ext) && !special) {
-                    // 参考文件：仅展示，不计数，不排队后台
+                    // Reference file: display only, not counted, do not queue in background stats
                     const zero: TextStats = { cjkChars: 0, asciiChars: 0, words: 0, nonWSChars: 0, nonWSNoPunct: 0, total: 0 };
                     const item = new WordCountItem(uri, d.name, zero, vscode.TreeItemCollapsibleState.None, false);
                     item.id = full;
-                    // 显式标注：可在 tooltip 上注明“参考资料（不计数）”
+                    // Explicit annotation: "Reference Material (Not Counted)" can be noted in tooltip
                     try {
                         const tip = new vscode.MarkdownString(String(item.tooltip || ''));
-                        tip.appendMarkdown(`\n\n参考资料：不计入字数统计`);
+                        tip.appendMarkdown(`\n\nReference Material: Not counted in word list`);
                         tip.isTrusted = true;
                         item.tooltip = tip;
                     } catch { /* ignore */ }
@@ -894,7 +894,7 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
                         this.itemsById.set(item.id, item);
                         items.push(item);
                     } else if (this.previousStatsCache.has(full)) {
-                        // 文件有旧值：显示旧值 + 旋转图标（不显示"计算中"，保持原有字数）
+                        // File has old value: display old value + rotating icon (do not display "Calculating...", keep original word count)
                         const prev = this.previousStatsCache.get(full)!;
                         wcDebug('use-previous-cache:file', full, 'total', prev.stats.total);
                         const staleItem = new WordCountItem(uri, d.name, prev.stats, vscode.TreeItemCollapsibleState.None, false);
@@ -902,7 +902,7 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
                         staleItem.iconPath = new vscode.ThemeIcon('loading~spin');
                         try {
                             if (staleItem.tooltip instanceof vscode.MarkdownString) {
-                                staleItem.tooltip.appendMarkdown(`\n\n🔄 重新计算中...`);
+                                staleItem.tooltip.appendMarkdown(`\n\n🔄 Recalculating...`);
                             }
                         } catch { /* ignore */ }
                         this.itemsById.set(staleItem.id, staleItem);
@@ -910,7 +910,7 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
                         needsAsync = true;
                         prefetchFiles.push(full);
                     } else {
-                        // 首次加载，没有旧值：显示"计算中"
+                        // First load, no old value: display "Calculating..."
                         wcDebug('placeholder:file', full);
                         const zero: TextStats = { cjkChars: 0, asciiChars: 0, words: 0, nonWSChars: 0, nonWSNoPunct: 0, total: 0 };
                         const item = new WordCountItem(uri, d.name, zero, vscode.TreeItemCollapsibleState.None, true);
@@ -918,19 +918,19 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
                         this.itemsById.set(item.id, item);
                         items.push(item);
                         needsAsync = true;
-                        // 收集用于后端批量预取的文件路径
+                        // Collect file paths for backend batch prefetching
                         prefetchFiles.push(full);
                     }
                 }
             }
         }
 
-        // 目录在前，按名称排序
+        // Directories first, sorted by name
         // items.sort((a, b) => {
         //     const aDir = a.collapsibleState !== vscode.TreeItemCollapsibleState.None;
         //     const bDir = b.collapsibleState !== vscode.TreeItemCollapsibleState.None;
         //     if (aDir !== bDir) return aDir ? -1 : 1;
-        //     return a.label.localeCompare(b.label, 'zh');
+        //     return a.label.localeCompare(b.label, 'zh'); // zh locale for Chinese sorting
         // });
         const wordCountItems = items.filter(item => item instanceof WordCountItem) as WordCountItem[];
         if (this.orderManager) {
@@ -945,11 +945,11 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
                     if (ia !== undefined && ib !== undefined) {
                         if (ia !== ib) return ia - ib;
                     } else if (ia !== undefined) {
-                        return -1; // 有 index 的排前
+                        return -1; // Items with an index come first
                     } else if (ib !== undefined) {
                         return 1;
                     }
-                    return a.label.localeCompare(b.label, 'zh');
+                    return a.label.localeCompare(b.label, 'zh'); // zh locale for Chinese sorting
                 });
             } else {
                 sortItems(wordCountItems);
@@ -958,15 +958,15 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
             sortItems(wordCountItems);
         }
 
-        // 将排序后的项目重新组合，并在末尾添加新建项目按钮
-        // 在手动模式下：为每个项目前置索引标签（不改真实文件名，只改 label 显示）
+        // After sorting, recombine items and add "New Item" buttons at the end
+        // In manual mode: prefix each item with index tag (do not change actual filename, only label display)
         if (this.orderManager) {
             const parentFolder = element ? element.resourceUri.fsPath : (vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? '');
             if (parentFolder && this.orderManager.isManual(parentFolder)) {
                 const showInLabel = vscode.workspace.getConfiguration().get<boolean>('AndreaNovelHelper.wordCount.order.showIndexInLabel', true);
-                // 只有第一项显示索引，其余索引仅在 tooltip
-                // 在手动模式下为所有已排序项显示 [序号] 或 tooltip 索引
-                // 先根据当前显示顺序派生用户可见的序号（忽略没有 index 的项）
+                // Only the first item shows the index, others only in tooltip
+                // Display [Index] or tooltip index for all sorted items in manual mode
+                // First derive the user-visible sequence number according to the current display order (ignore items without index)
                 let visibleSeq = 1;
                 for (let i = 0; i < wordCountItems.length; i++) {
                     const it = wordCountItems[i];
@@ -974,9 +974,9 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
                     if (idxVal === undefined) continue;
                     const tag = this.orderManager.formatIndex(idxVal);
                     if (!tag) continue;
-                    const orderDisplay = visibleSeq++; // 连续序号
-                    // tooltip: 显示 原始索引(tag) 与 序号(orderDisplay)
-                    const line = `排序序号: **${orderDisplay}** (索引值: ${tag})`;
+                    const orderDisplay = visibleSeq++; // Consecutive sequence numbers
+                    // tooltip: display original index (tag) and sequence number (orderDisplay)
+                    const line = `Sort order: **${orderDisplay}** (Index: ${tag})`;
                     if (it.tooltip instanceof vscode.MarkdownString) {
                         it.tooltip.appendMarkdown(`\n\n${line}`);
                     } else {
@@ -1004,7 +1004,7 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
 
         const sortedItems: (WordCountItem | NewItemNode)[] = [...wordCountItems];
 
-        // 在文件夹末尾添加新建文章和新建文件夹按钮
+        // Add "New Article" and "New Folder" buttons at the end of the folder
         const newFileNode = new NewItemNode(root, 'newFile');
         const newFolderNode = new NewItemNode(root, 'newFolder');
 
@@ -1013,12 +1013,12 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
 
         sortedItems.push(newFileNode, newFolderNode);
 
-        // 前后端分离：getChildren 只负责渲染，不触发计算
-        // 如果发现需要计算的节点，调度后端计算任务
+        // Separation of front-end and back-end: getChildren is only responsible for rendering, not triggering calculation
+        // If nodes requiring calculation are found, schedule backend calculation tasks
         if (needsAsync) {
             wcDebug('getChildren:schedule-backend-compute', root, 'prefetchFiles', prefetchFiles.length);
-            
-            // 调度后端计算（非阻塞）
+
+            // Schedule backend calculation (non-blocking)
             void this.scheduleBackendCompute(root, dirents, prefetchFiles);
         }
 
@@ -1027,50 +1027,50 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
 
 
     /**
-     * 后端计算调度器：统一管理所有计算任务
-     * 前端通过此方法触发后端计算，计算完成后自动刷新UI
+     * Backend Calculation Scheduler: Unified management of all calculation tasks
+     * Front-end triggers backend calculation via this method, which automatically refreshes UI upon completion
      */
     private async scheduleBackendCompute(root: string, dirents: fs.Dirent[], prefetchFiles: string[]): Promise<void> {
-        // 如果初始加载还在进行中，跳过重复计算（初始加载会处理所有文件）
+        // If initial load is still in progress, skip duplicate calculation (initial load handles all files)
         if (!this.initialProgressCompleted) {
             wcDebug('scheduleBackendCompute:skip-during-initial-load', root);
             return;
         }
 
         const exts = getSupportedExtensions();
-        
-        // 1. 批量预取（若后端支持），非阻塞
+
+        // 1. Batch prefetching (if backend supported), non-blocking
         if (prefetchFiles.length > 0) {
-            try { 
-                await this.prefetchDirStatsBatchIfPossible(prefetchFiles); 
-            } catch (e) { 
+            try {
+                await this.prefetchDirStatsBatchIfPossible(prefetchFiles);
+            } catch (e) {
                 wcDebug('scheduleBackendCompute:prefetch-error', e);
             }
         }
-        
-        // 2. 启动后端批量计算任务
+
+        // 2. Start backend batch calculation task
         const batchId = `${root}_${Date.now()}`;
         wcDebug('scheduleBackendCompute:start', root, 'batchId', batchId);
-        
+
         try {
             await this.calculateStatsAsyncBatch(root, exts, dirents, batchId);
             wcDebug('scheduleBackendCompute:complete', root, 'batchId', batchId);
-            
-            // 3. 计算完成后，触发UI刷新
-            // 策略：直接刷新当前根目录节点，VS Code会自动重新调用getChildren
-            // 这样可以确保所有子目录都从dirAggCache读取最新数据渲染
+
+            // 3. Trigger UI refresh after calculation completes
+            // Strategy: Directly refresh the current root node, VS Code will automatically call getChildren again
+            // This ensures all subdirectories render latest data read from dirAggCache
             this.markDirtyWithAncestors(root);
-            
+
             wcDebug('scheduleBackendCompute:refreshed', root);
         } catch (e) {
             wcDebug('scheduleBackendCompute:error', root, e);
         }
     }
 
-    // 动态聚合目录：不写缓存；被父目录调用
-    // 动态聚合目录：不写缓存；被父目录调用（支持祖先目录强制）
+    // Dynamically aggregate directory: do not write to cache; called by parent directory
+    // Dynamically aggregate directory: do not write to cache; called by parent directory (supports ancestor directory force refresh)
     private async analyzeFolderDynamic(folder: string, exts: string[]): Promise<TextStats> {
-        const forced = this.isPathForced(folder); // ⬅ 祖先目录强制判定
+        const forced = this.isPathForced(folder); // ⬅ Ancestor directory force refresh determination
         if (!forced) {
             const hit = this.dirAggCache.get(folder);
             if (hit) {
@@ -1090,7 +1090,7 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
             let agg: TextStats = { cjkChars: 0, asciiChars: 0, words: 0, nonWSChars: 0, nonWSNoPunct: 0, total: 0 };
             try {
                 const dirents = await fs.promises.readdir(folder, { withFileTypes: true });
-                // 分离文件与子目录，避免深度递归串行阻塞
+                // Separate files and subdirectories to avoid serial blocking of deep recursion
                 const subDirs: fs.Dirent[] = [];
                 const files: fs.Dirent[] = [];
                 for (const d of dirents) {
@@ -1104,7 +1104,7 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
                     if (d.isDirectory()) subDirs.push(d); else files.push(d);
                 }
 
-                // —— 先处理文件（并发分批）——
+                // —— Process files first (concurrently in batches) ——
                 const fileBatchSize = 6;
                 for (let i = 0; i < files.length; i += fileBatchSize) {
                     const batch = files.slice(i, i + fileBatchSize);
@@ -1115,14 +1115,14 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
                         const special = isSpecialVisibleFile(d.name);
                         if (!special && !exts.includes(ext)) return null;
 
-                        // 1) 内存缓存：强制时也先用旧值占位，但仍派发后台重算
+                        // 1) Memory cache: even when forced, placeholder old values are used first, but background recalculation is still dispatched
                         const mem = this.statsCache.get(full);
                         if (mem) {
-                            if (forced) this.scheduleFileStat(full); // ⬅ 强制：有缓存也重算
+                            if (forced) this.scheduleFileStat(full); // ⬅ Forced: recalculate even if cached
                             return mem.stats;
                         }
 
-                        // 2) 持久化缓存（仅非强制时使用；强制时绕过）
+                        // 2) Persistent cache (only used when not forced; bypass if forced)
                         if (!forced) {
                             try {
                                 const ft = getFileTracker();
@@ -1138,7 +1138,7 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
                             } catch { /* ignore */ }
                         }
 
-                        // 3) 被强制或没有可用缓存 → 不阻塞：排队后台精算，聚合先略过
+                        // 3) Forced or no cache available → Non-blocking: queue for background accurate statistics, skip in aggregation for now
                         this.scheduleFileStat(full);
                         return null;
                     }));
@@ -1147,8 +1147,8 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
                     await new Promise(r => setTimeout(r, 0));
                 }
 
-                // —— 再处理子目录（并发分批）——
-                const dirBatchSize = 2; // 控制递归并发
+                // —— Process subdirectories next (concurrently in batches) ——
+                const dirBatchSize = 2; // Control recursion concurrency
                 for (let i = 0; i < subDirs.length; i += dirBatchSize) {
                     const batch = subDirs.slice(i, i + dirBatchSize);
                     const subStats = await Promise.all(batch.map(async d => {
@@ -1170,14 +1170,14 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
                 this.forcedPaths.delete(path.resolve(folder));
                 wcDebug('dir:forced-clear', folder);
             }
-            
-            // 前后端分离：后端只更新数据缓存（dirAggCache），不更新 itemsById
-            // itemsById 由 getChildren() 在渲染时统一填充，保证前端无状态
-            // 
-            // 注意：这里不主动调用 markDirty，而是由调用方（scheduleBackendCompute）
-            // 在批量计算完成后统一标记所有更新的目录，避免单个目录计算完就立即刷新UI，
-            // 实现真正的批量更新，减少刷新次数
-            
+
+            // FE/BE separation: backend only updates data cache (dirAggCache), does not update itemsById
+            // itemsById is unified filled by getChildren() during rendering to ensure front-end is stateless
+            //
+            // Note: markDirty is not called actively here, but by the caller (scheduleBackendCompute)
+            // overall marking all updated directories after batch calculation completion, avoiding
+            // immediate UI refresh for individual directory completion, achieving true batch updates and reducing refresh frequency
+
             return agg;
         })();
 
@@ -1190,7 +1190,7 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
     }
 
     /**
-     * 批量异步计算（优化版）：等待所有文件和目录计算完成后才返回
+     * Batch asynchronous calculation (optimized version): wait for all files and directories calculations to finish before returning
      */
     private async calculateStatsAsyncBatch(root: string, exts: string[], dirents: fs.Dirent[], batchId: string) {
         const fileTasks: Promise<void>[] = [];
@@ -1212,13 +1212,13 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
                 const ext = path.extname(d.name).slice(1).toLowerCase();
                 const special = isSpecialVisibleFile(d.name);
                 if (special || exts.includes(ext)) {
-                    // 将文件计算也加入等待队列
+                    // Add file calculation to wait queue
                     fileTasks.push(this.getOrCalculateFileStats(full).then(() => {}));
                 }
             }
         }
 
-        // 分批处理目录任务
+        // Batch process directory tasks
         const dirBatchSize = 5;
         for (let i = 0; i < dirTasks.length; i += dirBatchSize) {
             const batch = dirTasks.slice(i, i + dirBatchSize);
@@ -1226,19 +1226,19 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
             await new Promise(resolve => setImmediate(resolve));
         }
 
-        // 分批处理文件任务
+        // Batch process file tasks
         const fileBatchSize = 10;
         for (let i = 0; i < fileTasks.length; i += fileBatchSize) {
             const batch = fileTasks.slice(i, i + fileBatchSize);
             await Promise.all(batch);
             await new Promise(resolve => setImmediate(resolve));
         }
-        
+
         wcDebug('calculateStatsAsyncBatch:complete', root, 'dirs', dirTasks.length, 'files', fileTasks.length);
     }
 
     /**
-     * 异步计算所有统计数据（旧版，保留向后兼容）
+     * Asynchronously calculate all statistics (legacy version, kept for backward compatibility)
      */
     private async calculateStatsAsync(root: string, exts: string[], dirents: fs.Dirent[]) {
         const tasks: Promise<void>[] = [];
@@ -1255,9 +1255,9 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
             })) { continue; }
 
             if (d.isDirectory()) {
-                // analyzeFolderDynamic 内部会自动更新缓存和刷新UI
+                // analyzeFolderDynamic will automatically update cache and refresh UI internally
                 tasks.push(this.analyzeFolderDynamic(full, exts).then(() => {
-                    // 不需要额外处理，analyzeFolderDynamic已经处理了更新
+                    // No additional processing needed, analyzeFolderDynamic has handled updates
                 }));
             } else {
                 const ext = path.extname(d.name).slice(1).toLowerCase();
@@ -1265,27 +1265,27 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
                 if (special || exts.includes(ext)) {
                     // tasks.push(this.getOrCalculateFileStats(full).then(() => { }));
                     if (!this.inFlightFileStats.has(full)) {
-                        this.scheduleFileStat(full); // 统一走去重通道
+                        this.scheduleFileStat(full); // Unified deduplication channel
                     }
                 }
             }
         }
 
-        // 分批处理，避免一次性创建太多任务
+        // Batch processing to avoid creating too many tasks at once
         const batchSize = 5;
         for (let i = 0; i < tasks.length; i += batchSize) {
             const batch = tasks.slice(i, i + batchSize);
             await Promise.all(batch);
-            // 让出线程，避免阻塞UI
+            // Yield thread to avoid blocking UI
             await new Promise(resolve => setImmediate(resolve));
         }
-        
-        // 批量优化：所有任务完成后才标记当前目录为脏，只触发一次UI刷新
-        // 注意：这里不标记脏，由getChildren的then回调处理
+
+        // Batch optimization: only mark the current directory as dirty after all tasks are completed, triggering only one UI refresh
+        // Note: markDirty is not called here, handled by getChildren's then callback
     }
 
     /**
-     * 获取或计算文件统计（带缓存和 Git 优化）
+     * Get or calculate file statistics (with caching and Git optimization)
      */
     private async getOrCalculateFileStats(filePath: string, forceOverride = false, knownStats?: { mtime: number; size: number }): Promise<TextStats> {
         try {
@@ -1305,14 +1305,14 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
             const largeThreshold = cfg.get<number>('wordCount.largeFileThreshold', 50 * 1024) ?? 50 * 1024;
             const avgBytesPerChar = cfg.get<number>('wordCount.largeFileAvgBytesPerChar', 1.6) ?? 1.6;
 
-            // 1. 检查内存缓存 —— 加 size 判断
+            // 1. Check memory cache —— with size check
             const cached = this.statsCache.get(filePath);
             // const isForced = forceOverride || this.forcedPaths.has(path.resolve(filePath));
             const isForced = forceOverride || this.isPathForced(filePath);
 
             if (!isForced && cached && cached.mtime === mtime && cached.size === size && !this.largeApproxPending.has(filePath)) {
                 wcDebug('cache-hit:memory:file', filePath, 'mtime', mtime, 'size', size);
-                // 命中内存缓存时也标记父目录聚合为脏，避免目录/工作区总数长期停留在旧值
+                // When hitting memory cache, also mark parent directory aggregation as dirty to avoid directory/workspace totals being stuck at old values for a long time
                 const parent = path.dirname(filePath);
                 this.markDirDirty(parent);
                 this.enqueueDirRecompute(parent);
@@ -1320,46 +1320,46 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
             }
 
 
-            // 1.5 大文件快速估算路径（若无精确缓存或缓存为过期）
-            // 如果已有任何内存缓存（即使 size/mtime 不匹配），优先使用旧缓存并后台精算，避免估算覆盖已有精确值
+            // 1.5 Quick estimation path for large files (if no accurate cache or cache expired)
+            // If any memory cache exists (even if size/mtime mismatch), prioritize using old cache and recalculate in background, to avoid estimation overwriting existing accurate values
             if (!isForced && cached && !this.largeApproxPending.has(filePath)) {
                 try { wcDebug('cache-preserve:using-existing-cache-and-schedule-background-precise', filePath, 'cachedM', cached.mtime, 'cachedS', cached.size, 'curS', size); } catch { /* ignore */ }
-                // 后台异步精算并更新缓存/聚合
+                // Background asynchronous accurate calculation and update cache/aggregation
                 this.scheduleFileStat(filePath);
                 return cached.stats;
             }
 
             if (!isForced && size > largeThreshold && !this.largeApproxPending.has(filePath)) {
-                // 生成估算结果（只估 total，其余置 0）
+                // Generate estimation result (total only, others 0)
                 const estimatedTotal = Math.max(1, Math.floor(size / Math.max(0.1, avgBytesPerChar)));
                 const est: TextStats = { cjkChars: 0, asciiChars: 0, words: 0, nonWSChars: 0, nonWSNoPunct: 0, total: estimatedTotal };
-                // 1.5 大文件估算
+                // 1.5 Large file estimation
                 this.statsCache.set(filePath, { stats: est, mtime, size });
 
                 this.largeApproxPending.add(filePath);
                 wcDebug('largeFile:estimated', filePath, 'size', size, 'estTotal', estimatedTotal);
-                // 加入后台精确统计队列
+                // Add to background accurate statistics queue
                 this.scheduleLargeAccurate(filePath);
                 return est;
             }
 
-            // 2. 检查持久化缓存（从文件追踪数据库）
+            // 2. Check persistent cache (from file tracking database)
             const fileTracker = getFileTracker();
             if (!isForced && fileTracker) {
                 const dataManager = fileTracker.getDataManager();
                 const fileMetadata = dataManager.getFileByPath(filePath);
 
                 if (fileMetadata && fileMetadata.wordCountStats) {
-                    // 优化：复用已有的 mtime/size，不再重复 stat
+                    // Optimization: reuse existing mtime/size, avoid repeated stat
                     if (fileMetadata.mtime === mtime && (fileMetadata.size === undefined || fileMetadata.size === size)) {
-                        // 新增：命中缓存后校验 GitGuard
+                        // Added: verify GitGuard after cache hit
                         let gitOk = true;
                         if (this.gitGuard) {
                             try {
                                 gitOk = await this.gitGuard.shouldCountByGitOnly(vscode.Uri.file(filePath));
                             } catch (e) {
                                 wcDebug('gitGuard:check:error', filePath, e);
-                                gitOk = true; // 校验异常时默认允许
+                                gitOk = true; // Default allowed on verification exception
                             }
                         }
                         if (gitOk) {
@@ -1378,16 +1378,16 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
                 }
             }
 
-            // 3. 交给 asyncWordCounter
-            // 激进优化：仅当外部显式传入 knownStats (如启动阶段) 时，才向 worker 传递 mtime/size 以跳过二次 stat
-            // 常规调用（如文件变更）保持双重校验，确保安全
+            // 3. Hand over to asyncWordCounter
+            // Aggressive optimization: only when knownStats is explicitly passed (e.g., startup phase), mtime/size are passed to worker to skip redundant stat
+            // Conventional calls (e.g., file change) maintain double verification for safety
             const workerHint = knownStats ? { mtime, size } : undefined;
             const result: any = await countAndAnalyzeOffThread(filePath, workerHint);
             const stats: TextStats = (result && 'stats' in result) ? result.stats : result;
             const mtimeFromWorker = (typeof result?.mtime === 'number') ? result.mtime : undefined;
             const sizeFromWorker = (typeof result?.size === 'number') ? result.size : undefined;
 
-            // 5. 更新内存缓存（优先采用 worker 的 mtime/size）
+            // 5. Update memory cache (prioritize worker's mtime/size)
             const finalMtime = mtimeFromWorker ?? mtime;
             const finalSize = sizeFromWorker ?? size;
             const prev = this.statsCache.get(filePath);
@@ -1399,14 +1399,14 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
 
             this.statsCache.set(filePath, { stats, mtime: finalMtime, size: finalSize });
 
-            // 只有真的变了，才让父目录失效并重算
+            // Only invalidate parent directory and recalculate if it actually changed
             if (changed) {
                 this.markDirDirty(path.dirname(filePath));
                 this.enqueueDirRecompute(path.dirname(filePath));
             }
 
 
-            // 6. 持久化到文件追踪数据库（只写统计；mtime 按你的 DataManager 设计自处理）
+            // 6. Persist to file tracking database (word statistics only; mtime handled by DataManager)
             if (fileTracker) {
                 const dataManager = fileTracker.getDataManager();
                 await dataManager.addOrUpdateFile(filePath);
@@ -1416,7 +1416,7 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
 
             if (isForced) {
                 this.forcedPaths.delete(path.resolve(filePath));
-                // 新增：强制重算后移除文件路径从 recountRegisteredFiles 列表
+                // Added: remove file path from recountRegisteredFiles list after forced recalculation
                 const abs = path.resolve(filePath);
                 const idx = this.recountRegisteredFiles.indexOf(abs);
                 if (idx !== -1) this.recountRegisteredFiles.splice(idx, 1);
@@ -1429,54 +1429,54 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
         }
     }
 
-    /** 后台串行处理大文件精确统计，避免阻塞主线程 */
+    /** Background serial processing of accurate large file statistics, avoiding blocking the main thread */
     private async runLargeProcessing() {
         if (this.largeProcessingRunning) return;
         this.largeProcessingRunning = true;
         while (this.largeProcessingQueue.length) {
             const fp = this.largeProcessingQueue.shift()!;
-            if (!this.largeApproxPending.has(fp)) continue; // 已被其它路径精算
+            if (!this.largeApproxPending.has(fp)) continue; // Already accurately calculated by another path
             try {
                 wcDebug('largeFile:processing:start', fp);
                 const stOnDisk = await fs.promises.stat(fp).catch(() => null);
                 if (!stOnDisk || !stOnDisk.isFile()) { this.largeApproxPending.delete(fp); continue; }
-                // 调用异步计数（可能返回 {stats, mtime, size, hash}，也可能直接是 TextStats）
+                // Call asynchronous counting (may return {stats, mtime, size, hash}, or directly TextStats)
                 const res: any = await countAndAnalyzeOffThread(fp);
                 const textStats = (res && typeof res === 'object' && 'stats' in res) ? res.stats : res;
                 const mtimeFromWorker = (typeof res?.mtime === 'number') ? res.mtime : stOnDisk.mtimeMs;
                 const sizeFromWorker = (typeof res?.size === 'number') ? res.size : stOnDisk.size;
-                // 回写内存缓存：带上 mtime + size，避免 mtime 分辨率导致的误命中
+                // Write back to memory cache: include mtime + size to avoid false hits caused by mtime resolution
                 this.statsCache.set(fp, { stats: textStats, mtime: mtimeFromWorker, size: sizeFromWorker });
                 this.largeApproxPending.delete(fp);
-                // 失效目录聚合缓存以触发刷新
+                // Invalidate directory aggregation cache to trigger refresh
                 this.markDirDirty(path.dirname(fp));
                 this.enqueueDirRecompute(path.dirname(fp));
                 wcDebug('largeFile:processing:done', fp, 'total', textStats.total);
-                // 解耦：只标记脏节点
+                // Decouple: only mark node as dirty
                 this.markDirty(path.dirname(fp));
             } catch (e) {
                 wcDebug('largeFile:processing:error', fp, e);
-                // 出错也移除，避免无限循环
+                // Remove on error too, to avoid infinite loops
                 this.largeApproxPending.delete(fp);
             }
-            // 小延迟让出事件循环，避免长时间占用
+            // Small delay to yield event loop, avoid long-term occupancy
             await new Promise(res => setTimeout(res, 5));
         }
-        // 队列清空后，对根目录做一次最终聚合，确保总数一致
+        // Perform a final aggregation for root directories after queue is cleared, to ensure total consistency
         try {
             const roots = vscode.workspace.workspaceFolders?.map(f => f.uri.fsPath) || [];
             for (const r of roots) {
                 this.markDirDirty(r);
                 this.enqueueDirRecompute(r);
-                // 解耦：只标记根目录为脏
+                // Decouple: only mark root directory as dirty
                 this.markDirty(r);
             }
         } catch { /* ignore */ }
         this.largeProcessingRunning = false;
     }
 
-    // 目录聚合通过 dirAggCache 临时缓存，无持久化
-    /** 标记目录脏：保存旧聚合值，移除现值（不递归） */
+    // Directory aggregation via dirAggCache temporary cache, no persistence
+    /** Mark directory as dirty: save old aggregation value, remove current value (non-recursive) */
     private markDirDirty(dir: string) {
         if (!dir) return;
         const cur = this.dirAggCache.get(dir);
@@ -1484,7 +1484,7 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
         this.dirAggCache.delete(dir);
     }
 
-    /** 入队目录重算（事件链） */
+    /** Enqueue directory recalculation (event chain) */
     private enqueueDirRecompute(dir: string) {
         if (!dir) return;
         const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
@@ -1495,15 +1495,15 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
         if (!this.dirRecalcProcessing) this.processDirRecalcQueue();
     }
 
-    /** 处理目录重算队列：单层聚合+向上扩散 */
+    /** Process directory recalculation queue: single-layer aggregation + upward diffusion */
     private async processDirRecalcQueue() {
         this.dirRecalcProcessing = true;
         const affectedDirs = new Set<string>();
-        
+
         while (this.dirRecalcQueue.length) {
             const dir = this.dirRecalcQueue.shift()!;
             this.dirRecalcQueued.delete(dir);
-            try { 
+            try {
                 await this.recomputeDirAggregate(dir);
                 affectedDirs.add(dir);
             } catch (e) { wcDebug('dirRecalc:error', dir, e); }
@@ -1512,23 +1512,23 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
             if (parent && parent !== dir && parent.startsWith(root)) this.enqueueDirRecompute(parent);
             await new Promise(r => setImmediate(r));
         }
-        
-        // 解耦：批处理完成后统一标记所有受影响的目录
+
+        // Decouple: uniformly mark all affected directories as dirty after batch processing completion
         for (const dir of affectedDirs) {
             this.markDirty(dir);
         }
-        
+
         this.dirRecalcProcessing = false;
     }
 
-    /** 非递归聚合目录：依赖子目录已更新的聚合值 + 文件最新值（支持祖先目录强制） */
+    /** Non-recursive directory aggregation: depends on updated aggregation values of subdirectories + latest file values (supports ancestor directory force refresh) */
     private async recomputeDirAggregate(dir: string) {
         let agg: TextStats = { cjkChars: 0, asciiChars: 0, words: 0, nonWSChars: 0, nonWSNoPunct: 0, total: 0 };
         const processedFiles = new Set<string>();
         try {
             const dirents = await fs.promises.readdir(dir, { withFileTypes: true });
             const exts = getSupportedExtensions();
-            const forcedDir = this.isPathForced(dir); // ⬅ 当前目录是否处于强制状态
+            const forcedDir = this.isPathForced(dir); // ⬅ Whether current directory is in forced state
 
             for (const d of dirents) {
                 const full = path.join(dir, d.name);
@@ -1544,25 +1544,25 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
                     const childAgg = this.dirAggCache.get(full)?.stats;
                     if (childAgg) agg = mergeStats(agg, childAgg);
 
-                    // 目录项这里不递归；若需要可在别处触发 analyzeFolderDynamic
-                    // （保持“非递归聚合”的语义）
+                    // Directory items do not recurse here; could be triggered elsewhere via analyzeFolderDynamic if needed
+                    // (Maintains "non-recursive aggregation" semantics)
                 } else {
                     const ext = path.extname(d.name).slice(1).toLowerCase();
                     const special = isSpecialVisibleFile(d.name);
                     if (!special && !exts.includes(ext)) continue;
 
-                    const forcedHere = forcedDir || this.isPathForced(full); // ⬅ 文件是否被祖先目录强制
+                    const forcedHere = forcedDir || this.isPathForced(full); // ⬅ Whether file is forced by ancestor directory
                     const cached = this.statsCache.get(full)?.stats;
 
                     if (cached) {
-                        // 用旧值占位（避免 UI 抖动），但若是强制刷新，仍然派发精算
+                        // Use old value as placeholder (avoid UI jitter), but still dispatch accurate calculation if force refresh
                         agg = mergeStats(agg, cached);
                         processedFiles.add(path.resolve(full));
                         if (forcedHere) {
-                            this.scheduleFileStat(full); // ⬅ 即便有缓存也派发后台重算
+                            this.scheduleFileStat(full); // ⬅ Even if cached, dispatch background recalculation
                         }
                     } else {
-                        // 无缓存：不阻塞链式聚合；安排后台计算，回写后会再次聚合刷新
+                        // No cache: do not block chain aggregation; schedule background calculation, which will trigger aggregation refresh again after write-back
                         this.scheduleFileStat(full);
                     }
                 }
@@ -1572,7 +1572,7 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
         this.dirAggCache.set(dir, { stats: agg, ts: Date.now() });
         this.previousDirAggCache.delete(dir);
 
-        // 重算完成后清除目录 forced 标记（避免重复被视为强制状态）
+        // Clear directory forced marker after recalculation complete (avoid being considered forced state repeatedly)
         const rdir = path.resolve(dir);
         if (this.forcedPaths.has(rdir)) {
             this.forcedPaths.delete(rdir);
@@ -1614,7 +1614,7 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
     }
 
 
-    /** 目录聚合缓存 TTL(ms)，可配置 AndreaNovelHelper.wordCount.dirAggTTL，默认 2000，最小 500 */
+    /** Directory aggregation cache TTL (ms), configurable via AndreaNovelHelper.wordCount.dirAggTTL, default 2000, minimum 500 */
     private getDirAggTTL(): number {
         try {
             const cfg = vscode.workspace.getConfiguration('AndreaNovelHelper');
@@ -1623,14 +1623,14 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
         } catch { return 2000; }
     }
 
-    /** 设置 TreeView 引用（用于更新标题栏） */
+    /** Set TreeView reference (used for title bar updates) */
     public setTreeView(treeView: vscode.TreeView<WordCountItem | NewItemNode>): void {
         this.treeView = treeView;
-        // 初始化时更新一次标题
+        // Update title once on initialization
         this.updateTreeViewTitle();
     }
-    
-    /** 通过路径拿到真实的 TreeItem */
+
+    /** Get the real TreeItem by path */
     public getItemById(id: string): WordCountItem | undefined {
         const item = this.itemsById.get(id);
         return item instanceof WordCountItem ? item : undefined;
@@ -1642,7 +1642,7 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
         return item instanceof WordCountItem ? item : undefined;
     }
 
-    /** 获取文件的字数统计 */
+    /** Get word count statistics for a file */
     public async getFileStats(filePath: string): Promise<TextStats | null> {
         try {
             return await this.getOrCalculateFileStats(filePath);
@@ -1652,71 +1652,71 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
         }
     }
 
-    /** 获取文件的总字数 */
+    /** Get the total word count of a file */
     public async getFileWordCount(filePath: string): Promise<number> {
         const stats = await this.getFileStats(filePath);
         return stats ? stats.total : 0;
     }
-    
-    /** 获取工作区根目录的总字数统计 */
+
+    /** Get total word count statistics for the workspace root directory */
     public getWorkspaceTotalStats(): TextStats | null {
         const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
         if (!workspaceRoot) return null;
-        
-        // 尝试从缓存读取工作区根目录聚合
+
+        // Try to read workspace root aggregation from cache
         const rootAgg = this.dirAggCache.get(workspaceRoot);
         if (rootAgg) return rootAgg.stats;
-        
-        // 如果工作区根目录没有聚合缓存，手动聚合所有一级子目录和文件
-        // 这样可以确保即使根目录聚合未完成，也能显示正确的总数
+
+        // If workspace root doesn't have aggregation cache, manually aggregate all top-level subdirectories and files
+        // This ensures the correct total can be displayed even if root aggregation is not complete
         try {
             const dirents = fs.readdirSync(workspaceRoot, { withFileTypes: true });
             let total: TextStats = { cjkChars: 0, asciiChars: 0, words: 0, nonWSChars: 0, nonWSNoPunct: 0, total: 0 };
-            
+
             for (const d of dirents) {
                 const full = path.join(workspaceRoot, d.name);
-                
-                // 检查是否应该忽略
+
+                // Check if it should be ignored
                 if (shouldIgnoreWordCountFile(full, this.ignoreParser, {
                     workspaceRoot,
                     respectWcignore: vscode.workspace.getConfiguration('AndreaNovelHelper').get<boolean>('wordCount.respectWcignore', true),
                     respectGitignore: vscode.workspace.getConfiguration('AndreaNovelHelper').get<boolean>('wordCount.respectGitignore', true),
                     allowedLanguages: getAllowedExtensions()
                 })) continue;
-                
+
                 if (d.isDirectory()) {
-                    // 读取子目录的聚合缓存
+                    // Read aggregation cache for subdirectories
                     const dirAgg = this.dirAggCache.get(full);
                     if (dirAgg) {
                         total = mergeStats(total, dirAgg.stats);
                     }
                 } else {
-                    // 读取文件的统计缓存
+                    // Read statistical cache for files
                     const fileStats = this.statsCache.get(full);
                     if (fileStats) {
                         total = mergeStats(total, fileStats.stats);
                     }
                 }
             }
-            
+
             return total.total > 0 ? total : null;
         } catch {
             return null;
         }
     }
-    
-    /** 更新 TreeView 标题栏显示 */
+
+    /** Update TreeView title bar display */
     private updateTreeViewTitle(): void {
         if (!this.treeView) return;
-        
+
         const stats = this.getWorkspaceTotalStats();
         if (stats) {
-            // 根据配置格式化字数（与节点显示保持一致）
+            // Format word count based on configuration (consistent with node display)
             const cfg = vscode.workspace.getConfiguration();
             const mode = cfg.get<string>('AndreaNovelHelper.wordCount.displayFormat', 'raw');
             const total = stats.total;
             let formatted: string;
-            
+
             switch (mode) {
                 case 'wan':
                     if (total >= 10000) {
@@ -1743,22 +1743,22 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
                 default:
                     formatted = String(total);
             }
-            
+
             this.treeView.description = `(${formatted})`;
         } else {
-            this.treeView.description = '(计算中...)';
+            this.treeView.description = '(Calculating...)';
         }
     }
 
-    /** 清理资源 */
+    /** Clean up resources */
     public dispose(): void {
-        // 取消注册全局文件追踪回调
+        // Unregister global file tracking callback
         unregisterFileChangeCallback('wordCount');
-        
+
         if (this.gitGuard) {
             this.gitGuard.dispose();
         }
-        // 写出启动快照：仅保存相对路径及其统计结果（相对于工作区）
+        // Write out startup snapshot: only save relative paths and their statistics results (relative to workspace)
         try {
             const cfg = vscode.workspace.getConfiguration('AndreaNovelHelper.startupSnapshot');
             if (cfg.get<boolean>('enabled', true)) {
@@ -1777,7 +1777,7 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
                             const st = fs.statSync(p);
                             if (!st.isFile()) continue;
 
-                            const rel = path.relative(ws, p).split(path.sep).join('/'); // 只能存相对路径
+                            const rel = path.relative(ws, p).split(path.sep).join('/'); // Only relative paths can be stored
                             const cached = this.statsCache.get(p);
                             if (!cached) continue;
 
@@ -1803,7 +1803,7 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
         } catch { /* ignore */ }
     }
 
-    // 新增：收集需要进行字数统计的支持文件（忽略参考文件与忽略规则）
+    // Added: Collect supported files needing word count statistics (ignoring reference files and ignore rules)
     private async collectSupportedFiles(root: string): Promise<string[]> {
         const results: string[] = [];
         const stack: string[] = [root];
@@ -1824,7 +1824,7 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
             for (const d of dirents) {
                 const full = path.join(dir, d.name);
 
-                // 忽略规则统一判断（允许的语言包含支持+参考扩展，但真正加入结果时仅保留支持扩展）
+                // Unified ignore rule determination (allowed languages include support + reference extensions, but only supported extensions are kept when adding to results)
                 try {
                     if (shouldIgnoreWordCountFile(full, this.ignoreParser, {
                         workspaceRoot: vscode.workspace.workspaceFolders?.[0]?.uri.fsPath || '',
@@ -1843,7 +1843,7 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
                 const special = (name === '.gitignore' || name === '.wcignore');
                 if (special) { continue; }
                 const ext = path.extname(name).slice(1).toLowerCase();
-                // 仅统计“支持的写作文件”，排除参考文件
+                // Only count "supported writing files", excluding reference files
                 if (!supportedExts.has(ext)) { continue; }
 
                 results.push(full);
@@ -1852,7 +1852,7 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
         return results;
     }
 
-    // 新增：首次加载时的进度条（实时更新）
+    // Added: Progress bar for first load (real-time updates)
     private async maybeShowInitialProgress(): Promise<void> {
         if (this.initialProgressStarted) return;
         this.initialProgressStarted = true;
@@ -1863,31 +1863,31 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
         try {
             await vscode.window.withProgress({
                 location: vscode.ProgressLocation.Notification,
-                title: '正在加载字数统计…',
+                title: 'Loading Word Count...',
                 cancellable: false
             }, async (progress) => {
                 const startTime = Date.now();
                 const formatElapsed = () => ((Date.now() - startTime) / 1000).toFixed(1) + 's';
-                
-                progress.report({ message: '扫描文件中… 0.0s' });
+
+                progress.report({ message: 'Scanning files... 0.0s' });
 
                 const phaseStartScan = Date.now();
 
-                // 使用 fast-glob 高效扫描文件
+                // Use fast-glob for efficient file scanning
                 const supportedExts = getSupportedExtensions();
                 const refExts = (vscode.workspace.getConfiguration('AndreaNovelHelper')
                     .get<string[]>('wordCount.referenceVisibleExtensions', []) || [])
                     .map(s => (s || '').toLowerCase());
                 const allAllowedExts = [...supportedExts, ...refExts];
-                
+
                 const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath || '';
                 const respectWcignore = vscode.workspace.getConfiguration('AndreaNovelHelper').get<boolean>('wordCount.respectWcignore', true);
                 const respectGitignore = vscode.workspace.getConfiguration('AndreaNovelHelper').get<boolean>('wordCount.respectGitignore', true);
-                
-                // 构建 glob 模式：扫描支持的文件类型 + 参考文件类型
+
+                // Build glob patterns: scan supported file types + reference file types
                 const patterns = allAllowedExts.map(ext => `**/*.${ext}`);
-                
-                // 构建 ignore 模式：固定忽略的目录和文件
+
+                // Build ignore patterns: directories and files to ignore consistently
                 const ignorePatterns = [
                     '**/node_modules/**',
                     '**/.git/**',
@@ -1902,8 +1902,8 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
                     '**/.gitignore',
                     '**/.wcignore'
                 ];
-                
-                // 读取 .gitignore 内容并转换为 glob 模式
+
+                // Read .gitignore content and convert to glob patterns
                 if (respectGitignore) {
                     try {
                         const gitignorePath = path.join(workspaceRoot, '.gitignore');
@@ -1913,23 +1913,23 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
                                 .map(line => line.trim())
                                 .filter(line => line && !line.startsWith('#') && !line.startsWith('!'));
                             for (const line of lines) {
-                                // 转换 gitignore 格式到 glob 格式
+                                // Convert gitignore format to glob format
                                 let pattern = line;
-                                // 处理尾部斜杠（表示目录）
+                                // Handle trailing slash (representing directory)
                                 if (pattern.endsWith('/')) {
                                     pattern = pattern.slice(0, -1) + '/**';
                                 }
-                                // 处理开头斜杠（相对于根目录）
+                                // Handle leading slash (relative to root)
                                 if (pattern.startsWith('/')) {
                                     ignorePatterns.push(pattern.slice(1));
                                 } else if (!pattern.includes('/')) {
-                                    // 无斜杠：匹配任意层级
+                                    // No slash: match at any level
                                     ignorePatterns.push(`**/${pattern}`);
                                     ignorePatterns.push(`**/${pattern}/**`);
                                 } else {
-                                    // 有斜杠：相对路径
+                                    // Has slash: relative path
                                     ignorePatterns.push(pattern);
-                                    // 如果不是通配符，也添加目录匹配
+                                    // If not a wildcard, also add directory match
                                     if (!pattern.includes('*') && !pattern.endsWith('/**')) {
                                         ignorePatterns.push(`${pattern}/**`);
                                     }
@@ -1938,8 +1938,8 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
                         }
                     } catch { /* ignore */ }
                 }
-                
-                // 读取 .wcignore 内容并转换为 glob 模式
+
+                // Read .wcignore content and convert to glob patterns
                 if (respectWcignore) {
                     try {
                         const wcignorePath = path.join(workspaceRoot, '.wcignore');
@@ -1968,8 +1968,8 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
                         }
                     } catch { /* ignore */ }
                 }
-                
-                // 使用 fast-glob 快速扫描（单次 IO，底层 C++ 优化）
+
+                // Use fast-glob for rapid scanning (single IO, underlying C++ optimization)
                 let allFiles = await fg(patterns, {
                     cwd: workspaceRoot,
                     absolute: true,
@@ -1979,31 +1979,32 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
                     suppressErrors: true
                 });
 
-                // 统一规范路径格式：全部转成 resolve 后的绝对路径，避免不同来源格式不一致
+                // Harmonize path format: Convert all to resolved absolute paths to avoid inconsistency from different sources
                 allFiles = allFiles.map(f => path.resolve(f));
-                
+
                 const scanElapsed = Date.now() - phaseStartScan;
                 console.log('[WordCount][startup] phase:scan', { files: allFiles.length, elapsedMs: scanElapsed });
 
-                // 过滤：只保留支持的文件类型（排除参考文件）
+                // Filter: Only keep supported file types (exclude reference files)
                 const supportedExtsSet = new Set(supportedExts);
                 allFiles = allFiles.filter(file => {
                     const ext = path.extname(file).slice(1).toLowerCase();
                     return supportedExtsSet.has(ext);
                 });
-                
-                progress.report({ message: `扫描完成，找到 ${allFiles.length} 个文件 ${formatElapsed()}` });
+
+                progress.report({ message: `Scan complete, found ${allFiles.length} files ${formatElapsed()}` });
 
                 const total = allFiles.length;
                 if (total === 0) {
-                    progress.report({ message: `没有需要统计的文件 ${formatElapsed()}` });
+                    progress.report({ message: `No files to count ${formatElapsed()}` });
                     return;
                 }
+ Riverside:
 
-                // 优先从快照加载文件列表（避免全量扫描数据库）
+                // Prioritize loading file list from snapshot (avoid full database scan)
                 const snapshotCfg = vscode.workspace.getConfiguration('AndreaNovelHelper.startupSnapshot');
                 let snapshotFiles: string[] = [];
-                let snapshotRestoredCount = 0; // 统计从快照直接恢复到 statsCache 的条数
+                let snapshotRestoredCount = 0; // count items restored directly from snapshot to statsCache
                 if (snapshotCfg.get<boolean>('enabled', true)) {
                     const phaseStartSnapshot = Date.now();
                     try {
@@ -2012,20 +2013,20 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
                             const content = fs.readFileSync(snapPath, 'utf-8');
                             const data = JSON.parse(content);
 
-                            // 兼容旧格式：files 是字符串数组
+                            // Compatibility with old format: files is a string array
                             if (Array.isArray(data?.files) && (data.files.length === 0 || typeof data.files[0] === 'string')) {
                                 snapshotFiles = (data.files || []).map((rel: string) =>
                                     path.join(workspaceRoot, rel.split('/').join(path.sep))
                                 );
                                 wcDebug('snapshot:loaded:legacy', snapshotFiles.length, 'files');
                             } else if (Array.isArray(data?.files)) {
-                                // 新格式：包含相对路径和统计信息
+                                // New format: includes relative paths and statistics info
                                 const records = data.files as Array<{ rel?: string; mtime?: number; size?: number; stats?: TextStats }>;
                                 for (const rec of records) {
                                     const rel = (rec.rel ?? '').toString();
                                     if (!rel) continue;
                                     const abs = path.resolve(path.join(workspaceRoot, rel.split('/').join(path.sep)));
-                                    if (!allFiles.includes(abs)) continue; // 只恢复仍存在的文件
+                                    if (!allFiles.includes(abs)) continue; // Only restore files that still exist
                                     if (!rec.stats) continue;
 
                                     this.statsCache.set(abs, {
@@ -2036,7 +2037,7 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
                                     snapshotFiles.push(abs);
                                     snapshotRestoredCount++;
 
-                                    // 从快照恢复时也标记目录聚合为脏，保证上级目录/总字数后续能正确刷新
+                                    // Mark directory aggregation as dirty when restoring from snapshot too, ensuring parent directories/totals refresh correctly later
                                     const parent = path.dirname(abs);
                                     this.markDirDirty(parent);
                                     this.enqueueDirRecompute(parent);
@@ -2058,12 +2059,12 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
                     });
                 }
 
-                // 批量预取缓存：优先使用快照文件列表，回退到全量扫描
-                const filesToPrefetch = snapshotFiles.length > 0 
-                    ? snapshotFiles.filter(f => allFiles.includes(path.resolve(f)))  // 只预取仍存在的快照文件
+                // Batch prefetch cache: Prioritize using snapshot file list, fallback to full scan
+                const filesToPrefetch = snapshotFiles.length > 0
+                    ? snapshotFiles.filter(f => allFiles.includes(path.resolve(f)))  // Only prefetch snapshot files that still exist
                     : allFiles;
-                
-                progress.report({ message: `预取缓存中 (${filesToPrefetch.length}/${allFiles.length})… ${formatElapsed()}` });
+
+                progress.report({ message: `Prefetching cache (${filesToPrefetch.length}/${allFiles.length})... ${formatElapsed()}` });
                 const phaseStartPrefetch = Date.now();
                 const prefetchLoaded = await this.prefetchDirStatsBatchIfPossible(filesToPrefetch);
                 console.log('[WordCount][startup] phase:prefetch', {
@@ -2072,13 +2073,13 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
                     elapsedMs: Date.now() - phaseStartPrefetch
                 });
 
-                // 方案3：智能跳过已缓存文件，只对“完全没有缓存”的文件进行前台计算
-                // 有缓存但 mtime/size 不一致的情况：前台直接使用旧值，并在后台排队精算
+                // Option 3: Intelligently skip cached files, only perform foreground calculation for files with "complete cache miss"
+                // Case where cache exists but mtime/size mismatched: Use old value in foreground directly, and queue for background accurate statistics
                 const cfg = vscode.workspace.getConfiguration('AndreaNovelHelper');
                 const skipStatCheck = cfg.get<boolean>('wordCount.skipStartupStatCheck', false) ?? false;
                 const parallelStatCheck = cfg.get<boolean>('wordCount.parallelStatCheck', false) ?? false;
 
-                progress.report({ message: `检查缓存中… ${formatElapsed()}${skipStatCheck ? '（已跳过 stat 校验）' : parallelStatCheck ? '（并行校验）' : ''}` });
+                progress.report({ message: `Checking cache... ${formatElapsed()}${skipStatCheck ? ' (stat check skipped)' : parallelStatCheck ? ' (parallel check)' : ''}` });
                 const phaseStartCacheCheck = Date.now();
                 const filesToCalculate: string[] = [];
                 let staleCached = 0;
@@ -2089,7 +2090,7 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
                 const statStart = Date.now();
 
                 if (skipStatCheck) {
-                    // 危险模式：完全信任缓存，只区分“有无缓存”
+                    // Danger mode: Trust cache completely, only distinguish between "cached" and "no cache"
                     for (const file of allFiles) {
                         const cached = this.statsCache.get(file);
                         if (!cached) {
@@ -2098,7 +2099,7 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
                         }
                     }
                 } else if (parallelStatCheck) {
-                    // 并行批量 stat 模式：把所有需要 stat 的文件一次性并行处理
+                    // Parallel batch stat mode: process all files needing stat in one parallel pass
                     const cachedFiles: Array<{ file: string; cached: { stats: TextStats; mtime: number; size?: number } }> = [];
                     for (const file of allFiles) {
                         const cached = this.statsCache.get(file);
@@ -2118,24 +2119,24 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
                     for (let i = 0; i < cachedFiles.length; i++) {
                         const { file, cached } = cachedFiles[i];
                         const result = statResults[i];
-                        
+
                         if (result.status === 'fulfilled') {
                             statOkCount++;
                             const stat = result.value;
                             if (cached.mtime !== stat.mtimeMs || cached.size !== stat.size) {
                                 staleCached++;
                                 statStaleCount++;
-                                // 后台重新精算，不阻塞这次冷启动
+                                // Recalculate accurately in background, do not block this cold start
                                 this.scheduleFileStat(file, true);
                             }
                         } else {
-                            // stat 失败就保持现有缓存，稍后正常重算
+                            // Keep existing cache on stat failure, recalculate normally later
                             statFailCount++;
                             filesToCalculate.push(file);
                         }
                     }
                 } else {
-                    // 串行逐个 stat 模式（原有逻辑）
+                    // Serial individual stat mode (original logic)
                     for (const file of allFiles) {
                         const cached = this.statsCache.get(file);
                         if (!cached) {
@@ -2144,18 +2145,18 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
                             continue;
                         }
 
-                        // 放宽校验：只要有缓存就算命中，是否过期交给后台处理
+                        // Relax verification: if cache exists, consider it a hit; let background handle expiration
                         try {
                             const stat = await fs.promises.stat(file);
                             statOkCount++;
                             if (cached.mtime !== stat.mtimeMs || cached.size !== stat.size) {
                                 staleCached++;
                                 statStaleCount++;
-                                // 后台重新精算，不阻塞这次冷启动
+                                // Recalculate accurately in background, do not block this cold start
                                 this.scheduleFileStat(file, true);
                             }
                         } catch {
-                            // stat 失败就保持现有缓存，稍后正常重算
+                            // Keep existing cache on stat failure, recalculate normally later
                             statFailCount++;
                             filesToCalculate.push(file);
                         }
@@ -2189,29 +2190,29 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
                     skipStatCheck,
                     parallelStatCheck
                 });
-                
+
                 if (needCalculate === 0) {
-                    progress.report({ message: `已从缓存加载 ${cachedCount} 个文件 ${formatElapsed()}` });
+                    progress.report({ message: `Loaded ${cachedCount} files from cache ${formatElapsed()}` });
                     // 触发 UI 刷新，让 TreeView 显示缓存数据
                     this.refresh();
                     return;
                 }
 
-                progress.report({ message: `缓存命中 ${cachedCount}/${total}，处理剩余 ${needCalculate} 个… ${formatElapsed()}` });
+                progress.report({ message: `Cache hits ${cachedCount}/${total}, processing remaining ${needCalculate}... ${formatElapsed()}` });
                 const phaseStartCompute = Date.now();
 
-                // 统一小批量处理所有需要重新计算的文件：
-                //  - 对于已有持久化缓存的文件，getOrCalculateFileStats 会先尝试内存/持久化缓存
-                //  - 对于完全没有缓存的文件，则会走真正的异步计数
+                // Uniformly process all files needing recalculation in small batches:
+                //  - For files with existing persistent cache, getOrCalculateFileStats will try memory/persistent cache first
+                //  - For files with no cache at all, it will background to true asynchronous counting
                 let done = 0;
                 const step = Math.max(0.05, 100 / Math.max(needCalculate, 1));
 
-                const computeBatchSize = 20; // 控制批量大小，避免阻塞
+                const computeBatchSize = 20; // Control batch size to avoid blocking
                 for (let i = 0; i < filesToCalculate.length; i += computeBatchSize) {
                     const batch = filesToCalculate.slice(i, i + computeBatchSize);
                     await Promise.all(batch.map(async file => {
                         try {
-                            // 启动阶段激进优化：在此处 stat，并传入 getOrCalculateFileStats 以启用 workerHint
+                            // Aggressive optimization at startup phase: stat here and pass to getOrCalculateFileStats to enable workerHint
                             const st = await fs.promises.stat(file);
                             return this.getOrCalculateFileStats(file, false, { mtime: st.mtimeMs, size: st.size })
                                 .catch(() => ({ total: 0, cjkChars: 0, asciiChars: 0, words: 0, nonWSChars: 0, nonWSNoPunct: 0 } as TextStats));
@@ -2220,18 +2221,18 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
                                 .catch(() => ({ total: 0, cjkChars: 0, asciiChars: 0, words: 0, nonWSChars: 0, nonWSNoPunct: 0 } as TextStats));
                         }
                     }));
-                    
+
                     done += batch.length;
-                    progress.report({ 
-                        increment: step * batch.length, 
-                        message: `正在计算 ${done}/${needCalculate} ${formatElapsed()}` 
+                    progress.report({
+                        increment: step * batch.length,
+                        message: `Calculating ${done}/${needCalculate} ${formatElapsed()}`
                     });
-                    
-                    // 每批之间让出线程
+
+                    // Yield thread between batches
                     await new Promise(r => setImmediate(r));
                 }
 
-                progress.report({ message: `字数统计已准备就绪 (${total} 个文件) ${formatElapsed()}` });
+                progress.report({ message: `Word count ready (${total} files) ${formatElapsed()}` });
                 const computeElapsed = Date.now() - phaseStartCompute;
                 console.log('[WordCount][startup] phase:compute', {
                     needCalculate,
@@ -2246,14 +2247,14 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
                     coldStart: !snapshotCfg.get<boolean>('enabled', true) || snapshotRestoredCount === 0,
                     computeElapsedMs: computeElapsed
                 });
-                
-                // 标记初始加载完成，允许后续 getChildren 触发计算
+
+                // Mark initial load complete, allowing subsequent getChildren to trigger calculation
                 this.initialProgressCompleted = true;
                 wcDebug('maybeShowInitialProgress:completed', total, 'files');
-                
-                // 后端计算：触发所有根目录的聚合计算（异步，不阻塞）
+
+                // Backend calculation: Trigger aggregation calculation for all root directories (asynchronous, non-blocking)
                 const phaseStartDirAgg = Date.now();
-                progress.report({ message: `计算目录统计中… ${formatElapsed()}` });
+                progress.report({ message: `Calculating directory stats... ${formatElapsed()}` });
                 const exts = getSupportedExtensions();
                 for (const folder of folders) {
                     const root = folder.uri.fsPath;
@@ -2268,37 +2269,37 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
                     roots: folders.length,
                     elapsedMs: Date.now() - phaseStartDirAgg
                 });
-                
-                // 触发全局刷新，让 TreeView 显示加载的数据
+
+                // Trigger global refresh to make TreeView display loaded data
                 this.refresh();
             });
         } catch (error) {
-            // 忽略进度异常，避免影响使用
+            // Ignore progress errors, avoid affecting usability
             wcDebug('maybeShowInitialProgress:error', error);
-            // 即使出错也标记完成，避免永久阻塞
+            // Mark as complete even if an error occurs, avoid permanent blocking
             this.initialProgressCompleted = true;
         }
     }
 
-    // 新增：确保在有计算任务时展示一个实时更新的进度条（非首次加载通用）
+    // Added: Ensure a real-time progress bar is displayed when there are calculation tasks (general, not limited to first load)
     private ensureComputeProgressLoop() {
         if (this.computeProgressLoopRunning) return;
-        // 若当前没有任务，也不需要弹出
+        // If there are currently no tasks, no need to pop up
         if (this.inFlightFileStats.size === 0 && this.largeProcessingQueue.length === 0 && !this.largeProcessingRunning) {
             return;
         }
         this.computeProgressLoopRunning = true;
         void vscode.window.withProgress({
             location: vscode.ProgressLocation.Notification,
-            title: '计算字数中…',
+            title: 'Calculating word count...',
             cancellable: false
         }, async (progress) => {
             try {
                 let tick = 0;
                 while (this.inFlightFileStats.size > 0 || this.largeProcessingQueue.length > 0 || this.largeProcessingRunning) {
                     const remain = this.inFlightFileStats.size + this.largeProcessingQueue.length + (this.largeProcessingRunning ? 0 : 0);
-                    // 轻微递增让进度条动起来（无固定总量，仅作视觉反馈）
-                    progress.report({ increment: (tick % 5 === 0) ? 1 : 0, message: `剩余 ${remain} 个文件…` });
+                    // Slight increment to move progress bar (no fixed total, visual feedback only)
+                    progress.report({ increment: (tick % 5 === 0) ? 1 : 0, message: `Remaining ${remain} files...` });
                     tick++;
                     await new Promise(r => setTimeout(r, 250));
                 }
@@ -2308,7 +2309,7 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
         });
     }
 
-    // 新增：批量预取当前目录下需要计算的文件的缓存（若后端支持批量），返回成功写入缓存的条目数
+    // Added: Batch prefetch cache of files needing statistics in current directory (if backend supports batching), returns number of entries successfully written to cache
     private async prefetchDirStatsBatchIfPossible(files: string[]): Promise<number> {
         if (!files || files.length === 0) { return 0; }
         const ft = getFileTracker();
@@ -2317,9 +2318,9 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
             const dm: any = ft.getDataManager();
             if (typeof dm.getWordCountStatsBatchByPaths === 'function') {
                 const map: Map<string, { stats: TextStats; mtime?: number; size?: number }> = await dm.getWordCountStatsBatchByPaths(files);
-                
-                // 批量获取文件 stat（避免逐个调用）
-                const statsPromises = files.map(f => 
+
+                // Batch get file statistics (avoid individual calls)
+                const statsPromises = files.map(f =>
                     fs.promises.stat(f).catch(() => null)
                 );
                 const fileStats = await Promise.all(statsPromises);
@@ -2329,8 +2330,8 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
                         fileStatsMap.set(files[i], fileStats[i]!);
                     }
                 }
-                
-                // 写入内存缓存，减少后续单个读取/计算
+
+                // Write to memory cache, reducing subsequent individual reads/calculations
                 let changedCount = 0;
                 for (const [abs, rec] of map.entries()) {
                     if (rec?.stats) {
@@ -2345,7 +2346,7 @@ export class WordCountProvider implements vscode.TreeDataProvider<WordCountItem 
                         changedCount++;
                     }
                 }
-                
+
                 wcDebug('prefetch:cache-loaded', map.size, 'entries', 'written', changedCount);
                 return changedCount;
             }
@@ -2368,23 +2369,23 @@ export class WordCountItem extends vscode.TreeItem {
 
         this.resourceUri = resourceUri;
 
-        // 设置 contextValue 用于右键菜单
+        // Set contextValue for context menu
         const isDirectory = collapsibleState !== vscode.TreeItemCollapsibleState.None;
         this.contextValue = isDirectory ? 'wordCountFolder' : 'wordCountFile';
         const isFile = collapsibleState === vscode.TreeItemCollapsibleState.None;
 
         if (isPlaceholder) {
-            // 占位阶段：同时在 description 中展示文件名，保证名称可见
-            // this.description = `${label} (计算中...)`;
-            this.description = `(计算中...)`;
+            // Placeholder phase: display filename in description as well to ensure the name is visible
+            // this.description = `${label} (Calculating...)`;
+            this.description = `(Calculating...)`;
             this.iconPath = new vscode.ThemeIcon('loading~spin');
             const tip = new vscode.MarkdownString();
-            tip.appendMarkdown(`**路径**: \`${resourceUri.fsPath}\``);
-            tip.appendMarkdown(`\n\n正在计算字数统计...`);
+            tip.appendMarkdown(`**Path**: \`${resourceUri.fsPath}\``);
+            tip.appendMarkdown(`\n\nCalculating word count...`);
             tip.isTrusted = true;
             this.tooltip = tip;
         } else {
-            // 根据配置格式化字数
+            // Format word count based on configuration
             const cfg = vscode.workspace.getConfiguration();
             const mode = cfg.get<string>('AndreaNovelHelper.wordCount.displayFormat', 'raw');
             const total = stats.total;
@@ -2415,26 +2416,26 @@ export class WordCountItem extends vscode.TreeItem {
         this.id = this.resourceUri.fsPath;
 
         if (!isPlaceholder) {
-            // 构造悬停提示
+            // Construct hover tooltip
             const tip = new vscode.MarkdownString();
-            tip.appendMarkdown(`**路径**: \`${resourceUri.fsPath}\``);
-            tip.appendMarkdown(`\n\n中文字符数: **${stats.cjkChars}**`);
-            tip.appendMarkdown(`\n\n英文单词数: **${stats.words}**`);
-            tip.appendMarkdown(`\n\nASCII 字符数: **${stats.asciiChars}**`);
-            tip.appendMarkdown(`\n\n非空白字符数: **${stats.nonWSChars}**`);
-            tip.appendMarkdown(`\n\n**总字数**: **${stats.total}**`);
-            // 附加 UUID（文件或目录）
+            tip.appendMarkdown(`**Path**: \`${resourceUri.fsPath}\``);
+            tip.appendMarkdown(`\n\nCJK Characters: **${stats.cjkChars}**`);
+            tip.appendMarkdown(`\n\nEnglish Words: **${stats.words}**`);
+            tip.appendMarkdown(`\n\nASCII Characters: **${stats.asciiChars}**`);
+            tip.appendMarkdown(`\n\nNon-whitespace Characters: **${stats.nonWSChars}**`);
+            tip.appendMarkdown(`\n\n**Total Word Count**: **${stats.total}**`);
+            // Append UUID (file or directory)
             try {
                 const fUuid = getFileUuid(resourceUri.fsPath);
                 if (fUuid) {
                     tip.appendMarkdown(`\n\nUUID: \`${fUuid}\``);
                 }
             } catch { /* ignore */ }
-            // 剪切状态标记（从辅助模块获取剪切集合）
+            // Cut status flag (get cut set from helper module)
             try {
                 const cutSet: Set<string> | null | undefined = getCutClipboard?.();
                 if (cutSet && cutSet.has(resourceUri.fsPath)) {
-                    tip.appendMarkdown(`\n\n$(scissors) **已剪切 (待粘贴)**`);
+                    tip.appendMarkdown(`\n\n$(scissors) **Cut (Waiting to paste)**`);
                     if (typeof this.description === 'string') {
                         if (!this.description.startsWith('✂')) {
                             this.description = `✂ ${this.description}`;
@@ -2448,7 +2449,7 @@ export class WordCountItem extends vscode.TreeItem {
             this.tooltip = tip;
         }
 
-        // 保持文件点击打开
+        // Keep file click-to-open function
         if (collapsibleState === vscode.TreeItemCollapsibleState.None) {
             this.command = {
                 command: 'vscode.open',
@@ -2467,19 +2468,19 @@ export class WordCountItem extends vscode.TreeItem {
     }
 }
 
-// —— Order Manager 访问接口 ——
+// —— Order Manager Access Interface ——
 export interface HasOrderManager {
     setOrderManager(mgr: WordCountOrderManager): void;
     getOrderManager(): WordCountOrderManager | null;
 }
 
-// 为 provider 添加访问方法
+// Add access methods to provider
 export interface WordCountProvider extends HasOrderManager { }
 (WordCountProvider.prototype as any).setOrderManager = function (mgr: WordCountOrderManager) { this.orderManager = mgr; };
 (WordCountProvider.prototype as any).getOrderManager = function () { return this.orderManager; };
 
 
-// 在 WordCount 视图上注册复制/导出纯文本命令，复用 preview 的渲染逻辑
+// Register copy/export plain text commands on WordCount view, reusing preview's rendering logic
 export function registerWordCountPlainTextCommands(context: vscode.ExtensionContext, provider: WordCountProvider) {
     // mdToPlainText helper imported statically above
 
@@ -2515,7 +2516,7 @@ export function registerWordCountPlainTextCommands(context: vscode.ExtensionCont
                         const sel = active.document.getText(active.selection);
                         const text = (doc.languageId === 'markdown') ? mdToPlainText(sel).text : sel;
                         await vscode.env.clipboard.writeText(text);
-                        vscode.window.setStatusBarMessage('已复制纯文本（选区）', 1200);
+                        vscode.window.setStatusBarMessage('Plain text copied (selection)', 1200);
                         return;
                     }
                 }
@@ -2531,7 +2532,7 @@ export function registerWordCountPlainTextCommands(context: vscode.ExtensionCont
                 }
 
                 await vscode.env.clipboard.writeText(text);
-                vscode.window.setStatusBarMessage('已复制纯文本（全文）', 1200);
+                vscode.window.setStatusBarMessage('Plain text copied (full)', 1200);
             } catch (e) { /* ignore */ }
         }),
         vscode.commands.registerCommand('WordCount.exportTxt', async (node?: any) => {
@@ -2571,10 +2572,10 @@ export function registerWordCountPlainTextCommands(context: vscode.ExtensionCont
                 });
                 if (!saveUri) return;
                 await vscode.workspace.fs.writeFile(saveUri, new TextEncoder().encode(text));
-                vscode.window.showInformationMessage(`导出完成：${saveUri.fsPath}`);
+                vscode.window.showInformationMessage(`Export complete: ${saveUri.fsPath}`);
             } catch (e) { /* ignore */ }
         })
     );
 }
 
-// —— 在 activate.ts 里调用 registerWordCountOpenWith(context) —__
+// —— Call registerWordCountOpenWith(context) in activate.ts ——

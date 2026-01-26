@@ -1,9 +1,9 @@
-// 🏷️ Worker: WordCountWorker - 文件字数统计与分析引擎
+// 🏷️ Worker: WordCountWorker - File word count statistics and analysis engine
 import { parentPort } from 'worker_threads';
 
-// 设置Worker名称标识，便于调试器识别
+// Set Worker name identifier for debugger recognition
 const WORKER_NAME = 'WordCountWorker';
-console.log(`🚀 [${WORKER_NAME}] 启动 - 字数统计引擎`);
+console.log(`🚀 [${WORKER_NAME}] Started - Word count engine`);
 import * as fs from 'fs';
 import { createHash } from 'crypto';
 import { countAndAnalyzeRaw } from '../utils/WordCount/wordCountCore';
@@ -28,11 +28,11 @@ async function loop() {
   while (queue.length) {
     const { id, filePath } = queue.shift()!;
     try {
-      // 1) 统计
+      // 1) Statistics
       const stats = await countAndAnalyzeRaw(filePath);
-      // 2) 文件信息（避免主线程重复 stat）
+      // 2) File info (avoid duplicate stat calls on main thread)
       const st = await fs.promises.stat(filePath).catch(() => null);
-      // 3) sha256（重算场景下才由 worker 计算）
+      // 3) sha256 (computed by worker only during recalculation)
       const hash = await sha256File(filePath).catch(() => undefined);
 
       parentPort?.postMessage({
@@ -41,7 +41,7 @@ async function loop() {
         stats,
         mtime: st?.mtimeMs,
         size: st?.size,
-        hash, // ✅ 新增：sha256
+        hash, // ✅ Added: sha256
       });
     } catch (e: any) {
       parentPort?.postMessage({
@@ -63,4 +63,4 @@ parentPort?.on('message', (msg: any) => {
 });
 
 parentPort?.postMessage({ type: 'ready' });
-console.log(`✅ [${WORKER_NAME}] 就绪 - 等待字数统计任务`);
+console.log(`✅ [${WORKER_NAME}] Ready - Waiting for word count tasks`);

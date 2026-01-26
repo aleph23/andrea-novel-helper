@@ -28,11 +28,11 @@ class AsyncRoleMatcher {
       if (timer) { clearTimeout(timer); }
       timer = setTimeout(()=> this.build(), 100);
     }));
-    // 监听配置变化（分词相关），触发重建
+    // Listen for configuration changes (word segmentation related), trigger rebuild
     this.handleConfigChangeDisposable = vscode.workspace.onDidChangeConfiguration(e => {
       if (e.affectsConfiguration('AndreaNovelHelper.enableWordSegmentFilter') ||
           e.affectsConfiguration('AndreaNovelHelper.wordSegment.autoFilterMaxLength')) {
-        // 仅当已有构建角色缓存时才重建
+        // Rebuild only if there is an existing built roles cache
         if (this.lastBuiltRoles) {
           this.build(this.lastBuiltRoles);
         }
@@ -105,7 +105,7 @@ class AsyncRoleMatcher {
   async search(text: string, docVersion?: number): Promise<WorkerMatch[]> {
     if (!this.worker) { return []; }
     if (!this.ready || this.building) {
-      // 等待构建完成再真正搜索（最多 2s）
+      // Wait for build to complete before searching (max 2s)
       return new Promise<WorkerMatch[]>((resolve) => {
         const start = Date.now();
         const retry = () => {
@@ -117,7 +117,7 @@ class AsyncRoleMatcher {
           }
         };
         this.buildWaiters.push(retry);
-        // 若还没触发 build 尝试启动
+        // Try trigger build if not started
         this.build();
       });
     }
@@ -126,7 +126,7 @@ class AsyncRoleMatcher {
       this.pending.set(id, { resolve, reject, ts: Date.now(), docVersion });
       try { this.worker!.postMessage({ type:'search', id, text }); }
       catch (e) { this.pending.delete(id); reject(e); }
-      // timeout - 增加到 30 秒以处理大文件
+      // timeout - increased to 30 seconds to handle large files
       setTimeout(()=>{
         if (this.pending.has(id)) {
           this.pending.delete(id);

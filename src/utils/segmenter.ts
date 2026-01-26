@@ -3,7 +3,7 @@ import * as vscode from 'vscode';
 import { roles } from '../activate';
 import type { Jieba as JiebaCtor } from '@node-rs/jieba';
 
-// 创建jieba实例
+// Create Jieba instance
 let jiebaInstance: any = null;
 let jiebaLoadError: Error | null = null;
 let customDictLoaded = false;
@@ -11,29 +11,29 @@ let jiebaWarningShown = false;
 let JiebaClass: { new(): JiebaCtor } | null = null;
 let jiebaModuleError: Error | null = null;
 
-// 尝试加载 @node-rs/jieba，避免顶层 import 失败导致扩展崩溃
+// Attempt to load @node-rs/jieba, preventing extension crash if top-level import fails
 try {
     // eslint-disable-next-line @typescript-eslint/no-var-requires, @typescript-eslint/no-require-imports
     JiebaClass = (require('@node-rs/jieba') as { Jieba: JiebaCtor }).Jieba as unknown as { new(): JiebaCtor };
 } catch (err) {
     jiebaModuleError = err as Error;
-    console.warn('[ANH][Segmenter] 无法加载 @node-rs/jieba，已回退到 Intl 分词。', err);
+    console.warn('[ANH][Segmenter] Failed to load @node-rs/jieba, falling back to Intl tokenization.', err);
 }
 
 /**
- * 从角色数据构建自定义词典
+ * Build a custom dictionary from role data
  */
 function buildCustomDict(): string[] {
     const customWords: string[] = [];
 
     try {
         for (const role of roles) {
-            // 添加角色名
+            // Add role names
             if (role.name && role.name.trim()) {
                 customWords.push(role.name.trim());
             }
 
-            // 添加别名
+            // Add aliases
             if (role.aliases) {
                 for (const alias of role.aliases) {
                     if (alias && alias.trim()) {
@@ -42,7 +42,7 @@ function buildCustomDict(): string[] {
                 }
             }
 
-            // 添加修复项（敏感词）
+            // Add fix items (sensitive words)
             if (role.fixes) {
                 for (const fix of role.fixes) {
                     if (fix && fix.trim()) {
@@ -51,7 +51,7 @@ function buildCustomDict(): string[] {
                 }
             }
 
-            // 兼容旧字段 fixs
+            // Compatibility with legacy fixs field
             if ((role as any).fixs) {
                 for (const fix of (role as any).fixs) {
                     if (fix && fix.trim()) {
@@ -61,68 +61,68 @@ function buildCustomDict(): string[] {
             }
         }
 
-        // 去重并过滤空字符串
+        // Deduplicate and filter empty strings
         const uniqueWords = [...new Set(customWords.filter(word => word.length > 0))];
-        console.log(`[ANH][Segmenter] 构建自定义词典: ${uniqueWords.length} 个词汇`);
+        console.log(`[ANH][Segmenter] Built custom dictionary: ${uniqueWords.length} terms`);
         return uniqueWords;
     } catch (error) {
-        console.error('[ANH][Segmenter] 构建自定义词典失败:', error);
+        console.error('[ANH][Segmenter] Failed to build custom dictionary:', error);
         return [];
     }
 }
 
 /**
- * 初始化jieba分词器并加载自定义词典
+ * Initialize Jieba tokenizer and load custom dictionary
  */
 function initializeJieba() {
     if (jiebaInstance !== null || jiebaLoadError !== null) {
-        return; // 已经初始化过了
+        return; // Already initialized
     }
 
     try {
         if (!JiebaClass) {
-            throw jiebaModuleError || new Error('未找到 @node-rs/jieba 模块');
+            throw jiebaModuleError || new Error('Module @node-rs/jieba not found');
         }
-        // 使用默认字典初始化
+        // Initialize with default dictionary
         jiebaInstance = new JiebaClass();
 
-        // 加载自定义词典
+        // Load custom dictionary
         const customWords = buildCustomDict();
         if (customWords.length > 0) {
-            // @node-rs/jieba 支持添加自定义词汇
-            // 使用 insertWord 方法添加词汇，权重设为较高值确保正确分词
+            // @node-rs/jieba supports adding custom words
+            // Use insertWord method with high weight to ensure correct segmentation
             for (const word of customWords) {
                 try {
-                    jiebaInstance.insertWord(word, 1000); // 高权重
+                    jiebaInstance.insertWord(word, 1000); // High weight
                 } catch (error) {
-                    // 忽略单个词汇添加失败
+                    // Ignore failures for individual terms
                 }
             }
             customDictLoaded = true;
-            console.log(`[ANH][Segmenter] Jieba分词器加载成功，已加载 ${customWords.length} 个自定义词汇`);
+            console.log(`[ANH][Segmenter] Jieba tokenizer loaded successfully with ${customWords.length} custom terms`);
         } else {
-            console.log('[ANH][Segmenter] Jieba分词器加载成功，未加载自定义词汇');
+            console.log('[ANH][Segmenter] Jieba tokenizer loaded successfully, no custom terms to load');
         }
     } catch (error) {
         jiebaLoadError = error as Error;
-        console.warn('[ANH][Segmenter] Jieba分词器加载失败:', error);
+        console.warn('[ANH][Segmenter] Jieba tokenizer failed to load:', error);
         if (!jiebaWarningShown) {
             jiebaWarningShown = true;
             void vscode.window.showWarningMessage(
-                'Jieba 分词器加载失败，将回退到 Intl 分词器（性能可能降低）。',
+                'Jieba tokenizer failed to load. Falling back to Intl tokenizer (performance may be affected).',
                 { modal: false }
             );
         }
     }
 }
 
-// 初始化jieba分词器
+// Initialize Jieba tokenizer
 initializeJieba();
 
 export type SegmenterType = 'intl' | 'jieba' | 'auto';
 
 /**
- * 获取用户配置的分词器类型
+ * Get user-configured tokenizer type
  */
 export function getSegmenterType(): SegmenterType {
     const cfg = vscode.workspace.getConfiguration('AndreaNovelHelper');
@@ -130,23 +130,23 @@ export function getSegmenterType(): SegmenterType {
 }
 
 /**
- * 使用jieba分词器进行分词
+ * Perform tokenization using Jieba
  */
 function segmentWithJieba(text: string): string[] {
     if (!jiebaInstance) {
-        throw new Error('Jieba分词器未加载');
+        throw new Error('Jieba tokenizer not loaded');
     }
     try {
-        // 使用jieba进行精确分词
+        // Perform precise cutting with Jieba
         return jiebaInstance.cut(text, false);
     } catch (error) {
-        console.error('[ANH][Segmenter] jieba分词失败:', error);
+        console.error('[ANH][Segmenter] Jieba tokenization failed:', error);
         throw error;
     }
 }
 
 /**
- * 使用Intl.Segmenter进行分词
+ * Perform tokenization using Intl.Segmenter
  */
 function segmentWithIntl(text: string): string[] {
     const segments: string[] = [];
@@ -158,41 +158,41 @@ function segmentWithIntl(text: string): string[] {
         }
         return segments;
     } catch (error) {
-        console.error('[ANH][Segmenter] Intl.Segmenter分词失败:', error);
+        console.error('[ANH][Segmenter] Intl.Segmenter tokenization failed:', error);
         throw error;
     }
 }
 
 /**
- * 智能选择分词器
- * 如果jieba可用且文本主要是中文，则使用jieba，否则使用Intl.Segmenter
+ * Intelligently select tokenizer
+ * Uses Jieba if available and text is primarily Chinese, otherwise uses Intl.Segmenter
  */
 function segmentWithAuto(text: string): string[] {
-    // 检查jieba是否可用
+    // Check if Jieba is available
     if (jiebaInstance) {
-        // 检查文本中中文字符的比例
+        // Check ratio of Chinese characters in the text
         const chineseChars = (text.match(/[\p{Script=Han}]/gu) || []).length;
         const totalChars = text.replace(/\s/g, '').length;
 
         if (totalChars > 0 && chineseChars / totalChars > 0.3) {
-            // 中文字符超过30%，使用jieba
+            // Use Jieba if Chinese characters exceed 30%
             try {
                 return segmentWithJieba(text);
             } catch (error) {
-                console.warn('[ANH][Segmenter] jieba分词失败，回退到Intl.Segmenter:', error);
+                console.warn('[ANH][Segmenter] Jieba tokenization failed, falling back to Intl.Segmenter:', error);
             }
         }
     }
 
-    // 回退到Intl.Segmenter
+    // Fallback to Intl.Segmenter
     return segmentWithIntl(text);
 }
 
 /**
- * 统一的分词接口
- * @param text 要分词的文本
- * @param type 分词器类型，如果不指定则使用用户配置
- * @returns 分词结果数组
+ * Unified tokenization interface
+ * @param text Text to tokenize
+ * @param type Tokenizer type. If omitted, uses user configuration.
+ * @returns Array of tokens
  */
 export function segmentText(text: string, type?: SegmenterType): string[] {
     const segmenterType = type || getSegmenterType();
@@ -208,19 +208,19 @@ export function segmentText(text: string, type?: SegmenterType): string[] {
                 return segmentWithAuto(text);
         }
     } catch (error) {
-        console.warn(`[ANH][Segmenter] 使用${segmenterType}分词器失败，回退到正则分词:`, error);
-        // 最后的回退方案：使用正则表达式分词
+        console.warn(`[ANH][Segmenter] Failed with ${segmenterType} tokenizer, falling back to regex tokenization:`, error);
+        // Final fallback: use regex-based tokenization
         return fallbackSegment(text);
     }
 }
 
 /**
- * 回退的分词方案：使用正则表达式
+ * Fallback tokenization using regular expressions
  */
 function fallbackSegment(text: string): string[] {
     const segments: string[] = [];
 
-    // 匹配连续的中文字符、英文数字下划线
+    // Match sequences of Chinese characters or alphanumeric/underscores
     const regex = /([\p{Script=Han}]+|[A-Za-z0-9_]+)/gu;
     let match;
 
@@ -232,10 +232,10 @@ function fallbackSegment(text: string): string[] {
 }
 
 /**
- * 获取文本的最后一个词作为补全前缀
- * @param line 当前行文本
- * @param type 分词器类型，如果不指定则使用用户配置
- * @returns 最后一个词作为前缀
+ * Get the last word in the text as a completion prefix
+ * @param line Current line of text
+ * @param type Tokenizer type. If omitted, uses user configuration.
+ * @returns Last word as prefix
  */
 export function getLastWord(line: string, type?: SegmenterType): string {
     const segments = segmentText(line, type);
@@ -243,24 +243,24 @@ export function getLastWord(line: string, type?: SegmenterType): string {
 }
 
 /**
- * 检查目标文本是否包含前缀
- * 支持智能分词匹配
+ * Check if the target text contains the specified prefix
+ * Supports intelligent tokenizer-based matching
  */
 export function containsPrefix(target: string, prefix: string, segmenterType?: SegmenterType): boolean {
     if (!prefix) return false;
 
-    // 简单的包含匹配（保持原有行为）
+    // Simple inclusion check (legacy behavior)
     if (target.includes(prefix)) {
         return true;
     }
 
-    // 如果前缀很短（1-2个字符），使用分词匹配避免误匹配
+    // For short prefixes (1-2 chars), use token matching to avoid false positives
     if (prefix.length <= 2 && segmenterType !== 'intl') {
         try {
             const targetSegments = segmentText(target, segmenterType);
             return targetSegments.includes(prefix);
         } catch (error) {
-            // 分词失败，回退到简单匹配
+            // Fail back to simple matching
             return target.includes(prefix);
         }
     }
@@ -269,34 +269,33 @@ export function containsPrefix(target: string, prefix: string, segmenterType?: S
 }
 
 /**
- * 重新加载jieba自定义词典
- * 在角色数据更新后调用此函数更新分词器
+ * Reload custom Jieba dictionary
+ * Call this when role data is updated to refresh the tokenizer
  */
 export function reloadCustomDict() {
     if (jiebaInstance) {
         try {
             const customWords = buildCustomDict();
             if (customWords.length > 0) {
-                // 清空之前的自定义词汇并重新添加
-                // 注意：@node-rs/jieba 可能没有 clearDict 方法，我们直接重新添加
+                // Since @node-rs/jieba may lack clearDict, we simply re-insert
                 for (const word of customWords) {
                     try {
-                        jiebaInstance.insertWord(word, 1000); // 高权重
+                        jiebaInstance.insertWord(word, 1000); // High weight
                     } catch (error) {
-                        // 忽略单个词汇添加失败
+                        // Ignore individual term failures
                     }
                 }
                 customDictLoaded = true;
-                console.log(`[ANH][Segmenter] 重新加载自定义词典: ${customWords.length} 个词汇`);
+                console.log(`[ANH][Segmenter] Custom dictionary reloaded with ${customWords.length} terms`);
             }
         } catch (error) {
-            console.error('[ANH][Segmenter] 重新加载自定义词典失败:', error);
+            console.error('[ANH][Segmenter] Failed to reload custom dictionary:', error);
         }
     }
 }
 
 /**
- * 获取分词器状态信息
+ * Get current tokenizer status information
  */
 export function getSegmenterInfo() {
     return {

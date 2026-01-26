@@ -2,8 +2,8 @@ import * as vscode from 'vscode';
 import * as fs from 'fs';
 import * as path from 'path';
 
-/** 检测当前工作区是否完全缺少任何描述文件，缺少则提示运行初始化向导 */
-// 标记是否已经计划弹出项目初始化向导（用于避免与其他初始化提示冲突）
+/** Detect if the current workspace is completely missing any description files; if so, prompt to run the initialization wizard */
+// Flag whether a project initialization wizard prompt has already been scheduled (used to avoid conflicts with other initialization hints)
 export let projectInitPromptScheduled = false;
 
 export function maybePromptProjectInit() {
@@ -50,9 +50,9 @@ export function maybePromptProjectInit() {
     if (!anyConfiguredExists && !anyPkgFiles) {
       projectInitPromptScheduled = true;
       setTimeout(() => {
-        vscode.window.showInformationMessage('未检测到角色/词汇/敏感词等描述文件，是否运行项目初始化向导？', '运行向导', '忽略').then(sel => {
-          projectInitPromptScheduled = false; // 用户已处理（无论选择哪个）
-          if (sel === '运行向导') {
+        vscode.window.showInformationMessage('No character/vocabulary/sensitive words description files detected. Would you like to run the Project Initialization Wizard?', 'Run Wizard', 'Ignore').then(sel => {
+          projectInitPromptScheduled = false; // User has processed (regardless of selection)
+          if (sel === 'Run Wizard') {
             vscode.commands.executeCommand('AndreaNovelHelper.projectInitWizard');
           }
         }, () => { projectInitPromptScheduled = false; });

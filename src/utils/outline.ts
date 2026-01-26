@@ -1,9 +1,9 @@
 /* eslint-disable curly */
 import * as vscode from 'vscode';
 import * as fs from 'fs';
-import * as path from 'path';// 递归生成文件夹大纲
+import * as path from 'path';
 
-
+// Recursively generate folder outline
 function buildFolderOutline(dir: string, indent = 0): string {
     if (!fs.existsSync(dir)) return '';
     let out = `${'  '.repeat(indent)}- **${path.basename(dir)}/**\n`;
@@ -18,7 +18,7 @@ function buildFolderOutline(dir: string, indent = 0): string {
     return out;
 }
 
-// 生成当前文件大纲（使用 Symbol Provider）
+// Generate current file outline (using Symbol Provider)
 async function buildFileOutline(uri: vscode.Uri): Promise<string> {
     const symbols =
         (await vscode.commands.executeCommand<vscode.DocumentSymbol[]>(
@@ -29,7 +29,7 @@ async function buildFileOutline(uri: vscode.Uri): Promise<string> {
     function walk(syms: vscode.DocumentSymbol[], depth: number) {
         for (const s of syms) {
             lines.push(
-                `${'  '.repeat(depth)}- ${s.name} (行 ${s.range.start.line + 1})`
+                `${'  '.repeat(depth)}- ${s.name} (Line ${s.range.start.line + 1})`
             );
             if (s.children.length) walk(s.children, depth + 1);
         }

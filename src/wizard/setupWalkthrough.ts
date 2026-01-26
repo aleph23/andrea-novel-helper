@@ -13,14 +13,14 @@ function runGit(args: string[], cwd: string, log?: (msg: string)=>void): Promise
       proc.stdout.on('data', d => { stdout += d.toString(); });
       proc.stderr.on('data', d => { stderr += d.toString(); });
       proc.on('error', err => {
-        // ENOENT => 未安装或不在 PATH
+        // ENOENT => Not installed or not in PATH
         resolve({ code: 127, stdout: stdout.trim(), stderr: (stderr + '\n' + (err.message||'')).trim(), enoent: (err as any).code === 'ENOENT' });
       });
       proc.on('close', code => {
         resolve({ code: code ?? 0, stdout: stdout.trim(), stderr: stderr.trim() });
       });
     } catch (e:any) {
-      log?.('[runGit] 捕获同步异常: ' + (e?.message||e));
+      log?.('[runGit] Caught synchronous exception: ' + (e?.message||e));
       resolve({ code: 127, stdout: '', stderr: String(e), enoent: true });
     }
   });
@@ -51,50 +51,50 @@ export function registerSetupWizardCommands(context: vscode.ExtensionContext) {
   const log = (m:string) => { const t=new Date().toISOString(); out.appendLine(`[${t}] ${m}`); };
 
   const safeExec = (fn: ()=>Promise<void>|void) => {
-    try { const r = fn(); if (r && typeof (r as any).catch === 'function') { (r as Promise<void>).catch(err => { log('命令执行异常: '+ (err?.message||err)); vscode.window.showErrorMessage('命令执行异常: '+ (err?.message||err)); }); } } catch (e:any) { log('命令同步异常: '+ (e?.message||e)); vscode.window.showErrorMessage('命令同步异常: '+ (e?.message||e)); }
+    try { const r = fn(); if (r && typeof (r as any).catch === 'function') { (r as Promise<void>).catch(err => { log('Command execution exception: '+ (err?.message||err)); vscode.window.showErrorMessage('Command execution exception: '+ (err?.message||err)); }); } } catch (e:any) { log('Command synchronous exception: '+ (e?.message||e)); vscode.window.showErrorMessage('Command synchronous exception: '+ (e?.message||e)); }
   };
 
   context.subscriptions.push(
     vscode.commands.registerCommand('AndreaNovelHelper.openSetupWizard', () => {
-      log('打开设置向导 walkthrough');
+      log('Opening setup walkthrough');
       vscode.commands.executeCommand('workbench.action.openWalkthrough', 'andreafrederica.andrea-novel-helper.andreaNovelHelper.setup', false);
     }),
     vscode.commands.registerCommand('AndreaNovelHelper.wizard.checkGit', () => safeExec(async () => {
-      vscode.window.setStatusBarMessage('$(sync~spin) 正在检测 Git 安装…', 2000);
-      log('开始检测 Git 安装');
+      vscode.window.setStatusBarMessage('$(sync~spin) Detecting Git installation...', 2000);
+      log('Starting Git installation detection');
       const { installed, enoent, raw } = await detectGitInstalled(ws, log);
-      log(`检测结果 installed=${installed} enoent=${enoent} code=${raw.code} stderr=${raw.stderr}`);
+      log(`Detection results: installed=${installed} enoent=${enoent} code=${raw.code} stderr=${raw.stderr}`);
       if (installed) {
-        vscode.window.showInformationMessage('Git 已安装');
+        vscode.window.showInformationMessage('Git is installed');
       } else if (enoent) {
-        vscode.window.showWarningMessage('未找到 git 命令（可能未安装或未加入 PATH）');
+        vscode.window.showWarningMessage('Git command not found (may not be installed or not in PATH)');
       } else {
-        vscode.window.showWarningMessage('Git 检测失败 (返回码 '+ raw.code +')，请确认已正确安装');
+        vscode.window.showWarningMessage('Git detection failed (return code '+ raw.code +'), please confirm it is correctly installed');
       }
     })),
     vscode.commands.registerCommand('AndreaNovelHelper.wizard.openGitDownload', () => safeExec(() => {
-      log('打开 Git 下载页面');
+      log('Opening Git download page');
       vscode.env.openExternal(vscode.Uri.parse('https://git-scm.com/downloads'));
-      vscode.window.showInformationMessage('已在浏览器打开 Git 下载页面');
+      vscode.window.showInformationMessage('Git download page opened in browser');
     })),
     vscode.commands.registerCommand('AndreaNovelHelper.wizard.checkGitUser', () => safeExec( async () => {
-      vscode.window.setStatusBarMessage('$(sync~spin) 正在读取 Git 用户信息…', 2000);
-      log('开始检测 Git 用户信息');
+      vscode.window.setStatusBarMessage('$(sync~spin) Reading Git user info...', 2000);
+      log('Starting Git user info detection');
       const inst = await detectGitInstalled(ws, log);
-      if (!inst.installed) { vscode.window.showWarningMessage('尚未安装 Git，先完成前置步骤。'); return; }
+      if (!inst.installed) { vscode.window.showWarningMessage('Git is not installed yet, please complete the prerequisite steps first.'); return; }
       const info = await detectGitUser(ws, log);
-      log(`用户信息 scope=${info.scope} name=${info.name||''} email=${info.email||''}`);
+      log(`User info scope=${info.scope} name=${info.name||''} email=${info.email||''}`);
       if (info.scope === 'none') {
-        vscode.window.showWarningMessage('尚未配置 Git 用户名/邮箱');
+        vscode.window.showWarningMessage('Git username/email has not been configured yet');
       } else {
-        vscode.window.showInformationMessage(`已检测到 Git 用户信息: ${info.name} <${info.email}> (${info.scope === 'local' ? '本仓库' : '全局'})`);
+        vscode.window.showInformationMessage(`Git user info detected: ${info.name} <${info.email}> (${info.scope === 'local' ? 'Local Repository' : 'Global'})`);
       }
     })),
     vscode.commands.registerCommand('AndreaNovelHelper.wizard.configureGitUser', () => safeExec( async () => {
-      log('进入 Git 用户配置流程');
+      log('Entering Git user configuration flow');
       const inst = await detectGitInstalled(ws, log);
-      if (!inst.installed) { vscode.window.showWarningMessage('尚未安装 Git，无法配置'); return; }
-      if (ws) { await checkGitConfigAndGuide(ws); } else { vscode.window.showErrorMessage('没有工作区，无法配置 Git'); }
+      if (!inst.installed) { vscode.window.showWarningMessage('Git is not installed, cannot configure'); return; }
+      if (ws) { await checkGitConfigAndGuide(ws); } else { vscode.window.showErrorMessage('No workspace found, cannot configure Git'); }
     }))
   );
 }

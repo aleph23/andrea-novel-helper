@@ -4,8 +4,8 @@ import { roles, onDidChangeRoles } from '../../activate';
 import { findCompleteWords, shouldUseSegmentFilter } from '../segmentFilter';
 
 /**
- * AhoCorasick 自动机管理器
- * 单例模式，避免重复初始化
+ * Aho-Corasick Automaton Manager
+ * Singleton pattern to avoid repeated initialization.
  */
 class AhoCorasickManager {
     private static instance: AhoCorasickManager;
@@ -23,7 +23,7 @@ class AhoCorasickManager {
     }
 
     /**
-     * 初始化（或重建）自动机 & patternMap
+     * Initialize (or rebuild) the automaton and patternMap.
      */
     public initAutomaton(): void {
         this.patternMap.clear();
@@ -32,33 +32,33 @@ class AhoCorasickManager {
             const nameKey = r.name.trim().normalize('NFC');
             patterns.push(nameKey);
             this.patternMap.set(nameKey, r);
-            // 处理别名
+            // Handle aliases
             for (const alias of r.aliases || []) {
                 const a = alias.trim().normalize('NFC');
                 patterns.push(a);
                 this.patternMap.set(a, r);
             }
-            // 处理 fixes/fixs 字段（修复候选词也应该被识别为该角色）
+            // Handle fixes/fixs (fix candidates should also be identified as the role)
             for (const fix of r.fixes || []) {
                 const f = fix.trim().normalize('NFC');
-                if (f) { // 确保不是空字符串
+                if (f) { // Ensure not empty
                     patterns.push(f);
                     this.patternMap.set(f, r);
-                    console.log(`[AhoCorasick] 添加 fixes 模式: "${f}" -> 角色 "${r.name}"`);
+                    console.log(`[AhoCorasick] Added fixes pattern: "${f}" -> Role "${r.name}"`);
                 }
             }
         }
 
-        console.log(`[AhoCorasick] 总共加载模式数量: ${patterns.length}`);
-        console.log(`[AhoCorasick] PatternMap 大小: ${this.patternMap.size}`);
-        
+        console.log(`[AhoCorasick] Total patterns loaded: ${patterns.length}`);
+        console.log(`[AhoCorasick] PatternMap size: ${this.patternMap.size}`);
+
         // @ts-ignore
         this.ac = new AhoCorasick(patterns);
         this.isInitialized = true;
     }
 
     /**
-     * 搜索文本中的匹配项（支持分词过滤）
+     * Search for matches in text (supporting word segmentation filter).
      */
     public search(text: string): Array<[number, string | string[]]> {
         if (!this.isInitialized || !this.ac) {
@@ -74,21 +74,21 @@ class AhoCorasickManager {
                 if (!role) {
                     continue;
                 }
-                // 检查是否需要分词过滤
+                // Check if segmentation filtering is needed
                 if (shouldUseSegmentFilter(pattern, role.wordSegmentFilter)) {
-                    // 使用分词过滤验证
+                    // Validate using segmentation filtering
                     const matches = findCompleteWords(text, pattern);
                     const currentEnd = endIdx + 1;
                     const currentStart = currentEnd - pattern.length;
-                    // 检查当前位置是否在完整词匹配中
-                    const isValidMatch = matches.some(match => 
+                    // Check if current position is within a complete word match
+                    const isValidMatch = matches.some(match =>
                         match.start === currentStart && match.end === currentEnd
                     );
                     if (isValidMatch) {
                         validPatterns.push(pattern);
                     }
                 } else {
-                    // 不使用分词过滤，直接接受
+                    // Accept directly without segmentation filtering
                     validPatterns.push(pattern);
                 }
             }
@@ -100,15 +100,14 @@ class AhoCorasickManager {
     }
 
     /**
-     * 根据模式获取对应的角色
+     * Get corresponding role for a pattern.
      */
     public getRole(pattern: string): Role | undefined {
-        // console.log(`[AhoCorasick] 获取角色: "${pattern}"`);
         return this.patternMap.get(pattern.trim().normalize('NFC'));
     }
 
     /**
-     * 重置自动机（当角色数据变化时调用）
+     * Reset the automaton (called when role data changes).
      */
     public reset(): void {
         this.ac = null;
@@ -120,17 +119,17 @@ class AhoCorasickManager {
 export const ahoCorasickManager = AhoCorasickManager.getInstance();
 
 /**
- * 初始化 AhoCorasick 管理器
- * 在扩展激活时调用
+ * Initialize Aho-Corasick Manager.
+ * Called during extension activation.
  */
 export function initAhoCorasickManager(context: any): void {
-    // 监听角色变化，重置自动机
+    // Listen for role changes to reset the automaton
     context.subscriptions.push(
         onDidChangeRoles(() => {
             ahoCorasickManager.reset();
         })
     );
-    
-    // 初始化
+
+    // Initial call
     ahoCorasickManager.initAutomaton();
 }

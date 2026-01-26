@@ -29,7 +29,7 @@ export class AutoGitTreeItem extends vscode.TreeItem {
         public readonly collapsibleState: vscode.TreeItemCollapsibleState = vscode.TreeItemCollapsibleState.None
     ) {
         super(item.label, collapsibleState);
-        
+
         this.description = item.description;
         this.tooltip = item.tooltip || item.label;
         this.contextValue = item.contextValue || item.type;
@@ -72,21 +72,21 @@ export class AutoGitTreeDataProvider implements vscode.TreeDataProvider<AutoGitT
     private _getRootItems(): AutoGitTreeItem[] {
         const items: AutoGitItem[] = [];
 
-        // 状态显示
+        // Status Display
         items.push({
             id: 'status',
-            label: this._status.enabled ? 'AutoGit 已启用' : 'AutoGit 已禁用',
+            label: this._status.enabled ? 'AutoGit Enabled' : 'AutoGit Disabled',
             type: 'status',
             description: this._getStatusDescription(),
             icon: new vscode.ThemeIcon(this._status.enabled ? 'check' : 'x'),
             tooltip: this._getStatusTooltip()
         });
 
-        // 仓库信息
+        // Repository Info
         if (this._status.repositoryPath) {
             items.push({
                 id: 'repo',
-                label: '仓库',
+                label: 'Repository',
                 type: 'status',
                 description: path.basename(this._status.repositoryPath),
                 icon: new vscode.ThemeIcon('repo'),
@@ -96,37 +96,37 @@ export class AutoGitTreeDataProvider implements vscode.TreeDataProvider<AutoGitT
             if (this._status.currentBranch) {
                 items.push({
                     id: 'branch',
-                    label: '分支',
+                    label: 'Branch',
                     type: 'status',
                     description: this._status.currentBranch,
                     icon: new vscode.ThemeIcon('git-branch'),
-                    tooltip: `当前分支: ${this._status.currentBranch}`
+                    tooltip: `Current Branch: ${this._status.currentBranch}`
                 });
             }
 
-            // 远程状态
+            // Remote Status
             if (this._status.remoteStatus) {
                 const remoteIcon = this._getRemoteStatusIcon(this._status.remoteStatus);
                 items.push({
                     id: 'remote',
-                    label: '远程状态',
+                    label: 'Remote Status',
                     type: 'status',
                     description: this._getRemoteStatusText(this._status.remoteStatus),
                     icon: new vscode.ThemeIcon(remoteIcon),
-                    tooltip: `远程仓库状态: ${this._getRemoteStatusText(this._status.remoteStatus)}`
+                    tooltip: `Remote Status: ${this._getRemoteStatusText(this._status.remoteStatus)}`
                 });
             }
         }
 
-        // 操作按钮
+        // Action Buttons
         items.push({
             id: 'toggle',
-            label: this._status.enabled ? '禁用 AutoGit' : '启用 AutoGit',
+            label: this._status.enabled ? 'Disable AutoGit' : 'Enable AutoGit',
             type: 'action',
             icon: new vscode.ThemeIcon(this._status.enabled ? 'stop' : 'play'),
             command: {
                 command: 'andrea.autoGit.toggleEnabled',
-                title: this._status.enabled ? '禁用 AutoGit' : '启用 AutoGit'
+                title: this._status.enabled ? 'Disable AutoGit' : 'Enable AutoGit'
             },
             contextValue: 'toggleAction'
         });
@@ -134,65 +134,65 @@ export class AutoGitTreeDataProvider implements vscode.TreeDataProvider<AutoGitT
         if (this._status.enabled && this._status.repositoryPath) {
             items.push({
                 id: 'manualCommit',
-                label: '立即提交',
+                label: 'Commit Now',
                 type: 'action',
                 icon: new vscode.ThemeIcon('git-commit'),
                 command: {
                     command: 'andrea.autoGit.manualCommit',
-                    title: '立即提交'
+                    title: 'Commit Now'
                 },
                 contextValue: 'commitAction'
             });
 
             items.push({
                 id: 'manualSync',
-                label: '立即同步',
+                label: 'Sync Now',
                 type: 'action',
                 icon: new vscode.ThemeIcon('sync'),
                 command: {
                     command: 'andrea.autoGit.manualSync',
-                    title: '立即同步'
+                    title: 'Sync Now'
                 },
                 contextValue: 'syncAction'
             });
         }
 
-        // 远程仓库设置
+        // Remote Setup
         items.push({
             id: 'setupRemote',
-            label: '设置远程仓库',
+            label: 'Set Remote Repository',
             type: 'action',
             icon: new vscode.ThemeIcon('cloud-upload'),
             command: {
                 command: 'andrea.autoGit.setupRemote',
-                title: '设置远程仓库'
+                title: 'Set Remote Repository'
             },
             contextValue: 'remoteAction',
-            tooltip: '快速设置Git远程仓库地址'
+            tooltip: 'Quickly set Git remote repository URL'
         });
 
-        // 配置按钮
+        // Settings Button
         items.push({
             id: 'settings',
-            label: '配置设置',
+            label: 'AutoGit Settings',
             type: 'config',
             icon: new vscode.ThemeIcon('settings-gear'),
             command: {
                 command: 'workbench.action.openSettings',
-                title: '打开设置',
+                title: 'Open Settings',
                 arguments: ['@ext:andreafrederica.andrea-novel-helper AutoGit']
             },
             contextValue: 'configAction'
         });
 
-        // 待提交文件
+        // Pending Files
         if (this._status.pendingFiles && this._status.pendingFiles.length > 0) {
             items.push({
                 id: 'pendingFiles',
-                label: `待提交文件 (${this._status.pendingFiles.length})`,
+                label: `Pending Files (${this._status.pendingFiles.length})`,
                 type: 'status',
                 icon: new vscode.ThemeIcon('file-code'),
-                tooltip: `${this._status.pendingFiles.length} 个文件待提交`
+                tooltip: `${this._status.pendingFiles.length} files pending commit`
             });
         }
 
@@ -202,9 +202,9 @@ export class AutoGitTreeDataProvider implements vscode.TreeDataProvider<AutoGitT
     private _loadStatus(): void {
         const config = vscode.workspace.getConfiguration('AndreaNovelHelper.autoGit');
         this._status.enabled = config.get('enabled', false);
-        
-        // 这里应该从Git服务获取实际状态
-        // 暂时使用模拟数据
+
+        // This should fetch actual status from Git service
+        // Using mock data for now
         if (vscode.workspace.workspaceFolders && vscode.workspace.workspaceFolders.length > 0) {
             this._status.repositoryPath = vscode.workspace.workspaceFolders[0].uri.fsPath;
         }
@@ -212,39 +212,39 @@ export class AutoGitTreeDataProvider implements vscode.TreeDataProvider<AutoGitT
 
     private _getStatusDescription(): string {
         if (!this._status.enabled) {
-            return '点击启用';
+            return 'Click to enable';
         }
-        
+
         if (this._status.lastCheck) {
             const now = new Date();
             const diff = Math.floor((now.getTime() - this._status.lastCheck.getTime()) / 1000);
             if (diff < 60) {
-                return `${diff}秒前检查`;
+                return `${diff}s ago`;
             } else if (diff < 3600) {
-                return `${Math.floor(diff / 60)}分钟前检查`;
+                return `${Math.floor(diff / 60)}m ago`;
             } else {
-                return `${Math.floor(diff / 3600)}小时前检查`;
+                return `${Math.floor(diff / 3600)}h ago`;
             }
         }
-        
-        return '运行中';
+
+        return 'Running';
     }
 
     private _getStatusTooltip(): string {
         if (!this._status.enabled) {
-            return 'AutoGit功能已禁用，点击启用自动Git管理';
+            return 'AutoGit is disabled, click to enable automatic Git management';
         }
-        
-        let tooltip = 'AutoGit功能已启用\n';
+
+        let tooltip = 'AutoGit is enabled\n';
         if (this._status.lastCheck) {
-            tooltip += `最后检查: ${this._status.lastCheck.toLocaleString()}\n`;
+            tooltip += `Last checked: ${this._status.lastCheck.toLocaleString()}\n`;
         }
         if (this._status.hasChanges) {
-            tooltip += '检测到文件变更';
+            tooltip += 'Changes detected';
         } else {
-            tooltip += '没有待提交的变更';
+            tooltip += 'No pending changes';
         }
-        
+
         return tooltip;
     }
 
@@ -260,11 +260,11 @@ export class AutoGitTreeDataProvider implements vscode.TreeDataProvider<AutoGitT
 
     private _getRemoteStatusText(status: string): string {
         switch (status) {
-            case 'ahead': return '领先远程';
-            case 'behind': return '落后远程';
-            case 'up-to-date': return '已同步';
-            case 'diverged': return '分叉';
-            default: return '未知';
+            case 'ahead': return 'Ahead';
+            case 'behind': return 'Behind';
+            case 'up-to-date': return 'Up to date';
+            case 'diverged': return 'Diverged';
+            default: return 'Unknown';
         }
     }
 
@@ -276,13 +276,13 @@ export class AutoGitTreeDataProvider implements vscode.TreeDataProvider<AutoGitT
 
 export function registerAutoGitTreeView(context: vscode.ExtensionContext): AutoGitTreeDataProvider {
     const provider = new AutoGitTreeDataProvider(context);
-    
+
     const treeView = vscode.window.createTreeView('andrea.autoGitPanel', {
         treeDataProvider: provider,
         showCollapseAll: false
     });
 
-    // 注册命令
+    // 注册命令 Register command
     context.subscriptions.push(
         vscode.commands.registerCommand('andrea.autoGit.refresh', () => {
             provider.refresh();
@@ -290,6 +290,6 @@ export function registerAutoGitTreeView(context: vscode.ExtensionContext): AutoG
     );
 
     context.subscriptions.push(treeView);
-    
+
     return provider;
 }

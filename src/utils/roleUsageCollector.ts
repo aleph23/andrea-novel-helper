@@ -91,12 +91,12 @@ export async function collectRoleUsageRanges(
                 text: pat,
                 start,
                 end,
-                priority: role.priority ?? (role.type === '敏感词' ? 0 : 100)
+                priority: role.priority ?? (role.type === 'Sensitive Word' ? 0 : 100)
             });
         }
     }
 
-    const regexRoles = roles.filter(r => r.type === '正则表达式' && r.regex);
+    const regexRoles = roles.filter(r => r.type === 'Regex' && r.regex);
     for (const role of regexRoles) {
         if (cancellation?.isCancellationRequested) {
             return { roleToRanges: new Map(), hoverEntries: [], snapshot: new Map(), fullText, hits };
@@ -120,7 +120,7 @@ export async function collectRoleUsageRanges(
                 }
             }
         } catch (err) {
-            console.warn(`[RoleUsageCollector] 正则角色 ${role.name} 无效`, err);
+            console.warn(`[RoleUsageCollector] Regex role ${role.name} is invalid`, err);
         }
     }
 
@@ -158,7 +158,7 @@ export async function collectRoleUsageRanges(
         if (cancellation?.isCancellationRequested) {
             return { roleToRanges: new Map(), hoverEntries: [], snapshot: new Map(), fullText, hits };
         }
-        if (candidate.role.type === '正则表达式') {
+        if (candidate.role.type === 'Regex') {
             const segments = calculateFreeSegments(candidate.start, candidate.end);
             for (const segment of segments) {
                 if (segment.end > segment.start) {

@@ -1,9 +1,9 @@
-// 🏷️ Worker: CommentsWorker - 文档批注管理与评论系统
+// 🏷️ Worker: CommentsWorker - Document annotation management and comment system
 import { parentPort } from 'worker_threads';
 
-// 设置Worker名称标识，便于调试器识别
+// Set Worker name identifier for debugger recognition
 const WORKER_NAME = 'CommentsWorker';
-console.log(`🚀 [${WORKER_NAME}] 启动 - 文档批注管理系统`);
+console.log(`🚀 [${WORKER_NAME}] Started - Document annotation management system`);
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -31,9 +31,9 @@ interface CommentFileInfo {
 
 class CommentsWorker {
     private watchers = new Map<string, fs.FSWatcher>();
-    // 内存中的 uuid -> {filePath, relativePath} 映射表（由主线程传入）
+    // In-memory uuid -> {filePath, relativePath} mapping table (passed in from main thread)
     private uuidPathMap = new Map<string, { filePath: string; relativePath: string }>();
-    // 等待主线程返回的请求
+    // Requests waiting for main thread response
     private pendingMain = new Map<string, (data: any) => void>();
 
     async handleMessage(message: CommentMessage): Promise<CommentResponse> {
@@ -48,7 +48,7 @@ class CommentsWorker {
                 case 'update-path-mapping':
                     return await this.handleUpdatePathMapping(message.data);
                 case 'resolve-path-response': {
-                    // 主线程返回的路径解析应答
+                    // Path resolution response from main thread
                     const cb = this.pendingMain.get(message.id);
                     if (cb) {
                         this.pendingMain.delete(message.id);
@@ -73,7 +73,7 @@ class CommentsWorker {
         return path.resolve(commentsDir, '..', '..');
     }
 
-    // 将索引中的键（可能为相对键）转换为绝对路径（兼容 Windows/UNC）
+    // Convert index key (possibly relative) to absolute path (Windows/UNC compatible)
     private absFromIndexKey(workspaceRoot: string, p: string): string {
         const localish = p.replace(/\//g, path.sep);
         if (path.isAbsolute(localish) || /^[a-z]:[\\/]/i.test(localish) || localish.startsWith('\\\\')) {
@@ -83,10 +83,10 @@ class CommentsWorker {
     }
 
     /**
-     * 处理路径映射更新（由主线程传入）
+     * Handle path mapping update (passed in from main thread)
      */
-    private async handleUpdatePathMapping(data: { 
-        uuidPathMap: Array<{ uuid: string; filePath: string; relativePath: string }> 
+    private async handleUpdatePathMapping(data: {
+        uuidPathMap: Array<{ uuid: string; filePath: string; relativePath: string }>
     }): Promise<CommentResponse> {
         try {
             this.uuidPathMap.clear();
@@ -96,7 +96,7 @@ class CommentsWorker {
                     relativePath: entry.relativePath
                 });
             }
-            console.log(`[CommentsWorker] 路径映射已更新: ${this.uuidPathMap.size} 条记录`);
+            console.log(`[CommentsWorker] Path mapping updated: ${this.uuidPathMap.size} records`);
             return {
                 id: '',
                 success: true,
@@ -112,16 +112,16 @@ class CommentsWorker {
     }
 
     /**
-     * 通过 uuid 获取文档路径（使用内存映射表）
+     * Get document path by uuid (using in-memory mapping table)
      */
     private async getDocPathByUuid(workspaceRoot: string, docUuid: string): Promise<{ filePath: string | '', relativePath: string | '' }> {
-        // 优先使用内存映射表
+        // Prefer in-memory mapping table
         const mapped = this.uuidPathMap.get(docUuid);
         if (mapped) {
             return mapped;
         }
-        
-        // 回退：请求主线程解析一次（使用数据库后端/追踪器）
+
+        // Fallback: request main thread to resolve once (using database backend/tracker)
         try {
             const reqId = `${Date.now()}-${Math.random()}`;
             const data = await new Promise<any>((resolve) => {
@@ -139,26 +139,26 @@ class CommentsWorker {
             }
             return { filePath, relativePath };
         } catch {
-            console.warn(`[CommentsWorker] UUID ${docUuid} 未在路径映射表中找到，且主线程解析失败`);
+            console.warn(`[CommentsWorker] UUID ${docUuid} not found in path mapping, and main thread resolution failed`);
             return { filePath: '', relativePath: docUuid };
         }
     }
 
     /**
-     * 扫描指定目录下的所有批注文件（v2: 根目录 *.json 为文档索引，data/ 下为线程元数据）
+     * Scan all annotation files in specified directories (v2: root *.json are document indices, data/ contains thread metadata)
      */
     private async handleScanComments(data: { commentsDirs: string[] }): Promise<CommentResponse> {
         const commentFiles: CommentFileInfo[] = [];
         const startTime = Date.now();
         let processedFiles = 0;
-        
+
         try {
             const maxConcurrentDirs = 3;
             const dirChunks: string[][] = [];
             for (let i = 0; i < data.commentsDirs.length; i += maxConcurrentDirs) {
                 dirChunks.push(data.commentsDirs.slice(i, i + maxConcurrentDirs));
             }
-            
+
             for (const dirChunk of dirChunks) {
                 const promises = dirChunk.map(async (commentsDir) => {
                     const dirFiles: CommentFileInfo[] = [];
@@ -168,13 +168,13 @@ class CommentsWorker {
                             return dirFiles;
                         }
                         const files = await fs.promises.readdir(commentsDir);
-                        // v2: 根目录下的 *.json 是文档索引
+                        // v2: root *.json files are document indices
                         const jsonFiles = files.filter(f => f.endsWith('.json'));
-                        
+
                         console.log(`Scanning ${jsonFiles.length} document index files in: ${commentsDir}`);
-                        
+
                         const wsRoot = this.guessWorkspaceRootFromCommentsDir(commentsDir);
-                        
+
                         for (const fileName of jsonFiles) {
                             const filePath = path.join(commentsDir, fileName);
                             const docUuid = fileName.replace('.json', '');
@@ -184,20 +184,20 @@ class CommentsWorker {
                                     console.warn(`Skipping large comment index: ${fileName} (${Math.round(stat.size / 1024 / 1024)}MB)`);
                                     continue;
                                 }
-                                // 读取索引
+                                // Read index
                                 const content = await fs.promises.readFile(filePath, 'utf8');
                                 const indexData = JSON.parse(content);
                                 const threadIds: string[] = Array.isArray(indexData?.threadIds) ? indexData.threadIds : [];
-                                // 跳过没有任何线程的索引（避免迁移后残留空条目）
+                                // Skip indices with no threads (avoid leftover empty entries after migration)
                                 if (!threadIds || threadIds.length === 0) {
                                     continue;
                                 }
-                                
+
                                 let commentCount = 0;
                                 let resolvedCount = 0;
                                 let lastModified = stat.mtimeMs;
-                                
-                                // 从 data 目录读取线程元数据
+
+                                // Read thread metadata from data directory
                                 const dataDir = path.join(commentsDir, 'data');
                                 for (const tid of threadIds) {
                                     try {
@@ -214,10 +214,10 @@ class CommentsWorker {
                                         console.warn(`Failed to read thread metadata for ${tid}:`, e);
                                     }
                                 }
-                                
-                                // 通过文件追踪数据库映射到真实文档路径
+
+                                // Map to real document path via file tracking database
                         const { filePath: realPath, relativePath } = await this.getDocPathByUuid(wsRoot, docUuid);
-                                
+
                                 dirFiles.push({
                                     docUuid,
                                     filePath: realPath,
@@ -226,7 +226,7 @@ class CommentsWorker {
                                     resolvedCount,
                                     lastModified
                                 });
-                                
+
                                 processedFiles++;
                                 if (processedFiles % 10 === 0) {
                                     const elapsed = Date.now() - startTime;
@@ -244,20 +244,20 @@ class CommentsWorker {
                     }
                     return dirFiles;
                 });
-                
+
                 const results = await Promise.all(promises);
                 results.forEach(dirFiles => commentFiles.push(...dirFiles));
             }
-            
+
             const elapsed = Date.now() - startTime;
             console.log(`Scan completed: ${commentFiles.length} comment files found in ${elapsed}ms`);
-            
+
             return {
                 id: '',
                 success: true,
                 data: { commentFiles }
             };
-            
+
         } catch (error) {
             console.error('Error in handleScanComments:', error);
             return {
@@ -269,15 +269,15 @@ class CommentsWorker {
     }
 
     /**
-     * 监听批注目录的文件变化（包含根目录与 data 子目录）
+     * Watch for file changes in annotation directories (includes root directory and data subdirectory)
      */
     private async handleWatchComments(data: { commentsDirs: string[] }): Promise<CommentResponse> {
-        // 清理现有的监听器
+        // Clean up existing watchers
         for (const watcher of this.watchers.values()) {
             watcher.close();
         }
         this.watchers.clear();
-        
+
         const addWatcher = (watchedPath: string) => {
             try {
                 if (!fs.existsSync(watchedPath)) return;
@@ -287,7 +287,7 @@ class CommentsWorker {
                         const fullPath = path.join(watchedPath, filename);
                         let docUuid: string | undefined;
                         if (path.basename(watchedPath) === 'data') {
-                            // 线程元数据变化，解析对应 docUuid（尽力而为）
+                            // Thread metadata changed, parse corresponding docUuid (best effort)
                             try {
                                 const txt = fs.readFileSync(fullPath, 'utf8');
                                 const meta = JSON.parse(txt);
@@ -296,7 +296,7 @@ class CommentsWorker {
                                 // ignore
                             }
                         } else {
-                            // 根目录索引变化
+                            // Root index changed
                             docUuid = filename.replace(/\.json$/, '');
                         }
                         if (docUuid) {
@@ -318,12 +318,12 @@ class CommentsWorker {
                 console.error(`Error watching path ${watchedPath}:`, error);
             }
         };
-        
+
         for (const commentsDir of data.commentsDirs) {
-            addWatcher(commentsDir); // 根
-            addWatcher(path.join(commentsDir, 'data')); // 线程元数据
+            addWatcher(commentsDir); // root
+            addWatcher(path.join(commentsDir, 'data')); // thread metadata
         }
-        
+
         return {
             id: '',
             success: true,
@@ -356,7 +356,7 @@ class CommentsWorker {
     }
 
     /**
-     * 加载单个批注文件的详细信息（兼容旧路径，返回标准化字段）
+     * Load detailed information for a single annotation file (compatible with old paths, returns standardized fields)
      */
     private async handleLoadCommentFile(data: { filePath: string }): Promise<CommentResponse> {
         try {
@@ -365,11 +365,11 @@ class CommentsWorker {
             const indexData = JSON.parse(indexTxt);
             const realDocUuid: string = indexData?.docUuid || docUuid;
             const threadIds: string[] = Array.isArray(indexData?.threadIds) ? indexData.threadIds : [];
-            
+
             const commentsDir = path.dirname(indexPath);
             const dataDir = path.join(commentsDir, 'data');
             const commentThreads: any[] = [];
-            
+
             for (const tid of threadIds) {
                 try {
                     const tPath = path.join(dataDir, `${tid}.json`);
@@ -396,16 +396,16 @@ class CommentsWorker {
                     console.warn(`handleLoadCommentFile: failed to read thread ${tid}:`, e);
                 }
             }
-            
+
             // Try map to real document path for UI convenience
             let docPath: string | undefined = undefined;
             if (workspaceRoot) {
                 const mapped = await this.getDocPathByUuid(workspaceRoot, realDocUuid);
                 if (mapped.filePath) docPath = mapped.filePath;
             }
-            
+
             const commentData = { version: indexData?.version || '2.0', docUuid: realDocUuid, docPath, commentThreads };
-            
+
             return {
                 id: '',
                 success: true,
@@ -421,7 +421,7 @@ class CommentsWorker {
     }
 
     /**
-     * 清理资源
+     * Clean up resources
      */
     cleanup() {
         for (const watcher of this.watchers.values()) {
@@ -444,19 +444,19 @@ if (parentPort) {
             error: response.error
         });
     });
-    
+
     process.on('exit', () => {
         worker.cleanup();
     });
-    
+
     process.on('SIGINT', () => {
         worker.cleanup();
         process.exit(0);
     });
 }
 
-// 通知主线程worker已就绪（保持兼容）
+// Notify main thread that worker is ready (maintain compatibility)
 parentPort?.postMessage({ type: 'ready' });
-console.log(`✅ [${WORKER_NAME}] 就绪 - 等待批注管理任务`);
+console.log(`✅ [${WORKER_NAME}] Ready - Waiting for annotation management tasks`);
 
 export { CommentsWorker, CommentMessage, CommentResponse };

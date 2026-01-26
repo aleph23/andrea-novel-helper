@@ -6,7 +6,7 @@ import { generateMarkdownRoleTemplate } from '../templates/templateGenerators';
 import { ProjectConfigManager } from '../projectConfig/projectConfigManager';
 import { exec } from 'child_process';
 
-// 标记：项目初始化向导是否正在运行（用于抑制其它 Git 配置弹窗等）
+// Flag: Whether the project initialization wizard is running (used to suppress other Git configuration popups, etc.)
 export let projectInitWizardRunning = false;
 
 function runGit(args: string[], cwd: string): Promise<{ code: number; stdout: string; stderr: string; cmd: string }> {
@@ -38,9 +38,9 @@ export function registerProjectInitWizard(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand('AndreaNovelHelper.projectInitWizard', async () => {
       projectInitWizardRunning = true;
       const ws = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-      if (!ws) { vscode.window.showErrorMessage('未打开工作区'); return; }
+      if (!ws) { vscode.window.showErrorMessage('Workspace is not open'); return; }
       try {
-      // -------- 新向导：先收集所有决策，再一次执行 --------
+      // -------- New Wizard: Collect all decisions first, then execute once --------
       let aborted = false;
       const abort = () => { aborted = true; };
 
@@ -53,221 +53,221 @@ export function registerProjectInitWizard(context: vscode.ExtensionContext) {
       let gitUserName = '';
       let gitUserEmail = '';
       let gitUserScope: 'global' | 'local' = 'global';
-  let versionControlWritingStats: boolean | undefined = undefined; // 未询问前 undefined
-  // 新增：通用忽略项选择
-  let ignoreHistory = true; // .gitignore:.history/
-  let wcIgnoreVscode = true; // .wcignore:.vscode/
-  let wcIgnoreOutOfInsights = true; // .wcignore:.out-of-code-insights/
-  
-  // 项目信息收集变量
+  let versionControlWritingStats: boolean | undefined = undefined; // undefined before asking
+  // Added: Common ignore item selection
+  let ignoreHistory = true; // .gitignore: .history/
+  let wcIgnoreVscode = true; // .wcignore: .vscode/
+  let wcIgnoreOutOfInsights = true; // .wcignore: .out-of-code-insights/
+
+  // Project information collection variables
   let projectName = '';
   let projectDescription = '';
   let projectAuthor = '';
   let projectSummary = '';
   let projectTags: string[] = [];
 
-      // Git 用户配置优先（若安装了 Git）
+      // Git user configuration priority (if Git is installed)
   if (gitInstalled) {
         const configState = await getGitUserConfigState(ws);
         if (!configState.hasAny) {
-          const pickCfg = await vscode.window.showQuickPick(['配置 Git 用户信息', '跳过'], { placeHolder: '未检测到 Git 用户名/邮箱，是否现在配置？(稍后统一执行)' });
+          const pickCfg = await vscode.window.showQuickPick(['Configure Git User Info', 'Skip'], { placeHolder: 'No Git username/email detected. Configure now? (Executed later)' });
           if (!pickCfg) { abort(); }
-          else if (pickCfg === '配置 Git 用户信息') {
+          else if (pickCfg === 'Configure Git User Info') {
             configureGitUser = true;
-            const name = await vscode.window.showInputBox({ prompt: '输入 Git 用户名 (user.name)', ignoreFocusOut: true, validateInput: v => v.trim() ? undefined : '不能为空' });
+            const name = await vscode.window.showInputBox({ prompt: 'Enter Git Username (user.name)', ignoreFocusOut: true, validateInput: v => v.trim() ? undefined : 'Cannot be empty' });
             if (!name) { abort(); }
             else { gitUserName = name.trim(); }
             if (!aborted) {
-              const email = await vscode.window.showInputBox({ prompt: '输入 Git 邮箱 (user.email)', ignoreFocusOut: true, validateInput: v => /.+@.+/.test(v) ? undefined : '请输入有效邮箱' });
+              const email = await vscode.window.showInputBox({ prompt: 'Enter Git Email (user.email)', ignoreFocusOut: true, validateInput: v => /.+@.+/.test(v) ? undefined : 'Please enter a valid email' });
               if (!email) { abort(); } else { gitUserEmail = email.trim(); }
             }
             if (!aborted) {
-              // 仅当已有仓库才提供 local 选项，否则让用户选择稍后是否初始化仓库
-              const scopePickItems = hasRepo ? ['全局 (global)','仅当前仓库 (local)'] : ['全局 (global)','本向导稍后创建仓库后再写入 local'];
-              const scopePick = await vscode.window.showQuickPick(scopePickItems, { placeHolder: '选择配置作用域（稍后执行）' });
+              // Only provide 'local' option if repository already exists, otherwise let user select to init later
+              const scopePickItems = hasRepo ? ['Global (global)','Current Repository Only (local)'] : ['Global (global)','Write to local after wizard creates repository'];
+              const scopePick = await vscode.window.showQuickPick(scopePickItems, { placeHolder: 'Select configuration scope (to be executed later)' });
               if (!scopePick) { abort(); }
-              else if (scopePick.startsWith('全局')) { gitUserScope = 'global'; }
+              else if (scopePick.startsWith('Global')) { gitUserScope = 'global'; }
               else { gitUserScope = 'local'; }
             }
           }
         }
       } else {
-        const act = await vscode.window.showWarningMessage('未检测到 Git。请先安装 Git 再重新运行向导。', { modal: true }, '打开下载页面', '退出向导');
-        if (act === '打开下载页面') {
+        const act = await vscode.window.showWarningMessage('Git not detected. Please install Git first then rerun the wizard.', { modal: true }, 'Open Download Page', 'Exit Wizard');
+        if (act === 'Open Download Page') {
           void vscode.env.openExternal(vscode.Uri.parse('https://git-scm.com/downloads'));
         }
-        // 视为向导失败，强制中止（后续会提示是否重新运行）
+        // Regarded as wizard failure, force abort (will prompt to rerun later)
         abort();
       }
 
       if (!aborted && gitInstalled && !hasRepo) {
-        const repoPick = await vscode.window.showQuickPick(['初始化 Git 仓库','跳过'], { placeHolder: '当前目录未初始化 Git，是否创建？(稍后执行)' });
-        if (!repoPick) { abort(); } else if (repoPick === '初始化 Git 仓库') { needInitRepo = true; }
+        const repoPick = await vscode.window.showQuickPick(['Initialize Git Repository','Skip'], { placeHolder: 'Git is not initialized in the current directory. Create one? (Executed later)' });
+        if (!repoPick) { abort(); } else if (repoPick === 'Initialize Git Repository') { needInitRepo = true; }
       }
 
-      // 收集项目信息
+      // Collect project information
       if (!aborted) {
         const workspaceName = path.basename(ws);
-        const nameInput = await vscode.window.showInputBox({ 
-          prompt: '请输入项目名称（书籍名称）', 
+        const nameInput = await vscode.window.showInputBox({
+          prompt: 'Please enter project name (Book Name)',
           value: workspaceName,
-          ignoreFocusOut: true, 
-          validateInput: v => v.trim() ? undefined : '项目名称不能为空' 
+          ignoreFocusOut: true,
+          validateInput: v => v.trim() ? undefined : 'Project name cannot be empty'
         });
         if (!nameInput) { abort(); } else { projectName = nameInput.trim(); }
       }
 
       if (!aborted) {
-        const descInput = await vscode.window.showInputBox({ 
-          prompt: '请输入项目描述', 
-          value: '这是一个小说项目',
-          ignoreFocusOut: true, 
-          validateInput: v => v.trim() ? undefined : '项目描述不能为空' 
+        const descInput = await vscode.window.showInputBox({
+          prompt: 'Please enter project description',
+          value: 'This is a novel project',
+          ignoreFocusOut: true,
+          validateInput: v => v.trim() ? undefined : 'Project description cannot be empty'
         });
         if (!descInput) { abort(); } else { projectDescription = descInput.trim(); }
       }
 
       if (!aborted) {
-        const authorInput = await vscode.window.showInputBox({ 
-          prompt: '请输入作者姓名', 
-          value: gitUserName || '作者',
-          ignoreFocusOut: true, 
-          validateInput: v => v.trim() ? undefined : '作者姓名不能为空' 
+        const authorInput = await vscode.window.showInputBox({
+          prompt: 'Please enter author name',
+          value: gitUserName || 'Author',
+          ignoreFocusOut: true,
+          validateInput: v => v.trim() ? undefined : 'Author name cannot be empty'
         });
         if (!authorInput) { abort(); } else { projectAuthor = authorInput.trim(); }
       }
 
       if (!aborted) {
-        const summaryInput = await vscode.window.showInputBox({ 
-          prompt: '请输入项目简介（可选）', 
-          value: '项目简介',
-          ignoreFocusOut: true 
+        const summaryInput = await vscode.window.showInputBox({
+          prompt: 'Please enter project summary (optional)',
+          value: 'Project Summary',
+          ignoreFocusOut: true
         });
         if (summaryInput !== undefined) { projectSummary = summaryInput.trim(); }
       }
 
       if (!aborted) {
-        const tagsInput = await vscode.window.showInputBox({ 
-          prompt: '请输入项目标签（用逗号分隔，如：小说,奇幻,冒险）', 
-          value: '小说,创作',
+        const tagsInput = await vscode.window.showInputBox({
+          prompt: 'Please enter project tags (comma separated, e.g.: Novel, Fantasy, Adventure)',
+          value: 'Novel, Creation',
           ignoreFocusOut: true,
           validateInput: v => {
-            if (!v.trim()) return '至少需要一个标签';
+            if (!v.trim()) return 'At least one tag is required';
             const tags = v.split(',').map(t => t.trim()).filter(t => t.length > 0);
-            return tags.length > 0 ? undefined : '请输入有效的标签';
+            return tags.length > 0 ? undefined : 'Please enter valid tags';
           }
         });
-        if (!tagsInput) { abort(); } 
-        else { 
+        if (!tagsInput) { abort(); }
+        else {
           projectTags = tagsInput.split(',').map(t => t.trim()).filter(t => t.length > 0);
         }
       }
 
       if (!aborted) {
-        const structPick = await vscode.window.showQuickPick(['创建示例结构与文件','跳过'], { placeHolder: '是否创建 novel-helper 示例角色/词库结构？(稍后执行)' });
-        if (!structPick) { abort(); } else if (structPick === '创建示例结构与文件') { createStructure = true; }
+        const structPick = await vscode.window.showQuickPick(['Create Example Structure and Files','Skip'], { placeHolder: 'Create example roles/vocabulary structure for novel-helper? (Executed later)' });
+        if (!structPick) { abort(); } else if (structPick === 'Create Example Structure and Files') { createStructure = true; }
       }
 
-      // 询问写作统计数据库是否纳入版本控制
+      // Ask whether the writing statistics database should be included in version control
       if (!aborted) {
         const wcPick = await vscode.window.showQuickPick([
-          '不纳入（推荐，避免提交个人写作行为数据）',
-          '纳入版本控制（可随仓库同步多端写作进度）'
-        ], { placeHolder: '是否将写作统计数据库 (novel-helper/.anh-fsdb) 纳入版本控制？' });
-        if (!wcPick) { abort(); } else { versionControlWritingStats = wcPick.startsWith('纳入') ? true : false; }
+          'Exclude (Recommended, avoid committing personal writing behavior data)',
+          'Include in version control (Sync writing progress across devices)'
+        ], { placeHolder: 'Include writing statistics database (novel-helper/.anh-fsdb) in version control?' });
+        if (!wcPick) { abort(); } else { versionControlWritingStats = wcPick.startsWith('Include') ? true : false; }
       }
 
-      // 勾选忽略的辅助目录（与写作统计数据库无关，三项默认勾选）
+      // Check helper directories to ignore (unrelated to writing stats, check three items by default)
       if (!aborted) {
         const picks = await vscode.window.showQuickPick([
-          { label: '忽略 .history (推荐)', picked: true, description: '.gitignore: .history/' },
-          { label: '忽略 .vscode (写作统计扫描排除 - 推荐)', picked: true, description: '.wcignore: .vscode/' },
-          { label: '忽略 .out-of-code-insights (划词注解扩展数据目录 - 推荐)', picked: true, description: '.wcignore: .out-of-code-insights/' }
-        ], { canPickMany: true, placeHolder: '选择需要忽略的辅助目录（推荐全部勾选）' });
+          { label: 'Ignore .history (Recommended)', picked: true, description: '.gitignore: .history/' },
+          { label: 'Ignore .vscode (Excluded from writing stats scanning - Recommended)', picked: true, description: '.wcignore: .vscode/' },
+          { label: 'Ignore .out-of-code-insights (Extended data directory for word annotation - Recommended)', picked: true, description: '.wcignore: .out-of-code-insights/' }
+        ], { canPickMany: true, placeHolder: 'Select helper directories to ignore (Recommended to select all)' });
         if (!picks) { abort(); }
         else {
-          ignoreHistory = picks.some(p => p.label.startsWith('忽略 .history'));
-          wcIgnoreVscode = picks.some(p => p.label.startsWith('忽略 .vscode'));
+          ignoreHistory = picks.some(p => p.label.startsWith('Ignore .history'));
+          wcIgnoreVscode = picks.some(p => p.label.startsWith('Ignore .vscode'));
           wcIgnoreOutOfInsights = picks.some(p => p.label.includes('.out-of-code-insights'));
         }
       }
 
       if (!aborted && gitInstalled && (hasRepo || needInitRepo)) {
-        const commitPick = await vscode.window.showQuickPick(['创建初始提交','跳过'], { placeHolder: '是否创建初始提交？(稍后执行)' });
-        if (!commitPick) { abort(); } else if (commitPick === '创建初始提交') { wantInitialCommit = true; }
+        const commitPick = await vscode.window.showQuickPick(['Create Initial Commit','Skip'], { placeHolder: 'Create initial commit? (Executed later)' });
+        if (!commitPick) { abort(); } else if (commitPick === 'Create Initial Commit') { wantInitialCommit = true; }
       }
 
       if (aborted) {
-  const retry = await vscode.window.showInformationMessage('项目初始化向导未完成，是否重新运行？', { modal: true }, '重新运行','关闭');
-        if (retry === '重新运行') { vscode.commands.executeCommand('AndreaNovelHelper.projectInitWizard'); }
+  const retry = await vscode.window.showInformationMessage('Project initialization wizard not completed. Rerun?', { modal: true }, 'Rerun','Close');
+        if (retry === 'Rerun') { vscode.commands.executeCommand('AndreaNovelHelper.projectInitWizard'); }
         return;
       }
 
-      // 最终确认概要
+      // Final confirmation summary
       const summary: string[] = [];
-      
-      // 项目信息概要
-      summary.push(`创建项目: ${projectName}`);
-      summary.push(`作者: ${projectAuthor}`);
-      summary.push(`标签: ${projectTags.join(', ')}`);
-      
-      if (gitInstalled) {
-        if (configureGitUser) { summary.push(`配置Git用户(${gitUserScope})`); }
-        if (needInitRepo) { summary.push('初始化仓库'); }
-        else if (hasRepo) { summary.push('已有仓库'); }
-      } else { summary.push('Git未安装'); }
-      if (createStructure) { summary.push('创建示例结构'); }
-  if (versionControlWritingStats === false) { summary.push('忽略写作统计数据库'); }
-  else if (versionControlWritingStats === true) { summary.push('跟踪写作统计数据库'); }
-  if (ignoreHistory) { summary.push('忽略 .history'); }
-  if (wcIgnoreVscode) { summary.push('.wcignore 忽略 .vscode'); }
-  if (wcIgnoreOutOfInsights) { summary.push('.wcignore 忽略 .out-of-code-insights'); }
-      if (wantInitialCommit) { summary.push('初始提交'); }
-  const confirm = await vscode.window.showInformationMessage(`确认执行: ${summary.join('，')} ?`, { modal: true }, '执行','取消');
-  if (confirm !== '执行') { vscode.window.showInformationMessage('已取消执行', { modal: true }, '关闭'); return; }
 
-      // -------- 执行阶段 --------
+      // Project info summary
+      summary.push(`Create Project: ${projectName}`);
+      summary.push(`Author: ${projectAuthor}`);
+      summary.push(`Tags: ${projectTags.join(', ')}`);
+
+      if (gitInstalled) {
+        if (configureGitUser) { summary.push(`Configure Git User (${gitUserScope})`); }
+        if (needInitRepo) { summary.push('Initialize Repository'); }
+        else if (hasRepo) { summary.push('Existing Repository'); }
+      } else { summary.push('Git Not Installed'); }
+      if (createStructure) { summary.push('Create Example Structure'); }
+  if (versionControlWritingStats === false) { summary.push('Ignore Writing Stats DB'); }
+  else if (versionControlWritingStats === true) { summary.push('Track Writing Stats DB'); }
+  if (ignoreHistory) { summary.push('Ignore .history'); }
+  if (wcIgnoreVscode) { summary.push('.wcignore Ignore .vscode'); }
+  if (wcIgnoreOutOfInsights) { summary.push('.wcignore Ignore .out-of-code-insights'); }
+      if (wantInitialCommit) { summary.push('Initial Commit'); }
+  const confirm = await vscode.window.showInformationMessage(`Confirm execution: ${summary.join(', ')} ?`, { modal: true }, 'Execute','Cancel');
+  if (confirm !== 'Execute') { vscode.window.showInformationMessage('Execution cancelled', { modal: true }, 'Close'); return; }
+
+      // -------- Execution Phase --------
       try {
         if (gitInstalled) {
           if (needInitRepo) {
             const initRes = await runGit(['init'], ws);
-            if (initRes.code !== 0) { vscode.window.showErrorMessage('Git 仓库初始化失败: '+initRes.stderr); }
+            if (initRes.code !== 0) { vscode.window.showErrorMessage('Git repository initialization failed: '+initRes.stderr); }
             else { hasRepo = true; }
           }
           if (configureGitUser) {
             const scopeFlag = gitUserScope === 'global' ? '--global' : '--local';
             if (scopeFlag === '--local' && !hasRepo) {
-              // 兜底：若仍无仓库（用户未选 init 但选了 local），改写为 global
-              vscode.window.showWarningMessage('未创建仓库，Git 用户 local 配置改为全局。');
+              // Fallback: If still no repo (user didn't pick init but picked local), rewrite to global
+              vscode.window.showWarningMessage('No repository created, Git user local config changed to global.');
             }
             const finalScope = (scopeFlag === '--local' && hasRepo) ? '--local' : '--global';
             const setName = await runGit(['config', finalScope, 'user.name', gitUserName], ws);
-            if (setName.code !== 0) { vscode.window.showErrorMessage('设置 user.name 失败: '+setName.stderr); }
+            if (setName.code !== 0) { vscode.window.showErrorMessage('Failed to set user.name: '+setName.stderr); }
             const setEmail = await runGit(['config', finalScope, 'user.email', gitUserEmail], ws);
-            if (setEmail.code !== 0) { vscode.window.showErrorMessage('设置 user.email 失败: '+setEmail.stderr); }
+            if (setEmail.code !== 0) { vscode.window.showErrorMessage('Failed to set user.email: '+setEmail.stderr); }
           }
         }
-        // 创建项目配置文件（无论是否创建示例结构都要创建）
+        // Create project config file (create regardless of example structure)
         try {
           const configManager = new ProjectConfigManager(ws);
           if (!configManager.exists()) {
-            // 使用用户输入的信息创建配置
+            // Create config using user input information
             const customConfig = {
               name: projectName,
               description: projectDescription,
               author: projectAuthor,
-              summary: projectSummary || '项目简介',
+              summary: projectSummary || 'Project Summary',
               tags: projectTags
             };
             await configManager.createDefaultConfig(projectName);
-            // 立即更新为用户输入的完整信息
+            // Immediately update with full info entered by user
             await configManager.updateConfig(customConfig);
-            vscode.window.showInformationMessage('已创建项目配置文件 anhproject.md');
+            vscode.window.showInformationMessage('Project configuration file anhproject.md created');
           }
         } catch (e) {
-          vscode.window.showWarningMessage('创建项目配置文件失败: ' + (e as any)?.message);
+          vscode.window.showWarningMessage('Failed to create project configuration file: ' + (e as any)?.message);
         }
-        
+
         if (createStructure) {
           const root = path.join(ws, 'novel-helper');
           ensureDir(root);
@@ -276,7 +276,7 @@ export function registerProjectInitWizard(context: vscode.ExtensionContext) {
           createVocabularyFile(root);
           createRegexPatternsFile(root);
           try {
-            // 同步创建一个 Markdown 示例角色库（依赖模板）
+            // Simultaneously create a Markdown example role gallery (template dependent)
             const cfg = vscode.workspace.getConfiguration('AndreaNovelHelper');
             const rolesFileCfg = cfg.get<string>('rolesFile') || 'novel-helper/roles.json5';
             const mdPath = (() => {
@@ -291,7 +291,7 @@ export function registerProjectInitWizard(context: vscode.ExtensionContext) {
             }
           } catch { /* ignore markdown creation errors */ }
         }
-        // 应用写作统计数据库 gitignore 规则
+        // Apply writing statistics database gitignore rule
         if (!aborted && versionControlWritingStats !== undefined) {
           try {
             const gitignorePath = path.join(ws, '.gitignore');
@@ -303,17 +303,17 @@ export function registerProjectInitWizard(context: vscode.ExtensionContext) {
               if (content && !content.endsWith('\n')) { content += '\n'; }
               content += ignoreLine + '\n';
               fs.writeFileSync(gitignorePath, content);
-              vscode.window.showInformationMessage('已在 .gitignore 添加写作统计数据库忽略条目');
+              vscode.window.showInformationMessage('Added writing stats DB ignore entry to .gitignore');
             } else if (versionControlWritingStats === true && hasLine) {
               const newContent = lines.filter(l => l.trim() !== ignoreLine).join('\n');
               fs.writeFileSync(gitignorePath, newContent);
-              vscode.window.showInformationMessage('已从 .gitignore 移除写作统计数据库忽略条目');
+              vscode.window.showInformationMessage('Removed writing stats DB ignore entry from .gitignore');
             }
           } catch (e) {
-            vscode.window.showWarningMessage('处理写作统计数据库 .gitignore 规则失败: ' + (e as any)?.message);
+            vscode.window.showWarningMessage('Failed to process .gitignore rule for writing stats DB: ' + (e as any)?.message);
           }
         }
-        // 处理通用忽略：.gitignore -> .history
+        // Handle common ignore: .gitignore -> .history
         if (!aborted) {
           try {
             if (ignoreHistory) {
@@ -324,14 +324,14 @@ export function registerProjectInitWizard(context: vscode.ExtensionContext) {
                 if (content && !content.endsWith('\n')) { content += '\n'; }
                 content += line + '\n';
                 fs.writeFileSync(gitignorePath, content);
-                vscode.window.showInformationMessage('已在 .gitignore 添加 .history/ 忽略');
+                vscode.window.showInformationMessage('Added .history/ ignore to .gitignore');
               }
             }
           } catch (e) {
-            vscode.window.showWarningMessage('处理 .history 忽略失败: ' + (e as any)?.message);
+            vscode.window.showWarningMessage('Failed to process .history ignore: ' + (e as any)?.message);
           }
         }
-        // 处理 .wcignore -> .vscode / .out-of-code-insights
+        // Handle .wcignore -> .vscode / .out-of-code-insights
         if (!aborted && (wcIgnoreVscode || wcIgnoreOutOfInsights)) {
           try {
             const wcignorePath = path.join(ws, '.wcignore');
@@ -346,38 +346,38 @@ export function registerProjectInitWizard(context: vscode.ExtensionContext) {
             if (wcIgnoreVscode) { ensureLine('.vscode/'); }
             if (wcIgnoreOutOfInsights) { ensureLine('.out-of-code-insights/'); }
             fs.writeFileSync(wcignorePath, content);
-            vscode.window.showInformationMessage('已更新 .wcignore 忽略目录');
+            vscode.window.showInformationMessage('Updated ignore directories in .wcignore');
           } catch (e) {
-            vscode.window.showWarningMessage('处理 .wcignore 忽略失败: ' + (e as any)?.message);
+            vscode.window.showWarningMessage('Failed to process .wcignore ignore: ' + (e as any)?.message);
           }
         }
         if (gitInstalled && (hasRepo || needInitRepo) && wantInitialCommit) {
           const addRes = await runGit(['add','.'], ws);
-          if (addRes.code !== 0) { vscode.window.showErrorMessage('git add 失败: '+addRes.stderr); }
+          if (addRes.code !== 0) { vscode.window.showErrorMessage('git add failed: '+addRes.stderr); }
           const commitMsg = 'chore: initial novel-helper structure';
           const commitRes = await runGit(['commit','-m', commitMsg], ws);
           if (commitRes.code !== 0) {
-            vscode.window.showErrorMessage('初始提交失败: '+commitRes.stderr);
+            vscode.window.showErrorMessage('Initial commit failed: '+commitRes.stderr);
           } else {
-            vscode.window.showInformationMessage('已创建初始提交', { modal: true }, '关闭');
+            vscode.window.showInformationMessage('Initial commit created', { modal: true }, 'Close');
           }
         }
-  // 向导完成：确保工作区配置中没有禁用本扩展（将 workspaceDisabled 设为 false）
+  // Wizard complete: Ensure extension is not disabled in workspace configuration (set workspaceDisabled to false)
   try {
     const cfg = vscode.workspace.getConfiguration();
-    // 将 workspaceDisabled 写入工作区级别（false 表示启用）
+    // Write workspaceDisabled to workspace level (false means enabled)
     await cfg.update('AndreaNovelHelper.workspaceDisabled', false, vscode.ConfigurationTarget.Workspace);
   } catch (e) {
-    console.warn('无法写入 workspace 配置 AndreaNovelHelper.workspaceDisabled:', (e as any)?.message);
+    console.warn('Unable to write workspace configuration AndreaNovelHelper.workspaceDisabled:', (e as any)?.message);
   }
-  vscode.window.showInformationMessage('项目初始化向导已完成', { modal: true }, '关闭');
+  vscode.window.showInformationMessage('Project initialization wizard completed', { modal: true }, 'Close');
       } catch (e) {
-        vscode.window.showErrorMessage('执行阶段出现错误: '+(e as any)?.message);
+        vscode.window.showErrorMessage('Error during execution phase: '+(e as any)?.message);
       } finally {
         projectInitWizardRunning = false;
       }
       } catch (e) {
-        vscode.window.showErrorMessage('项目初始化向导异常: '+(e as any)?.message);
+        vscode.window.showErrorMessage('Project initialization wizard exception: '+(e as any)?.message);
         projectInitWizardRunning = false;
       }
     })

@@ -1,5 +1,5 @@
 // md_plain.ts
-// 零依赖 Markdown → 纯文本；返回整体文本与“块首行”映射用于滚动对齐
+// Zero-dependency Markdown → Plain Text; returns combined text and "block first line" mapping for scroll alignment
 export function mdToPlainText(src: string): { text: string; blocks: { srcLine: number; text: string }[] } {
     const lines = src.split(/\r?\n/);
     const blocks: { srcLine: number; text: string }[] = [];
@@ -77,7 +77,7 @@ export function mdToPlainText(src: string): { text: string; blocks: { srcLine: n
             continue;
         }
 
-        // 6) Table（简化处理）
+        // 6) Table (Simplified handling)
         if (/\|/.test(line) && i + 1 < lines.length && /^\s*\|?\s*[-:| ]+\|[-:| ]+\s*\|?\s*$/.test(lines[i + 1])) {
             const start = i;
             const buf: string[] = [];
@@ -93,12 +93,12 @@ export function mdToPlainText(src: string): { text: string; blocks: { srcLine: n
 
         // 7) Horizontal rule
         if (/^\s*([-*_]\s*){3,}\s*$/.test(line)) {
-            pushBlock(i, ''); // 不输出分隔符文本
+            pushBlock(i, ''); // Do not output separator text
             i++;
             continue;
         }
 
-        // 8) Paragraph / 连续非空行 或 空行：保留空行为独立空块
+        // 8) Paragraph / Continuous non-empty lines OR empty line: treat empty lines as separate empty blocks
         const start = i;
         const buf: string[] = [];
         while (i < lines.length && lines[i].trim() !== '') {
@@ -107,16 +107,16 @@ export function mdToPlainText(src: string): { text: string; blocks: { srcLine: n
             i++;
         }
         if (buf.length) {
-            // 推入段落块
+            // Push paragraph block
             pushBlock(start, stripInline(buf.join('\n'), refDefs));
-            // 保留段落后面的空行，每个空行都作为单独空块
+            // Keep empty lines after paragraph, each as a separate empty block
             while (i < lines.length && lines[i].trim() === '') {
                 pushBlock(i, '');
                 i++;
             }
             continue;
         } else {
-            // 当前就是空行：把连续的每一行都作为单独空块保存
+            // Current is empty line: save each consecutive line as a separate empty block
             while (i < lines.length && lines[i].trim() === '') {
                 pushBlock(i, '');
                 i++;
@@ -124,12 +124,12 @@ export function mdToPlainText(src: string): { text: string; blocks: { srcLine: n
             continue;
         }
     }
-    // 用单个换行符连接 blocks；因为空行由空块表示，能精确保留原始空行数量
+    // Connect blocks with single newline; original empty line counts are accurately preserved as they are represented by empty blocks
     const text = blocks.map(b => b.text).join('\n');
     return { text, blocks };
 }
 
-/* —— 行内清理：去掉强调/链接/图片/行内代码/标签/实体 —— */
+/* —— Inline Processing: strip emphasis/links/images/inline code/tags/entities —— */
 export function stripInline(s: string, refDefs?: Set<string>): string {
     let t = s;
 
@@ -138,12 +138,12 @@ export function stripInline(s: string, refDefs?: Set<string>): string {
         return text ? `[image: ${text}]` : '[image]';
     };
 
-    // 行内代码
+    // Inline code
     t = t.replace(/`([^`]+)`/g, '$1');
 
-    // 链接 [text](url) → text；保留裸链接（http...）不处理
+    // Link [text](url) → text; keep bare links (http...)
     t = t.replace(/\[([^\]]*?)\]\(([^)]+)\)/g, (_m, a1) => a1 || '');
-    // 图片 ![alt](src) → alt
+    // Image ![alt](src) → alt
     t = t.replace(/!\[([^\]]*?)\]\([^)]+\)/g, (_m, a1) => formatImageText(a1));
     // Reference-style image ![alt][id] → alt
     t = t.replace(/!\[([^\]]*?)\]\s*\[[^\]]*?\]/g, (_m, a1) => formatImageText(a1));
@@ -159,14 +159,14 @@ export function stripInline(s: string, refDefs?: Set<string>): string {
     // Autolink <https://...> or <mailto:...>
     t = t.replace(/<((?:https?:\/\/|mailto:)[^>]+)>/gi, '$1');
 
-    // 强调/斜体
+    // Bold / Italic
     t = t.replace(/(\*\*|__)(.*?)\1/g, '$2');
     t = t.replace(/(\*|_)(.*?)\1/g, '$2');
 
-    // 删除 HTML 标签（保留内容）
+    // Remove HTML tags (keep content)
     t = t.replace(/<\/?[^>]+>/g, '');
 
-    // 实体
+    // Entities
     t = t.replace(/&nbsp;/g, ' ')
         .replace(/&amp;/g, '&')
         .replace(/&lt;/g, '<')
@@ -174,7 +174,7 @@ export function stripInline(s: string, refDefs?: Set<string>): string {
         .replace(/&quot;/g, '"')
         .replace(/&#39;/g, '\'');
 
-    // 行尾空白
+    // Trailing whitespace
     return t.replace(/[ \t]+$/gm, '');
 }
 
@@ -183,7 +183,7 @@ export function stripTableRow(line: string, refDefs?: Set<string>): string {
         .replace(/^\||\|$/g, '')
         .split('|')
         .map(c => stripInline(c.trim(), refDefs));
-    return cells.join('\t'); // 用制表符拼列
+    return cells.join('\t'); // Join columns with tabs
 }
 
 function normalizeRefLabel(label: string): string {

@@ -1,153 +1,58 @@
-# .vscodeignore 配置说明
+# .vscodeignore 配置说明（已修订）
 
-## 重要提示 ⚠️
+## 重要提示
 
-本项目有**三个** `.vscodeignore` 配置文件:
+本说明介绍在打包 VS Code 扩展时需要注意的 `.vscodeignore` 配置要点。仓库中可能会有不同团队或流程下的变体，但当前仓库并未包含多个并行的 `.vscodeignore.*` 文件（如 `.vscodeignore.webpack` / `.vscodeignore.tsc`）。如果你在团队中制定了多种打包模式，可以选择在仓库中添加对应的变体并在打包脚本中切换，但在当前代码树中请以实际存在的 `.vscodeignore` 为准。
 
-1. **`.vscodeignore`** - 主配置文件(当前使用的)
-2. **`.vscodeignore.webpack`** - Webpack 模式专用
-3. **`.vscodeignore.tsc`** - TypeScript 模式专用
+## 最重要的一点：前端 SPA 产物必须包含在 VSIX（若扩展运行依赖前端静态产物）
 
-## 前端 SPA 产物必须保留 🎯
+对于本项目，前端位于 `packages/webview`，构建输出通常放在 `packages/webview/dist/spa/`。若扩展在运行时依赖这些静态文件（即 webview 使用预构建产物），请确保这些产物不会被 `.vscodeignore` 排除。
 
-**关键配置:**
+推荐的关键规则示例：
+
 ```gitignore
-# 先排除所有 webview 文件
+# 先排除 webview 源码（如果希望不带源码进包）
 packages/webview/**
 
-# 然后明确保留 SPA 打包产物 (重要!)
+# 再明确保留构建产物目录
 !packages/webview/dist/
 !packages/webview/dist/spa/
 !packages/webview/dist/spa/**
 ```
 
-### 为什么这样配置?
+该组合保证了：
+- 不把前端源码（packages/webview/src/）包含到 VSIX（减少体积），
+- 但保留 Quasar/Vite/webpack 构建出的静态产物（dist/spa），这些文件对运行时的 webview 至关重要。
 
-1. **`packages/webview/**`** - 排除所有 webview 相关文件
-2. **`!packages/webview/dist/`** - 保留 dist 目录
-3. **`!packages/webview/dist/spa/`** - 保留 spa 子目录
-4. **`!packages/webview/dist/spa/**`** - 保留 spa 目录下的所有文件
+## 关于多模式（Webpack vs tsc）
 
-### SPA 产物包含什么?
+- 如果你的打包流程为“Webpack 模式”，通常会把 node_modules 中的大部分依赖打包进 bundle，此时 VSIX 可以不包含完整的 node_modules，从而减小体积；但需要保留原生模块（例如 `@vscode/sqlite3`）或在打包后把它们特殊处理以确保运行时可用。
 
-前端 Webview 使用 Quasar + Vite 构建,产物在 `packages/webview/dist/spa/`:
+- 如果你的打包流程为“TypeScript 模式”（直接使用 out/ 下的 JS 与完整 node_modules 运行），则需要在 `.vscodeignore` 中谨慎不要排除运行时所需的 node_modules 项目。
 
-```
-packages/webview/dist/spa/
-├── index.html           # 入口 HTML
-├── favicon.ico          # 图标
-├── assets/              # 静态资源
-│   ├── *.js            # JavaScript bundle
-│   ├── *.css           # 样式文件
-│   └── *.woff2         # 字体文件
-└── icons/              # 应用图标
-```
+注意：上述两套策略需要团队在打包脚本中明确同步（即切换 `main` 字段、切换 .vscodeignore 版本等），但当前仓库没有内置的 `.vscodeignore.webpack` / `.vscodeignore.tsc`，如需采用请在仓库中加入并把切换脚本一并提交。
 
-**这些文件对扩展运行是必需的!** 缺少它们会导致 Webview 功能完全无法使用。
+## 常见问题与排查
 
-## Webpack vs TypeScript 模式的差异
+- 问：扩展安装后 webview 空白或静态资源 404？
+  - 答：确认 `packages/webview/dist/spa/` 是否包含于 VSIX 中（未被 .vscodeignore 排除），并且扩展在运行时加载路径正确。
 
-### Webpack 模式 (`.vscodeignore.webpack`)
+- 问：WebPack 模式下某些原生模块缺失？
+  - 答：确认 `.vscodeignore` 未排除必要的 native 模块（示例：`!node_modules/@vscode/sqlite3/**`）。
 
-```gitignore
-# 排除 TypeScript 编译产物
-out/**
+## 操作建议
 
-# 排除大部分 node_modules (已被 webpack 打包)
-node_modules/**
-!node_modules/@vscode/sqlite3/**      # 保留 native 模块
-!node_modules/iconv-lite/encodings/** # 保留编码表
-```
+- 在本地生成 VSIX 前，先在本地构建前端：
 
-**优点:** VSIX 体积小 (~10-15 MB)
+  cd packages/webview && npm run build
 
-### TypeScript 模式 (`.vscodeignore.tsc`)
+- 打包前检查将要包含的文件：
 
-```gitignore
-# 排除 Webpack 编译产物  
-dist/**
+  npx vsce ls --tree
 
-# 保留所有 node_modules (运行时需要)
-# node_modules/ 被注释掉,即全部保留
-```
+  或者使用类似工具预览将被包含在 VSIX 中的文件列表，确保 `packages/webview/dist/spa/` 存在。
 
-**缺点:** VSIX 体积大 (~100+ MB)
+## 结论
 
-## 模式切换时的文件替换
-
-当使用 `pixi run use_webpack` 或 `pixi run use_tsc` 时:
-
-```bash
-# Webpack 模式
-Copy-Item .vscodeignore.webpack .vscodeignore -Force
-
-# TypeScript 模式
-Copy-Item .vscodeignore.tsc .vscodeignore -Force
-```
-
-## 验证配置
-
-打包前可以预览将包含哪些文件:
-
-```bash
-npx vsce ls --tree
-```
-
-**必须确认以下内容存在:**
-- ✅ `packages/webview/dist/spa/` 及其所有文件
-- ✅ `dist/extension.js` (Webpack) 或 `out/extension.js` (TypeScript)
-- ✅ `media/` 目录中的资源文件
-- ✅ 必要的 native 模块 (如 `@vscode/sqlite3`)
-
-**不应该包含:**
-- ❌ `src/**/*.ts` 源代码
-- ❌ `test/` 测试文件
-- ❌ `packages/webview/src/` webview 源码
-- ❌ `.vscode/` VS Code 配置
-- ❌ `*.py` Python 脚本
-- ❌ `pixi.toml` / `pixi.lock`
-
-## 常见错误
-
-### 错误 1: SPA 产物被排除
-
-**症状:** 扩展安装后 Webview 显示空白或加载失败
-
-**原因:** `.vscodeignore` 配置错误,排除了 `packages/webview/dist/spa/`
-
-**修复:**
-```gitignore
-# 错误配置 ❌
-packages/webview/**
-
-# 正确配置 ✅
-packages/webview/**
-!packages/webview/dist/
-!packages/webview/dist/spa/
-!packages/webview/dist/spa/**
-```
-
-### 错误 2: 模式不匹配
-
-**症状:** 打包后文件很大或扩展无法启动
-
-**原因:** `package.json` 的 `main` 字段与 `.vscodeignore` 不匹配
-
-**修复:** 确保切换模式时两个配置同步更新
-
-### 错误 3: Native 模块缺失
-
-**症状:** Webpack 模式下数据库功能失败
-
-**原因:** `@vscode/sqlite3` 等 native 模块被排除
-
-**修复:** 在 `.vscodeignore.webpack` 中添加:
-```gitignore
-node_modules/**
-!node_modules/@vscode/sqlite3/**
-```
-
-## 参考
-
-- [VS Code 打包文档](https://code.visualstudio.com/api/working-with-extensions/publishing-extension)
-- [.vscodeignore 模式](https://code.visualstudio.com/api/working-with-extensions/publishing-extension#vscodeignore)
+- 核心原则：不要把运行时必需的静态产物误排除。对于本仓库，这通常意味着必须保留 `packages/webview/dist/spa/`。
+- 若采用多种打包策略（Webpack / tsc），请显式在仓库中维护对应的 `.vscodeignore` 变体和切换脚本，以避免打包不一致导致的问题。

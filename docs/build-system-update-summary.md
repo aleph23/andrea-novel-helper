@@ -1,216 +1,71 @@
-# 配置更新总结
+# 配置更新总结（已修正）
 
-## ✅ 已完成的改动
+此文档为本仓库当前构建/打包相关配置的简要说明（基于仓库中实际存在的文件）。此前的版本中提及的一些辅助脚本和配置文件（如 pixi.toml、switch-to-*.ps1、.vscodeignore.webpack/.vscodeignore.tsc、专用 PowerShell 打包脚本、以及若干 .vscode 调试配置示例）并未包含在当前仓库中。为避免误导，本文件保留并纠正对实际可用内容的说明。
 
-本次更新实现了对 **TypeScript** 和 **Webpack** 两种编译模式的完整支持。
+## 当前仓库中的重要构建资产
 
-### 📄 修改的文件
+- 根目录 package.json：定义了扩展的元信息、激活事件、contributes、以及若干构建脚本（包括切换 main 字段的便捷脚本）。
+  - 注意：当前 package.json 中确实包含两个用于切换入口点的便捷脚本：
+    - `use:webpack` —— 将 package.json 的 `main` 字段切换为 `./dist/extension.js`（用于 Webpack 打包后运行）
+    - `use:tsc` —— 将 package.json 的 `main` 字段切换为 `./out/extension.js`（用于 tsc 编译输出运行）
 
-#### 1. **package.json**
-- ✅ 添加了 `use:webpack` 和 `use:tsc` 脚本用于切换入口点
-- ✅ 保留了所有现有的编译脚本
+- packages/webview：Quasar/Vue 前端项目，包含自己的 package.json（`packages/webview/package.json`），并通过工作区脚本与主仓库构建流程协作。
+  - 常用前端脚本：`dev`、`build`、`lint` 等（见 packages/webview/package.json）。
 
-#### 2. **.vscode/launch.json**
-- ✅ 添加了 `Run Extension (TypeScript)` 调试配置
-- ✅ 添加了 `Run Extension (Webpack)` 调试配置
-- ✅ 添加了 `Extension Tests (TypeScript)` 配置
-- ✅ 保留了原有的 C/C++ 调试配置
+- BuildNovelHelper.nsi：存在于仓库根目录，用于生成 Windows Installer（NSIS）安装包的脚本（若你打算制作独立安装包，可参考此文件）。
 
-#### 3. **.vscodeignore**
-- ✅ 优化了主配置文件
-- ✅ **重要: 正确保留了 `packages/webview/dist/spa/` 产物**
-- ✅ 添加了更详细的注释
+## 如何在本仓库进行常见操作（基于现有脚本）
 
-#### 4. **新建文件**
+- 构建 Webview（前端）
 
-**配置文件:**
-- ✅ `.vscodeignore.webpack` - Webpack 模式专用配置
-- ✅ `.vscodeignore.tsc` - TypeScript 模式专用配置
+  在仓库根目录：
+  - 构建前端 SPA：
+    npm run build:webview
+  - 本地开发（热重载）：
+    npm run dev:webview
 
-**PowerShell 脚本:**
-- ✅ `switch-to-webpack.ps1` - 切换到 Webpack 模式
-- ✅ `switch-to-tsc.ps1` - 切换到 TypeScript 模式
-- ✅ `package.ps1` - 智能打包脚本(自动处理 VSIX 锁定问题)
+- 打包/构建扩展主体
 
-**文档:**
-- ✅ `BUILD_GUIDE.md` - 详细的构建指南
-- ✅ `QUICK_REFERENCE.md` - 快速命令参考
-- ✅ `docs/vscodeignore-configuration.md` - .vscodeignore 配置说明
+  根 package.json 中已有多种脚本：
+  - 使用 esbuild 打包扩展（单文件打包到 out/extension.js）：
+    npm run bundle:ext
+  - 使用 webpack（若配置并且你在本地维护 webpack 配置）：
+    npm run build:extension
+  - 也有 tsc 的 `compile`/`watch` 等脚本用于 TypeScript 编译
 
-#### 5. **pixi.toml**
-- ✅ 添加了完整的任务配置
-- ✅ 支持两种编译模式
-- ✅ 添加了模式切换命令
-- ✅ 添加了清理命令
+- 切换 `main` 字段（简易方式）
+  - 切换到 Webpack 模式（将 main 指向 dist）:
+    npm run use:webpack
+  - 切换到 TypeScript 模式（将 main 指向 out）:
+    npm run use:tsc
 
----
+  这些脚本只是对 package.json 的 `main` 字段做修改，真实运行前请确保对应的构建输出已存在（例如 dist/extension.js 或 out/extension.js）。
 
-## 🎯 核心功能
+## 关于此前文档中提及但当前仓库并不存在的项
 
-### 模式切换
-```bash
-# 方式 1: 使用 pixi
-pixi run use_webpack    # 切换到 Webpack
-pixi run use_tsc        # 切换到 TypeScript
+有历史/外部文档提及的下列辅助文件或自动化脚本并不在本仓库中（截至当前提交）：
+- pixi.toml
+- switch-to-webpack.ps1 / switch-to-tsc.ps1 / package.ps1
+- `.vscodeignore.webpack` / `.vscodeignore.tsc`（多版本 .vscodeignore）
+- 某些定制的 .vscode/launch.json 示例（若需可手工添加到本地 .vscode/）
 
-# 方式 2: 使用 PowerShell 脚本
-.\switch-to-webpack.ps1
-.\switch-to-tsc.ps1
-```
+如果你的工作流程需要这些脚本或配置，请谨慎从外部模板引入，或按需编写并在仓库中提交，以保证团队一致性。
 
-### 编译
-```bash
-# TypeScript 模式
-pixi run build          # 编译一次
-pixi run watch          # 监视编译
+## 打包与发布建议（简明）
 
-# Webpack 模式
-pixi run build_webpack      # 生产编译
-pixi run build_webpack_dev  # 开发编译
-pixi run watch_webpack      # 监视编译
-```
+- 开发调试：优先在前端运行 `npm --workspace=packages/webview run dev`，并在扩展上使用 `use:tsc` + watch/webpack 的组合以快速迭代。
+- 发布打包：确保前端 SPA（packages/webview/dist/spa/）先生成，再构建扩展主体；若使用 Webpack 模式，确保 `main` 指向 `./dist/extension.js` 并包含所有必要的原生模块。
 
-### 打包 (推荐方式)
-```bash
-# 使用智能打包脚本 (自动处理 VSIX 锁定)
-.\package.ps1 -Webpack      # Webpack 模式
-.\package.ps1 -TypeScript   # TypeScript 模式
-.\package.ps1 -Webpack -Clean  # 清理后打包
+## 校验打包产物
 
-# 使用 pixi
-pixi run package            # 默认 Webpack
-pixi run package_webpack    # Webpack 模式
-pixi run package_tsc        # TypeScript 模式
-pixi run package_clean      # 清理后打包
-```
+打包前用工具检查生成的 VSIX 内容（示例）：
 
----
+- 手动检查 dist 或 out 目录是否包含扩展入口文件
+- 确保前端产物存在于 `packages/webview/dist/spa/`（若扩展依赖于预构建的 SPA）
 
-## 🔧 关键配置说明
+## 小结
 
-### 1. 前端 SPA 产物保留 ⚠️
+- 当前仓库确实提供了切换 `main` 字段的辅助脚本（`use:webpack` / `use:tsc`）以及标准的前端/后端构建脚本。
+- 许多以前文档中提及的“辅助配置/脚本”并非仓库内文件；若需要相应的自动化，请在团队内统一添加并提交。
 
-**所有** `.vscodeignore` 文件都包含以下配置:
-
-```gitignore
-packages/webview/**
-!packages/webview/dist/
-!packages/webview/dist/spa/
-!packages/webview/dist/spa/**
-```
-
-这确保了 Quasar 构建的前端资源被包含在 VSIX 中。
-
-### 2. 入口点切换
-
-- **Webpack 模式**: `"main": "./dist/extension.js"`
-- **TypeScript 模式**: `"main": "./out/extension.js"`
-
-切换脚本会自动修改 `package.json` 的 `main` 字段。
-
-### 3. 调试配置
-
-- **TypeScript**: 使用 `out/**/*.js` 作为 outFiles
-- **Webpack**: 使用 `dist/**/*.js` 作为 outFiles
-
-按 F5 时选择对应的配置。
-
----
-
-## 📊 两种模式对比
-
-| 特性 | TypeScript | Webpack |
-|------|-----------|---------|
-| 编译速度 | ⚡ 快 (5-10秒) | 🐌 慢 (30-60秒) |
-| VSIX 体积 | 📦 大 (~100MB) | 📦 小 (~10MB) |
-| 启动速度 | 🐌 慢 | ⚡ 快 |
-| 调试体验 | 👍 优秀 | 👌 良好 |
-| 适用场景 | 🛠️ 开发调试 | 🚀 发布部署 |
-| node_modules | ✅ 全部包含 | ⚡ 仅 native 模块 |
-
----
-
-## 🚀 推荐工作流
-
-### 日常开发
-```bash
-# 1. 切换到 TypeScript 模式
-pixi run use_tsc
-
-# 2. 启动监视编译
-pixi run watch
-
-# 3. 在 VS Code 中按 F5,选择 "Run Extension (TypeScript)"
-```
-
-### 发布前测试
-```bash
-# 1. 切换到 Webpack 模式
-pixi run use_webpack
-
-# 2. 完整编译
-pixi run build_all_webpack
-
-# 3. 打包测试
-.\package.ps1 -Webpack
-
-# 4. 安装 VSIX 测试
-code --install-extension andrea-novel-helper-*.vsix
-```
-
-### 正式发布
-```bash
-# 1. 确保在 Webpack 模式
-pixi run use_webpack
-
-# 2. 清理并打包
-.\package.ps1 -Webpack -Clean
-
-# 3. 验证文件
-npx vsce ls --tree
-
-# 4. 发布
-pixi run publish_all
-```
-
----
-
-## ❓ 常见问题解决
-
-### Q: VSIX 文件被锁定无法删除?
-**A:** 使用 `.\package.ps1` 脚本,它会自动重试删除旧文件
-
-### Q: 切换模式后扩展无法启动?
-**A:** 确保重新编译: `pixi run build` 或 `pixi run build_webpack`
-
-### Q: Webview 显示空白?
-**A:** 检查 `packages/webview/dist/spa/` 是否存在并被包含
-
-### Q: 如何减小 VSIX 体积?
-**A:** 使用 Webpack 模式,体积从 ~100MB 减少到 ~10MB
-
-### Q: 如何验证打包内容?
-**A:** 运行 `npx vsce ls --tree` 查看详细文件列表
-
----
-
-## 📚 参考文档
-
-- `BUILD_GUIDE.md` - 完整构建指南
-- `QUICK_REFERENCE.md` - 快速命令参考  
-- `docs/vscodeignore-configuration.md` - .vscodeignore 配置详解
-
----
-
-## ✨ 下一步
-
-1. **测试两种模式**: 分别测试 TypeScript 和 Webpack 模式的编译和运行
-2. **验证 VSIX**: 确保打包后的 VSIX 包含所有必要文件
-3. **更新 CI/CD**: 如果有持续集成,更新构建脚本使用 Webpack 模式
-4. **文档更新**: 在 README 中添加开发和发布说明的链接
-
----
-
-**配置更新完成!** 🎉
-
-现在可以灵活地在两种编译模式之间切换,开发时使用 TypeScript 模式获得快速编译,发布时使用 Webpack 模式获得小体积的 VSIX 包。
+（本文旨在反映仓库当前真实内容，避免因参考不存在文件而导致的误操作）

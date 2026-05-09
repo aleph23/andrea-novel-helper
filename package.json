@@ -3649,10 +3649,10 @@
     "@anh/enigo-keyboard": "^0.1.0",
     "@cfworker/json-schema": "^4.1.1",
     "@faker-js/faker": "^10.1.0",
-    "@modelcontextprotocol/sdk": "^1.22.0",
+    "@modelcontextprotocol/sdk": "^1.26.0",
     "@node-rs/jieba": "^2.0.1",
     "@types/uuid": "^10.0.0",
-    "@vscode/sqlite3": "^5.1.8-vscode",
+    "@vscode/sqlite3": "^5.1.12-vscode",
     "ahocorasick": "^1.0.2",
     "chardet": "^2.1.0",
     "chart.js": "^4.5.0",
@@ -3664,9 +3664,9 @@
     "jschardet": "^3.1.4",
     "json5": "^2.2.3",
     "jsonc-parser": "^3.3.1",
-    "liquidjs": "^10.24.0",
+    "liquidjs": "^10.25.7",
     "memfs": "^4.17.2",
-    "uuid": "^11.1.0",
-    "webdav": "^5.7.0"
+    "uuid": "^14.0.0",
+    "webdav": "^5.10.0"
   }
 }
